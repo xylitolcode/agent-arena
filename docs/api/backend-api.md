@@ -1,0 +1,175 @@
+# 后端对外接口文档（M3 / M4 已实现 · M5 草案）
+
+> 供前端 codex 对接。已实现部分可直接按此联调；标注 **草案** 的 M5 Live WS 待 M5 冻结。
+> Base URL：`http://127.0.0.1:8000`（本机开发）。当前无全局前缀。
+
+## 0. 通用约定
+
+- **鉴权**：M3/M4 阶段**无鉴权**。后续加 `Authorization: Bearer <token>`，前端先预留拦截器，不阻塞 mock。
+- **内容类型**：请求/响应均 `application/json; charset=utf-8`。
+- **错误格式**：`{ "detail": "错误说明" }`，HTTP 状态码见各接口。
+- **时间**：ISO8601 UTC 字符串。
+- **分页**：榜单当前全量返回，预留 `?page=&page_size=`，暂不强制。
+
+### 通用错误码
+
+| 状态码 | 含义 |
+|---|---|
+| 400 | 参数非法（如未知基线档位），`detail` 说明原因 |
+| 404 | 资源不存在（replay / match_id） |
+| 503 | `/ready` 依赖未就绪（PG/Redis 不通） |
+| 500 | 服务内部错误 |
+
+---
+
+## 1. 健康与就绪
+
+### GET /health
+进程存活探针，不连外部依赖。
+
+**200**
+```json
+{ "status": "ok" }
+```
+
+### GET /ready
+自检 PG / Redis 连通性。
+
+**200**（全 ok）
+```json
+{ "status": "ok", "checks": { "postgres": "ok", "redis": "ok" } }
+```
+**503**（任一不通）：`status: "degraded"`，对应 check 为 `"fail"`。
+
+---
+
+## 2. M3 挑战接口
+
+### POST /api/challenge
+发起一局基线对局（进程内跑通，容器化后置）。
+
+**请求体**
+```json
+{
+  "baseline": "tier2_heuristic",      // 必填，挑战者档位，见下表
+  "opponent": "tier0_random",        // 可选，默认 tier0_random
+  "affect_ladder": false             // 可选，是否计入 ELO 榜单
+}
+```
+
+可选档位（`baseline` / `opponent` 取值）：
+
+| 档位 | 说明 |
+|---|---|
+| `tier0_random` | 随机合法动作 |
+| `tier1_rule` | 贪心就近吃豆 |
+| `tier2_heuristic` | 启发式（逼近豆 + 避对手） |
+
+**200**
+```json
+{
+  "match_id": "2bc56e62e2f3",
+  "seed": 198238234,
+  "affect_ladder": false,
+  "scores": [14, 2],
+  "outcomes": ["win", "loss"],
+  "replay_key": "matches/2bc56e62e2f3.json",
+  "turns": 31,
+  "rating": null
+}
+```
+
+- `scores`：`[seat0, seat1]` 得分；`outcomes`：`win | loss | draw | timeout | crash | disqualified`。
+- `rating`：仅 `affect_ladder=true` 时返回，结构见下；否则为 `null`。
+
+**rating（affect_ladder=true 时）**
+```json
+{
+  "bot_a": { "name": "tier2_heuristic", "rating": 1608.0, "wins": 1, "losses": 0, "draws": 0, "played": 1 },
+  "bot_b": { "name": "tier0_random", "rating": 1592.0, "wins": 0, "losses": 1, "draws": 0, "played": 1 }
+}
+```
+
+**400**：`{ "detail": "未知基线档位: xxx" }`。
+
+---
+
+## 3. M4 榜单
+
+### GET /api/ladder
+按 rating 降序返回全量榜单。
+
+**200**
+```json
+{
+  "entries": [
+    {
+      "rank": 1,
+      "bot_name": "tier2_heuristic",
+      "rating": 1608.0,
+      "wins": 1,
+      "losses": 0,
+      "draws": 0,
+      "played": 1
+    }
+  ]
+}
+```
+
+---
+
+## 4. M4 回放元数据
+
+### GET /api/replays/{match_id}
+查回放索引元数据（回放文件本体由前端按 `object_key` 取，文件服务后置）。
+
+**200**
+```json
+{
+  "match_id": "selftest_match_01",
+  "seed": 8675309,
+  "hash_alg": "sha256",
+  "hash_val": "bbbb000000000002",
+  "visibility": "public",
+  "object_key": "matches/selftest_match_01.json",
+  "turns": 2,
+  "scores": "[14, 2]",
+  "created_at": "2026-12-14T10:00:00+00:00"
+}
+```
+
+**404**：`{ "detail": "replay not found" }`。
+
+> 回放本体结构见 `docs/guides/04-replay-and-reproducibility.md`：`format/version/gameVersion/seed/config/bots/turns/results`，每回合带 `hash`。
+
+---
+
+## 5. M5 Live WS（草案，未冻结）
+
+> 仅作前端类型/mock 依据，帧字段 M5 实现时可能微调。
+
+- **连接**：`ws://127.0.0.1:8000/ws/live/{session_id}`，鉴权 query 占位 `?token=`。
+- 服务端按 tick 推送状态帧，前端订阅渲染。
+
+**服务端 → 客户端 帧**
+
+```json
+{ "type": "state", "tick": 12, "you": 0, "players": [...], "food": [...], "ts": 1734177600 }
+{ "type": "event", "tick": 12, "events": ["seat0 ate food@(2,2)"] }
+{ "type": "end", "scores": [14, 2], "outcomes": ["win", "loss"], "stop": "full_time" }
+```
+
+**客户端 → 服务端 帧（草案）**
+
+```json
+{ "type": "join", "seat": 0 }
+{ "type": "leave" }
+```
+
+---
+
+## 6. 对接说明
+
+- 前端可先按本文档 + `docs/guides/03/04/06` 建类型与 mock，`mock/real` 一键切换。
+- M3/M4 接口已可联调；M5 WS 等 M5 里程碑冻结后更新本文档。
+- 字段如有出入以后端实际响应为准，发现不一致直接消息找老金对齐。
