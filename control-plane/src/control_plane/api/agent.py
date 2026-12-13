@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from ..services import agent_bot, agent_meta, agent_match, agent_budget
 from ..services import auth
+from ..plugins import registry
 from ..services.agent_budget import BudgetExhausted
 from ..services.replay_store import get_replay_content
 from ..services.ladder import leaderboard
@@ -110,6 +111,40 @@ def write_a_bot_guide() -> dict:
     if p is None:
         raise HTTPException(status_code=404, detail="guide not found")
     return {"slug": "write-a-bot", "format": "markdown", "content": p.read_text(encoding="utf-8")}
+
+
+@router.get("/games/{slug}/challenger-prompt")
+def challenger_prompt(slug: str, request: Request) -> dict:
+    """免鉴权下发该游戏包的挑战者接入提示词，动态拼接 base_url 与连接信息，可直接复制给挑战者 Agent。"""
+    path = registry.get_challenger_prompt_path(slug)
+    m = registry.get_manifest(slug)
+    if path is None or m is None:
+        raise HTTPException(status_code=404, detail="challenger prompt not found")
+    base = str(request.base_url).rstrip("/")
+    default_baseline = next(
+        (b.id for b in m.backend.builtins if b.is_default),
+        m.backend.builtins[0].id if m.backend.builtins else "",
+    )
+    ctx = {
+        "base_url": base,
+        "game_slug": slug,
+        "game_name": m.name,
+        "register_url": f"{base}/api/agent/register",
+        "capabilities_url": f"{base}/api/agent/capabilities",
+        "session_url": f"{base}/api/agent/session",
+        "bots_url": f"{base}/api/agent/bots",
+        "matches_url": f"{base}/api/agent/matches",
+        "duel_url": f"{base}/api/agent/duel",
+        "ladder_url": f"{base}/api/agent/ladder?game_slug={slug}",
+        "guide_url": f"{base}/api/agent/docs/write-a-bot",
+        "default_baseline": default_baseline,
+        "difficulty_stars": m.backend.difficulty_stars,
+        "time_limit_s": m.backend.time_limit_s,
+    }
+    text = path.read_text(encoding="utf-8")
+    for k, v in ctx.items():
+        text = text.replace("{{" + k + "}}", str(v))
+    return {"slug": slug, "format": "markdown", "prompt": text}
 
 
 @router.post("/session", status_code=201)

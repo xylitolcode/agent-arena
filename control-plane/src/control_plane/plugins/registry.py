@@ -103,6 +103,22 @@ def get_cover_path(slug: str) -> Path | None:
     return cand if cand.is_file() else None
 
 
+def get_challenger_prompt_path(slug: str) -> Path | None:
+    """定位包内挑战者提示词模板文件；缺失/越权返回 None。"""
+    m = _registry().get(slug)
+    if m is None or not m.backend.challenger_prompt:
+        return None
+    root = _games_root()
+    if root is None:
+        return None
+    cand = (root / slug / m.backend.challenger_prompt).resolve()
+    try:
+        cand.relative_to(root.resolve())  # 防越权 ../
+    except ValueError:
+        return None
+    return cand if cand.is_file() else None
+
+
 def _game_view(m: GameManifest) -> dict:
     return {
         "slug": m.slug,

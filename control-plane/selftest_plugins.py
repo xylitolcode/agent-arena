@@ -46,6 +46,15 @@ def main() -> None:
     assert gf["frontend"]["viewer"] == "grid2d@1"
     assert client.get("/api/games/nope/cover").status_code == 404
 
+    # 挑战者提示词：模板读取 + 占位符动态替换，无残留；未知 slug 404
+    pr = client.get("/api/agent/games/grid-forage/challenger-prompt")
+    assert pr.status_code == 200, pr.status_code
+    prompt = pr.json()["prompt"]
+    assert "{{" not in prompt, "提示词残留未替换占位符"
+    assert "/api/agent/register" in prompt
+    assert "tier0_random" in prompt
+    assert client.get("/api/agent/games/nope/challenger-prompt").status_code == 404
+
     # capabilities 同步动作空间与内置对手
     cap = client.get("/api/agent/capabilities").json()["games"]
     cg = next(x for x in cap if x["slug"] == "grid-forage")
@@ -53,21 +62,29 @@ def main() -> None:
     assert cg["baseline_opponents"] == ["tier0_random", "tier1_rule", "tier2_heuristic"]
     assert cg["difficulty_stars"] == 3
 
-    # 容错：塞一个非法清单，扫描跳过不崩，合法包仍在
+    # 容错：塞一个非法清单，扫描跳过不崩，合法包仍在；
+    # 缺必填 challenger_prompt 的合法 JSON 包同样被校验跳过
     root = Path(__file__).resolve().parents[1] / "games"
     bad = root / "_badpkg" / "manifest.json"
+    noprompt = root / "_noprompt" / "manifest.json"
     bad.parent.mkdir(exist_ok=True)
     bad.write_text("{ broken json", encoding="utf-8")
+    noprompt.parent.mkdir(exist_ok=True)
+    noprompt.write_text(json.dumps({
+        "slug": "_noprompt", "name": "缺提示词",
+        "backend": {"difficulty_stars": 1, "time_limit_s": 60, "kernel": "x:Y", "actions": ["STAY"]}
+    }), encoding="utf-8")
     try:
         registry.reload()
         assert registry.get_game("grid-forage") is not None
         assert registry.get_game("_badpkg") is None
+        assert registry.get_game("_noprompt") is None, "缺 challenger_prompt 应被校验跳过"
     finally:
-        bad.parent.rmdir() if not list(bad.parent.iterdir()) else None
-        if bad.exists():
-            bad.unlink()
-        if bad.parent.exists():
-            bad.parent.rmdir()
+        for p in (bad, noprompt):
+            if p.exists():
+                p.unlink()
+            if p.parent.exists() and not list(p.parent.iterdir()):
+                p.parent.rmdir()
 
     print("games:", [x["slug"] for x in rg])
     print("OK: 清单扫描注册，星级/限时/主图/内置bot下发，非法包容错跳过")

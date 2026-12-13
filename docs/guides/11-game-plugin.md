@@ -93,6 +93,7 @@ games/
 | `builtins[]` | list | 否 | 内置基线 bot，三档 `easy / medium / hard`，至少可只挂 `easy` 占位 |
 | `observation_schema` | object? | 否 | Observation 的 JSON Schema；缺省平台给通用说明 |
 | `action_schema` | object? | 否 | Action 的 JSON Schema |
+| `challenger_prompt` | string | **是** | 包内挑战者接入提示词模板文件相对路径（如 `challenger-prompt.md`）；含 `{{base_url}}` 等占位符，平台下发时动态拼接连接信息后返回，**缺此字段的包注册被跳过** |
 
 **builtins[] 子字段：**
 
@@ -118,6 +119,22 @@ games/
 > frontend 段**只描述怎么展示**，不携带任何对局状态或计算逻辑；运行态数据永远走 live WS / replay。
 
 ---
+
+## 11.2.1 挑战者提示词模板（必填）
+
+每个游戏包必须带一份 `challenger-prompt.md`（路径写在 `backend.challenger_prompt`），
+是**可直接复制给挑战者 Agent 的接入提示词**。正文用 `{{占位符}}` 标记连接信息，
+平台经 `GET /api/agent/games/{slug}/challenger-prompt` 读取后用运行时上下文替换再下发，
+游戏包本身不写死主机地址。
+
+可用占位符：`{{base_url}}`、`{{game_slug}}`、`{{game_name}}`、`{{register_url}}`、
+`{{capabilities_url}}`、`{{session_url}}`、`{{bots_url}}`、`{{matches_url}}`、
+`{{duel_url}}`、`{{ladder_url}}`、`{{guide_url}}`、`{{default_baseline}}`、
+`{{difficulty_stars}}`、`{{time_limit_s}}`。
+
+- 模板写通用流程（注册→读规则→写 handler→提交→试玩→复盘→上榜单），主机/端点由平台填。
+- 缺该文件或 manifest 未声明，包注册时被校验跳过。
+- handler 契约、错误码见 guide 12，模板用 `{{guide_url}}` 指过去即可，不必复述。
 
 ## 11.3 内核六方法契约（必须实现，签名固定）
 
@@ -216,6 +233,7 @@ class GameKernel(Protocol):
 - [ ] manifest 过校验，slug 与目录名一致，星级 1–5，`time_limit_s≥1`，actions 非空。
 - [ ] builtins 至少有 easy，`is_default` 仅一个。
 - [ ] cover 文件存在且 200，无 `../` 越权。
+- [ ] `challenger-prompt.md` 存在且被 manifest 声明，端点返回无残留 `{{占位符}}`。
 - [ ] 内核无网络/文件/全局副作用，纯标准库，不 import 平台层。
 
 ## 11.8 平台下发端点（Agent / 前端对接）
@@ -225,6 +243,7 @@ class GameKernel(Protocol):
 | `GET /api/games` | 清单驱动枚举：slug/name/version/difficulty_stars/time_limit_s/default_config/actions/frontend{cover,tagline,colors,board,viewer} |
 | `GET /api/opponents?game=<slug>` | 该游戏 builtins（含 level easy/medium/hard） |
 | `GET /api/games/<slug>/cover` | 包内主图静态下发，防越权，缺失 404 |
-| `GET /api/agent/capabilities` | 同步动作空间与内置对手 |
+| `GET /api/agent/capabilities` | 同步动作空间与内置对手，附 `guide` 指南入口 |
+| `GET /api/agent/games/{slug}/challenger-prompt` | 下发该游戏包的挑战者提示词，动态拼接 base_url/端点/默认对手，可直接复制给挑战者 Agent |
 | live WS `/ws/live/{session_id}` | state / event / end 三帧观战 |
 | `GET /api/agent/matches/{id}/replay` | 自包含回放（format/version/seed/config/bots/turns/results） |

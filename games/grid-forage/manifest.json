@@ -14,7 +14,10 @@
       { "id": "tier0_random", "level": "easy", "label": "随机（入门）", "handler": "baseline_bots:tier0_random", "desc": "随机走合法动作，用于验证接入", "is_default": true },
       { "id": "tier1_rule", "level": "medium", "label": "规则（初级）", "handler": "baseline_bots:tier1_rule", "desc": "朝向食物的基础规则策略" },
       { "id": "tier2_heuristic", "level": "hard", "label": "启发（进阶）", "handler": "baseline_bots:tier2_heuristic", "desc": "带回避与贪心的启发式策略" }
-    ]
+    ],
+    "observation_schema": { },
+    "action_schema": { },
+    "challenger_prompt": "challenger-prompt.md"
   },
   "frontend": {
     "cover": "assets/cover.svg",
