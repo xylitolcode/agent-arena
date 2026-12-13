@@ -1,0 +1,37 @@
+# 本机开发 Compose：只编排对象存储与镜像仓库。
+# PostgreSQL(5432) 与 Redis(6379) 走本机常驻，不进 Compose（见 control-plane/config.py）。
+# 生产 K8S 迁移见 deploy/k8s/。
+services:
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # 控制台
+    volumes:
+      - minio_data:/data
+    environment:
+      MINIO_ROOT_USER: arena
+      MINIO_ROOT_PASSWORD: arena-dev-pass
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  registry:
+    image: registry:2
+    ports:
+      - "5000:5000"
+    volumes:
+      - registry_data:/var/lib/registry
+    environment:
+      REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY: /var/lib/registry
+
+# 不编排：
+#   postgres -> 本机 127.0.0.1:5432（无密码）
+#   redis    -> 本机 127.0.0.1:6379（常开）
+
+volumes:
+  minio_data:
+  registry_data:

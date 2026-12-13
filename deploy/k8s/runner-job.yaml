@@ -1,0 +1,42 @@
+# 单局 Runner Job 骨架：每局一个 Job，引擎容器 + N 个 bot 容器。
+# 本机 docker run --internal 网络 -> K8S 用 per-match Namespace 或 NetworkPolicy 限定
+# bot 仅可达引擎 Service；隔离约束对齐 docs/guides/05（只读、降权、限额、无 sock）。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: runner-match-<MATCH_ID>
+  namespace: agent-arena
+  labels:
+    app: runner
+    match-id: <MATCH_ID>
+spec:
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      # 每局独立隔离：bot 仅出站到引擎，其余 DROP（由 NetworkPolicy 实现）
+      containers:
+        - name: engine
+          image: arena/game-engine:1.0.0
+          ports:
+            - containerPort: 8000
+          securityContext:
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+            allowPrivilegeEscalation: false
+          resources:
+            limits: { memory: "512Mi", cpu: "1" }
+        - name: bot-seat0
+          image: bot-runtime@sha256:<DIGEST>
+          env:
+            - name: BOT_ENGINE_URL
+              value: "http://engine:8000"
+            - name: BOT_TOKEN
+              valueFrom: { secretKeyRef: { name: arena-bot-token, key: token } }
+          securityContext:
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+            allowPrivilegeEscalation: false
+          resources:
+            limits: { memory: "512Mi", cpu: "1", ephemeral-storage: "64Mi" }
+          # 不挂 docker.sock / /proc / secrets；无外网（NetworkPolicy 阻断）

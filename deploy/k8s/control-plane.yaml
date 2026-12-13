@@ -1,0 +1,45 @@
+# control-plane 控制面 Deployment + Service。
+# 本机直连 PG/Redis，生产改外部托管实例并经 Secret 注入连接串。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-plane
+  namespace: agent-arena
+  labels:
+    app: control-plane
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: control-plane
+  template:
+    metadata:
+      labels:
+        app: control-plane
+    spec:
+      containers:
+        - name: control-plane
+          image: arena/control-plane:1.0.0
+          ports:
+            - containerPort: 8000
+          env:
+            - name: PG_DSN
+              valueFrom: { secretKeyRef: { name: arena-db, key: pg-dsn } }
+            - name: REDIS_URL
+              valueFrom: { secretKeyRef: { name: arena-db, key: redis-url } }
+          readinessProbe:
+            httpGet: { path: /ready, port: 8000 }
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: control-plane
+  namespace: agent-arena
+spec:
+  selector:
+    app: control-plane
+  ports:
+    - port: 80
+      targetPort: 8000
