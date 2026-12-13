@@ -2,6 +2,10 @@
 
 自描述、bot 提交与查询；matches 在 T7-3。owner 本期占位 local。
 """
+from __future__ import annotations
+
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
@@ -84,6 +88,28 @@ def register(req: RegisterRequest) -> dict:
 @router.get("/capabilities")
 def get_capabilities() -> dict:
     return agent_meta.capabilities()
+
+
+_GUIDE_FILE = "12-write-a-bot.md"
+
+
+def _find_guide() -> Path | None:
+    """向上定位 docs/guides/<guide>，固定文件名，不接受外部路径，防越权。"""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        cand = parent / "docs" / "guides" / _GUIDE_FILE
+        if cand.exists():
+            return cand
+    return None
+
+
+@router.get("/docs/write-a-bot")
+def write_a_bot_guide() -> dict:
+    """免鉴权下发《给 Agent 写 Bot 详细指南》全文（markdown），供写 bot Agent 细读。"""
+    p = _find_guide()
+    if p is None:
+        raise HTTPException(status_code=404, detail="guide not found")
+    return {"slug": "write-a-bot", "format": "markdown", "content": p.read_text(encoding="utf-8")}
 
 
 @router.post("/session", status_code=201)

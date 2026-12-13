@@ -66,4 +66,4 @@ def capabilities() -> dict:
             "action_schema": act,
             "baseline_opponents": baselines,
         })
-    return {"games": games}
+    return {"games": games, "guide": "/api/agent/docs/write-a-bot"}
