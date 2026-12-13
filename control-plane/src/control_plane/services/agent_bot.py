@@ -14,6 +14,7 @@ from ..models.agent_bot import AgentBot
 from ..models.db import SessionLocal
 from .catalog import get_game
 from . import build
+from . import agent_budget
 
 # 进程内 handler 注册表：bot_id -> callable(obs, rng) -> dict
 _handlers: dict[str, callable] = {}
@@ -27,6 +28,8 @@ def submit_bot(game_slug: str, name: str, source: str,
         raise ValueError(f"未知游戏: {game_slug}")
     if not source.strip():
         raise ValueError("源码为空")
+
+    agent_budget.check_time(owner_id)
 
     result = build.build(source, entrypoint=entrypoint)
     bot_id = "b_" + uuid.uuid4().hex[:8]

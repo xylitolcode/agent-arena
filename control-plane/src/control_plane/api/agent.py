@@ -5,7 +5,8 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..services import agent_bot, agent_meta, agent_match
+from ..services import agent_bot, agent_meta, agent_match, agent_budget
+from ..services.agent_budget import BudgetExhausted
 from ..services.replay_store import get_replay_content
 from ..services.ladder import leaderboard
 
@@ -44,9 +45,31 @@ class DuelRequest(BaseModel):
     affect_ladder: bool = False
 
 
+class SessionRequest(BaseModel):
+    time_budget_s: int = 1800
+    trial_budget: int = 10
+
+
 @router.get("/capabilities")
 def get_capabilities() -> dict:
     return agent_meta.capabilities()
+
+
+@router.post("/session", status_code=201)
+def start_session(req: SessionRequest) -> dict:
+    try:
+        return agent_budget.start_session(
+            owner_id=OWNER, time_budget_s=req.time_budget_s,
+            trial_budget=req.trial_budget,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/session")
+def get_session() -> dict:
+    s = agent_budget.get_session(OWNER)
+    return s or {"status": "open", "remaining_s": None, "trials_left": None}
 
 
 @router.post("/bots", status_code=201)
@@ -58,6 +81,8 @@ def submit_bot(req: SubmitBotRequest) -> dict:
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except BudgetExhausted as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @router.get("/bots")
@@ -86,6 +111,8 @@ def create_match(req: CreateMatchRequest) -> dict:
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except BudgetExhausted as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except LookupError as e:
         msg = str(e)
         code = 409 if "未构建" in msg else 404
@@ -102,6 +129,8 @@ def post_duel(req: DuelRequest) -> dict:
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except BudgetExhausted as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except LookupError as e:
         msg = str(e)
         code = 409 if "未构建" in msg else 404

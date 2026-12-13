@@ -19,6 +19,7 @@ from ..models.agent_match import AgentMatch
 from ..models.db import SessionLocal
 from .agent_bot import get_bot, get_handler
 from .catalog import get_game
+from . import agent_budget
 from .ladder import apply_result
 from .anticheat import scan_records
 from .replay_store import record_replay
@@ -102,6 +103,7 @@ def duel(bot_a: str, bot_b: str, rounds: int = 2, game_slug: str = "grid-forage"
     """两 built bot 互打 N 局，奇数局互换先手，聚合到 bot_a 视角 w/d/l。"""
     if rounds < 1 or rounds > 20:
         raise ValueError("rounds 需在 1..20")
+    agent_budget.check_time(owner_id)
     base = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
 
     games = []
@@ -146,6 +148,11 @@ def create_match(seat_a: dict, seat_b: dict, game_slug: str = "grid-forage",
                  owner_id: str = "local") -> dict:
     if get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
+
+    agent_budget.check_time(owner_id)
+    # 对内置基线的试玩占配额；bot-vs-bot 不占
+    if seat_a.get("type") == "baseline" or seat_b.get("type") == "baseline":
+        agent_budget.consume_trial(owner_id)
 
     seed = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
     match_id = uuid.uuid4().hex[:12]
