@@ -25,3 +25,22 @@ def init_db() -> None:
     from . import live  # noqa: F401
     from . import replay  # noqa: F401
     Base.metadata.create_all(engine)
+    _ensure_columns()
+
+
+def _ensure_columns() -> None:
+    """轻量补列：create_all 不 ALTER 已存在的表，新增列在这里补齐。"""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    wanted = {
+        "agent_bots": [("artifact", "TEXT DEFAULT '{}'")],
+    }
+    with engine.begin() as conn:
+        for table, cols in wanted.items():
+            if table not in insp.get_table_names():
+                continue
+            have = {c["name"] for c in insp.get_columns(table)}
+            for name, ddl in cols:
+                if name not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+

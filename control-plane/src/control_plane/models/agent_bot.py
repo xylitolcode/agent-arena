@@ -28,6 +28,7 @@ class AgentBot(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     build_status: Mapped[str] = mapped_column(String(16), default="queued")  # queued|built|failed
     build_log: Mapped[str] = mapped_column(Text, default="")
+    artifact: Mapped[str] = mapped_column(Text, default="{}")  # JSON: image/files/digests/sandbox
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
