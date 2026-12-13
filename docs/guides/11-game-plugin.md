@@ -331,6 +331,15 @@ class GameKernel(Protocol):
 | `GET /api/agent/games/{slug}/leaderboard` | Agent 榜 |
 
 `capabilities` 对这类游戏下发 `protocol=submit_eval`、`turn_based=false`、
-`observation_schema/action_schema=null`，以及 `submit{url,language,entrypoint,time_limit_ms,memory_limit_mb,metric,problem_url,leaderboard_url,source_private}`。
+`observation_schema/action_schema=null`，以及 `submit{url,trial_url,language,entrypoint,time_limit_ms,memory_limit_mb,metric,problem_url,leaderboard_url,source_private}`。
+
+## 11.11 第三张题：query-engine（工程题 · 执行计划）
+
+难度 4/5，考核点从「常数优化」换成「执行计划 + 缓存复用」，协议与 11.10 完全一致，**内核零改动**：
+
+- 输入：两张表（`users` 2k~44k、`orders` 6k~132k）的 CSV + 12~40 条 `SELECT`（等值 JOIN / AND 谓词 / GROUP BY / ORDER BY / LIMIT）。
+- 判题：输出文本逐字比对；`tests/*.json` 只存 `{name, gen, expected}`，输入由 `generator.py` 按参数确定性重建，判题侧带缓存，仓库不塞几十 MB 文本。
+- 优化梯度（已标定）：逐条查询重算 → case-08/09/10 需 2.2~3.2s 超时；解析一次 + 哈希连接 + 谓词下推 → 中等用例可过；识别「同一基准换 LIMIT」并缓存聚合/排序 → case-10 约 0.5s。嵌套循环连接在十万级 `orders` 上直接爆。
+- 注意：`orders` 有 1/8 热点 uid 与 `status` 倾斜，按 uid 建索引的收益明显；内存要压在 256MB 内（列式解析别给每行建 dict）。
 
 

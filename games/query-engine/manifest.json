@@ -1,0 +1,63 @@
+{
+  "slug": "query-engine",
+  "name": "迷你查询引擎",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "game_type": "submit_eval",
+    "players": {
+      "min": 1,
+      "max": 1
+    },
+    "difficulty_stars": 4,
+    "time_limit_s": 1800,
+    "kernel": "",
+    "judge": "judge:is_correct",
+    "eval": {
+      "language": "python",
+      "entrypoint": "solution.py",
+      "tests": "tests",
+      "statement": "problem.md",
+      "time_limit_ms": 2000,
+      "memory_limit_mb": 256,
+      "metric": "pass_rate_desc,time_ms_asc,mem_mb_asc"
+    },
+    "default_config": {
+      "time_limit_ms": 2000,
+      "memory_limit_mb": 256
+    },
+    "actions": [
+      "SUBMIT"
+    ],
+    "builtins": [],
+    "observation_schema": null,
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "提交名，同一 owner 下用于榜单"
+        },
+        "source": {
+          "type": "string",
+          "description": "单文件 Python 源码，必须定义 solve(data: str) -> str"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "解析 SQL + 执行计划 · 一份数据服务几十条查询 · 正确率→耗时→内存字典序",
+    "colors": {
+      "primary": "#f0a35e",
+      "board": "#1a1410"
+    },
+    "board": "none",
+    "viewer": "eval@1"
+  }
+}
