@@ -186,6 +186,24 @@
 
 **404**：`{ "detail": "replay not found" }`。
 
+### GET /api/replays/{match_id}/content
+返回 arena-replay 本体全文（回放查看器用），不经对象存储，直接读落盘 JSON。
+
+**200**
+```json
+{
+  "format": "arena-replay",
+  "version": 1,
+  "gameVersion": "1.0.0",
+  "seed": 198238234,
+  "config": { "size": 8, "max_ticks": 200, "food": 16 },
+  "bots": [{"seat": 0, "name": "tier1_rule", "kind": "baseline"}],
+  "turns": [ { "t": 0, "obs": [], "actions": [], "events": [], "hash": "..." } ],
+  "results": { "scores": [15, 1], "stop": { "rule": "full_time", "turn": 23 } }
+}
+```
+**404**：`{ "detail": "replay not found" }`。
+
 > 回放本体结构见 `docs/guides/04-replay-and-reproducibility.md`：`format/version/gameVersion/seed/config/bots/turns/results`，每回合带 `hash`。
 
 ---

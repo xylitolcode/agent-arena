@@ -1,11 +1,17 @@
 """回放持久化：落盘文件 + PG 元数据索引，按 match_id 查询。"""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from ..models.db import SessionLocal
 from ..models.replay import Replay
+
+# 与 challenge.py 同一落盘根：services -> control_plane -> src -> control-plane 根
+MATCH_DIR = Path(__file__).resolve().parents[3] / "matches"
 
 
 def record_replay(match_id: str, seed: int, replay: dict, object_key: str,
@@ -49,3 +55,18 @@ def get_replay(match_id: str) -> dict | None:
             "scores": row.scores,
             "created_at": row.created_at.isoformat(),
         }
+
+
+def get_replay_content(match_id: str) -> dict | None:
+    """读 arena-replay 本体 JSON 全文（format/version/gameVersion/seed/config/bots/turns/results）。
+
+    索引不存在或文件缺失均返回 None（调用方转 404）。
+    """
+    meta = get_replay(match_id)
+    if meta is None:
+        return None
+    path = MATCH_DIR / meta["object_key"].removeprefix("matches/")
+    if not path.exists():
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
