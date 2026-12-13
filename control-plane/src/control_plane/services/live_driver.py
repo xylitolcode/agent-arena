@@ -51,6 +51,8 @@ class SteppedMatch:
         self._state = None
         self._finished = False
         self._last_visible: dict = {}
+        # 逐步记 turn，终局拼成和 run_match 同构的回放
+        self._turns: list[dict] = []
 
     def start(self) -> None:
         self._state = self.game.init(self.seed, self.config, len(self.seats))
@@ -90,13 +92,28 @@ class SteppedMatch:
         prev = self._last_visible
         prev_turn = prev.get("turn")
         actions = []
+        records = []
+        obs_frames = []
         for seat, s in enumerate(self.seats):
             obs = self.game.observe(self._state, seat)
             reply = s.client.act(obs, self.deadline_ms)
             action = reply.action
-            if reply.status != "ok" or not is_legal(action, obs["legal_actions"]):
+            status = reply.status
+            if status != "ok" or not is_legal(action, obs["legal_actions"]):
                 action = {"action": "STAY"}
+                if status == "ok":
+                    status = "illegal"
             actions.append(action)
+            records.append({"seat": seat, "status": status, "action": action})
+            obs_frames.append({"seat": seat, "visible": obs.get("visible", {})})
+
+        self._turns.append({
+            "t": self._state.tick,
+            "obs": obs_frames,
+            "actions": records,
+            "events": [],
+            "hash": self.game.hash(self._state),
+        })
 
         self._state = self.game.step(self._state, actions)
         cur = self._visible(0)
@@ -121,6 +138,28 @@ class SteppedMatch:
             return self.end_frame()
 
         return {"type": "event", "tick": self._state.tick, "events": events} if events else None
+
+    def replay(self) -> dict:
+        """把已推进的 turn 拼成 arena-replay 文档（结构与 run_match 一致，含终局帧）。"""
+        result = self.game.result(self._state)
+        n = len(self.seats)
+        return {
+            "format": "arena-replay",
+            "version": 1,
+            "gameVersion": self.config.get("game_version", "1.0.0"),
+            "seed": self.seed,
+            "config": {k: v for k, v in self.config.items() if k != "game_version"},
+            "bots": [{"seat": i, "name": s.name, "kind": s.kind} for i, s in enumerate(self.seats)],
+            "turns": self._turns,
+            "final": {
+                "t": self.state_frame()["tick"],
+                "obs": [{"seat": i, "visible": self._visible(i)} for i in range(n)],
+            },
+            "results": {
+                "scores": result["scores"],
+                "stop": {"rule": "full_time", "turn": self._state.tick},
+            },
+        }
 
     def end_frame(self) -> dict:
         result = self.game.result(self._state)
