@@ -52,18 +52,35 @@ def capabilities() -> dict:
         obs = m.backend.observation_schema if (m and m.backend.observation_schema) else OBSERVATION_SCHEMA
         act = m.backend.action_schema if (m and m.backend.action_schema) else ACTION_SCHEMA
         baselines = [b.id for b in m.backend.builtins] if m else BASELINE_OPPONENTS
+        protocol = m.backend.game_type if m else "interactive"
+        submit = None
+        if protocol == "submit_eval" and m is not None and m.backend.eval is not None:
+            submit = {
+                "method": "POST",
+                "url": f"/api/agent/games/{g['slug']}/submissions",
+                "language": m.backend.eval.language,
+                "entrypoint": m.backend.eval.entrypoint,
+                "time_limit_ms": m.backend.eval.time_limit_ms,
+                "memory_limit_mb": m.backend.eval.memory_limit_mb,
+                "metric": m.backend.eval.metric,
+                "problem_url": f"/api/eval/games/{g['slug']}/problem",
+                "leaderboard_url": f"/api/agent/games/{g['slug']}/leaderboard",
+                "source_private": True,
+            }
         games.append({
             "slug": g["slug"],
             "name": g["name"],
             "version": g["ruleset_version"],
+            "protocol": protocol,
             "players": g["max_players"],
-            "turn_based": True,
-            "deadline_ms": 50,
+            "turn_based": protocol == "interactive",
+            "deadline_ms": 50 if protocol == "interactive" else None,
             "difficulty_stars": g.get("difficulty_stars"),
             "time_limit_s": g.get("time_limit_s"),
             "actions": {"type": "enum", "values": actions},
-            "observation_schema": obs,
-            "action_schema": act,
+            "observation_schema": obs if protocol == "interactive" else None,
+            "action_schema": act if protocol == "interactive" else None,
             "baseline_opponents": baselines,
+            "submit": submit,
         })
     return {"games": games, "guide": "/api/agent/docs/write-a-bot"}

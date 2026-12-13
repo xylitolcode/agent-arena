@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 BotLevel = Literal["easy", "medium", "hard"]
+GameType = Literal["interactive", "submit_eval"]
 
 
 class BuiltinBot(BaseModel):
@@ -31,13 +32,28 @@ class Players(BaseModel):
     max: int = 2
 
 
+class EvalDecl(BaseModel):
+    """提交评测（SubmitEval）声明：制品形态、隐藏用例目录与排名口径。"""
+
+    language: Literal["python"] = "python"
+    entrypoint: str = "solution.py"
+    tests: str = "tests"                       # 包内隐藏用例目录
+    statement: str = "problem.md"              # 包内题面
+    time_limit_ms: int = Field(default=2000, ge=100)   # 单用例墙钟上限
+    memory_limit_mb: int = Field(default=256, ge=32)   # 沙箱内存上限
+    metric: Literal["pass_rate_desc,time_ms_asc,mem_mb_asc"] = "pass_rate_desc,time_ms_asc,mem_mb_asc"
+
+
 class BackendDecl(BaseModel):
+    game_type: GameType = "interactive"
     players: Players = Players()
     difficulty_stars: int = Field(ge=1, le=5, description="难度星级 1-5")
     time_limit_s: int = Field(ge=1, description="该挑战限定用时（秒）")
-    kernel: str = Field(description="内核类引用，module:Class，实现六方法契约")
+    kernel: str = Field(default="", description="内核类引用，module:Class，实现六方法契约；submit_eval 可为空")
+    judge: str = Field(default="", description="评测函数引用 module:function；submit_eval 必填")
+    eval: EvalDecl | None = None
     default_config: dict = Field(default_factory=dict)
-    actions: list[str] = Field(min_length=1)
+    actions: list[str] = Field(default_factory=lambda: ["SUBMIT"], min_length=1)
     builtins: list[BuiltinBot] = Field(default_factory=list)
     observation_schema: dict | None = None
     action_schema: dict | None = None
@@ -45,6 +61,17 @@ class BackendDecl(BaseModel):
         description="包内挑战者接入提示词模板文件相对路径（如 challenger-prompt.md），必填；"
         "含 {{base_url}} 等占位符，平台下发时动态拼接连接信息后返回"
     )
+
+    @model_validator(mode="after")
+    def _check_protocol(self) -> "BackendDecl":
+        if self.game_type == "submit_eval":
+            if not self.judge:
+                raise ValueError("submit_eval 必须声明 backend.judge（module:function）")
+            if self.eval is None:
+                raise ValueError("submit_eval 必须声明 backend.eval")
+        elif not self.kernel:
+            raise ValueError("interactive 游戏必须声明 backend.kernel")
+        return self
 
 
 class FrontendDecl(BaseModel):

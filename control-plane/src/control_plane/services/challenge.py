@@ -1,6 +1,7 @@
 """挑战服务：选基线档位，调 runner 跑一局，落盘 replay，返回结果。
 
-M3 不落 ELO，只打通发起-跑局-返回；容器 backend 由 MatchSandbox 预留。
+按 game_slug 从 manifest 装载内核 / default_config / builtins handler，
+不再写死 GridFood 与 baseline_bots.BOTS；未知档位回退 BOTS（grid-forage 兼容）。
 """
 from __future__ import annotations
 
@@ -8,38 +9,52 @@ import os
 import uuid
 from pathlib import Path
 
-from arena_engine import GridFood
 from arena_runner import InProcessBotClient, Seat, run_match, write_replay
 from baseline_bots import BOTS
 
+from ..plugins import registry
+from ..plugins.kernel_loader import load_builtin_handler, load_game
 from .ladder import apply_result
 from .anticheat import scan_records
 from .replay_store import record_replay
 
-CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
 # 项目根/control-plane/matches（services -> control_plane -> src -> 根）
 MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches"))
 
 
-def _seat(name: str, kind: str) -> Seat:
-    return Seat(InProcessBotClient(BOTS[name]), name=name, kind=kind)
+def _handler(game_slug: str, name: str):
+    """按 manifest builtins 反射 handler；找不到回退进程内 BOTS。"""
+    m = registry.get_manifest(game_slug)
+    if m is not None:
+        for b in m.backend.builtins:
+            if b.id == name and b.handler:
+                return load_builtin_handler(b.handler, game_slug)
+    if game_slug == "grid-forage" and name in BOTS:
+        return BOTS[name]
+    raise ValueError(f"未知基线档位: {name}（游戏 {game_slug}）")
+
+
+def _seat(game_slug: str, name: str, kind: str) -> Seat:
+    return Seat(InProcessBotClient(_handler(game_slug, name)), name=name, kind=kind)
 
 
 def challenge(baseline: str, opponent: str = "tier0_random",
-              affect_ladder: bool = False, seed: int | None = None) -> dict:
-    if baseline not in BOTS:
-        raise ValueError(f"未知基线档位: {baseline}")
-    if opponent not in BOTS:
-        raise ValueError(f"未知对手档位: {opponent}")
+              affect_ladder: bool = False, seed: int | None = None,
+              game_slug: str = "grid-forage") -> dict:
+    if registry.get_game(game_slug) is None:
+        raise ValueError(f"未知游戏: {game_slug}")
+    _handler(game_slug, baseline)
+    _handler(game_slug, opponent)
 
     seed = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
     match_id = uuid.uuid4().hex[:12]
 
+    game, config = load_game(game_slug)
     seats = [
-        _seat(baseline, "user"),
-        _seat(opponent, "baseline"),
+        _seat(game_slug, baseline, "user"),
+        _seat(game_slug, opponent, "baseline"),
     ]
-    result = run_match(GridFood(), seed, CONFIG, seats, deadline_ms=50)
+    result = run_match(game, seed, config, seats, deadline_ms=50)
 
     os.makedirs(MATCH_DIR, exist_ok=True)
     replay_key = f"matches/{match_id}.json"
@@ -59,6 +74,7 @@ def challenge(baseline: str, opponent: str = "tier0_random",
     return {
         "match_id": match_id,
         "seed": seed,
+        "game_slug": game_slug,
         "affect_ladder": affect_ladder,
         "scores": result.result["scores"],
         "outcomes": result.outcomes,

@@ -11,11 +11,14 @@ class ChallengeRequest(BaseModel):
     baseline: str
     opponent: str = "tier0_random"
     affect_ladder: bool = False
+    game_slug: str = "grid-forage"
 
 
 @router.post("/challenge")
 def post_challenge(req: ChallengeRequest) -> dict:
     try:
-        return challenge(req.baseline, req.opponent, req.affect_ladder)
+        return challenge(
+            req.baseline, req.opponent, req.affect_ladder, game_slug=req.game_slug
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

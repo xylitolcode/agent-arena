@@ -24,6 +24,7 @@ def _build(meta: dict) -> SteppedMatch:
         seed=meta["seed"],
         seat_a=seats[0]["bot_name"],
         seat_b=seats[1]["bot_name"],
+        game_slug=meta.get("game_slug", "grid-forage"),
     )
 
 

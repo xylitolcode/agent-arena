@@ -1,0 +1,44 @@
+"""公开评测接口：题面、提交、榜单、提交详情（不含源码）。"""
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..services import eval_service
+
+router = APIRouter(prefix="/api/eval", tags=["eval"])
+
+OWNER = "local"
+
+
+class EvalSubmitRequest(BaseModel):
+    name: str
+    source: str
+
+
+@router.get("/games/{slug}/problem")
+def get_problem(slug: str) -> dict:
+    try:
+        return eval_service.problem(slug)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/games/{slug}/submissions", status_code=201)
+def submit(slug: str, req: EvalSubmitRequest) -> dict:
+    """Web 端提交：owner 固定 local；Agent 走 /api/agent/... 带 token 的通道。"""
+    try:
+        return eval_service.submit(slug, OWNER, req.name, req.source)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/games/{slug}/leaderboard")
+def leaderboard(slug: str, limit: int = 100) -> dict:
+    return {"entries": eval_service.leaderboard(slug, limit=max(1, min(limit, 200)))}
+
+
+@router.get("/submissions/{submission_id}")
+def submission(submission_id: str) -> dict:
+    row = eval_service.get_submission(submission_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="submission not found")
+    return row

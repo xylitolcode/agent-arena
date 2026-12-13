@@ -13,8 +13,10 @@ def main() -> None:
     r = client.get("/api/games")
     assert r.status_code == 200, r.text
     games = r.json()["games"]
-    assert games and games[0]["slug"] == "grid-forage"
-    assert {"slug", "name", "ruleset_version", "min_players", "max_players", "status"} <= set(games[0])
+    assert games, "games 清单为空"
+    gf = next((g for g in games if g["slug"] == "grid-forage"), None)
+    assert gf is not None, "缺少 grid-forage"
+    assert {"slug", "name", "ruleset_version", "min_players", "max_players", "status"} <= set(gf)
 
     ro = client.get("/api/opponents", params={"game": "grid-forage"})
     assert ro.status_code == 200, ro.text

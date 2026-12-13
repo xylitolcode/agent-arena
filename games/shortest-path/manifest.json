@@ -1,0 +1,63 @@
+{
+  "slug": "shortest-path",
+  "name": "最短路径",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "game_type": "submit_eval",
+    "players": {
+      "min": 1,
+      "max": 1
+    },
+    "difficulty_stars": 2,
+    "time_limit_s": 900,
+    "kernel": "",
+    "judge": "judge:is_correct",
+    "eval": {
+      "language": "python",
+      "entrypoint": "solution.py",
+      "tests": "tests",
+      "statement": "problem.md",
+      "time_limit_ms": 2000,
+      "memory_limit_mb": 256,
+      "metric": "pass_rate_desc,time_ms_asc,mem_mb_asc"
+    },
+    "default_config": {
+      "time_limit_ms": 2000,
+      "memory_limit_mb": 256
+    },
+    "actions": [
+      "SUBMIT"
+    ],
+    "builtins": [],
+    "observation_schema": null,
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "提交名，同一 owner 下用于榜单"
+        },
+        "source": {
+          "type": "string",
+          "description": "单文件 Python 源码，必须定义 solve(data: str) -> str"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "加权网格最短路 · 隐藏用例 · 正确率→耗时→内存字典序",
+    "colors": {
+      "primary": "#4cc9a4",
+      "board": "#101a24"
+    },
+    "board": "none",
+    "viewer": "eval@1"
+  }
+}

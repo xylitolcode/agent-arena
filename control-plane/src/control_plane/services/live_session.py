@@ -13,6 +13,7 @@ from baseline_bots import BOTS
 
 from ..models.db import SessionLocal
 from ..models.live import LiveSeat, LiveSession
+from ..plugins import registry
 from .catalog import get_game
 
 VALID_STATUS = {"pending", "running", "finished"}
@@ -29,9 +30,13 @@ def create_session(
     """创建一个 pending 会话并写两侧基线席位。非法游戏/档位抛 ValueError。"""
     if get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
+    m = registry.get_manifest(game_slug)
+    known = {b.id for b in m.backend.builtins} if m else set()
+    if game_slug == "grid-forage":
+        known |= set(BOTS)
     for name in (seat_a, seat_b):
-        if name not in BOTS:
-            raise ValueError(f"未知对手档位: {name}")
+        if name not in known:
+            raise ValueError(f"未知对手档位: {name}（游戏 {game_slug}）")
 
     seed = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
     session_id = uuid.uuid4().hex[:12]

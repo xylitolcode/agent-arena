@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import sys
 
 from arena_engine import GridFood
 
@@ -51,7 +52,14 @@ def _load_local_module(slug: str, module_name: str):
     unique = f"_arena_plugin_{slug}_{module_name}"
     spec = importlib.util.spec_from_file_location(unique, path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # 必须先挂 sys.modules：dataclass / NamedTuple / typing 解析 __module__ 时要回查，
+    # 不挂会在 exec 时抛 "'NoneType' object has no attribute '__dict__'"。
+    sys.modules[unique] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(unique, None)
+        raise
     _LOCAL_CACHE[key] = module
     return module
 

@@ -21,9 +21,10 @@ def main() -> None:
     cap = client.get("/api/agent/capabilities")
     assert cap.status_code == 200, cap.text
     games = cap.json()["games"]
-    assert games and games[0]["slug"] == "grid-forage"
-    assert "actions" in games[0] and "observation_schema" in games[0]
-    assert "action_schema" in games[0] and "baseline_opponents" in games[0]
+    gf = next((g for g in games if g["slug"] == "grid-forage"), None)
+    assert gf is not None, "capabilities 缺少 grid-forage"
+    assert "actions" in gf and "observation_schema" in gf
+    assert "action_schema" in gf and "baseline_opponents" in gf
 
     r = client.post("/api/agent/bots", json={
         "game_slug": "grid-forage", "name": "greedy", "source": GOOD,
@@ -47,7 +48,7 @@ def main() -> None:
     assert client.post("/api/agent/bots", json={"name": "x", "source": GOOD, "game_slug": "no"}, headers=H).status_code == 400
     assert client.get("/api/agent/bots/nope0000", headers=H).status_code == 404
 
-    print("bot:", bid, "actions:", games[0]["actions"]["values"])
+    print("bot:", bid, "actions:", gf["actions"]["values"])
     print("OK: capabilities 自描述，bots 提交/列表/详情，400/404")
 
 

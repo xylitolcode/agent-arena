@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="最短路径">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1219"/>
+      <stop offset="1" stop-color="#101f2b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#4cc9a4" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#4cc9a4" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="cell" width="36" height="36" patternUnits="userSpaceOnUse">
+      <rect width="36" height="36" fill="none" stroke="#1d3444" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <circle cx="840" cy="330" r="320" fill="url(#glow)"/>
+
+  <g transform="translate(660 96)">
+    <rect x="0" y="0" width="432" height="432" rx="14" fill="#0d1a24" stroke="#21404f"/>
+    <rect x="18" y="18" width="396" height="396" fill="url(#cell)"/>
+    <!-- 墙 -->
+    <g fill="#22384a">
+      <rect x="162" y="18" width="36" height="180"/>
+      <rect x="270" y="198" width="36" height="144"/>
+      <rect x="54" y="270" width="144" height="36"/>
+    </g>
+    <!-- 路径 -->
+    <path d="M36 378 L72 378 L72 306 L108 306 L108 234 L144 234 L144 162 L180 162 L180 90 L216 90 L216 54"
+          fill="none" stroke="#4cc9a4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 节点 -->
+    <g fill="#0d1a24" stroke="#4cc9a4" stroke-width="3">
+      <circle cx="36" cy="378" r="9"/>
+      <circle cx="180" cy="162" r="7"/>
+      <circle cx="216" cy="54" r="11"/>
+    </g>
+    <circle cx="36" cy="378" r="15" fill="none" stroke="#4cc9a4" stroke-width="2" opacity="0.6"/>
+    <circle cx="216" cy="54" r="17" fill="none" stroke="#4cc9a4" stroke-width="2" opacity="0.6"/>
+  </g>
+
+  <g fill="#eef6f4" font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">
+    <text x="88" y="238" font-size="28" letter-spacing="9" fill="#4cc9a4">SUBMIT · EVAL</text>
+    <text x="84" y="336" font-size="82" font-weight="700">最短路径</text>
+    <text x="88" y="394" font-size="23" fill="#a9c4c0">加权网格 · 隐藏测试集 · 沙箱评测</text>
+    <text x="88" y="432" font-size="19" fill="#6f8f8b">正确率 → 总耗时 → 峰值内存，字典序排名</text>
+  </g>
+  <g transform="translate(88 478)">
+    <rect x="0" y="0" width="196" height="38" rx="19" fill="#4cc9a4" opacity="0.12" stroke="#4cc9a4" stroke-opacity="0.45"/>
+    <text x="98" y="25" text-anchor="middle" font-size="16" fill="#4cc9a4" font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">10 用例 · 2000ms · 256MB</text>
+  </g>
+</svg>
