@@ -43,7 +43,53 @@
 
 ---
 
-## 2. M3 挑战接口
+## 2. 目录枚举（游戏 / 可挑战对手）
+
+> 供前端「选游戏 → 选对手」下拉，避免写死。本阶段仅单游戏 + 基线档位；**他人 Bot（用户上传/编译注册）待后续里程碑**，当前不返回，前端先不做他人 Bot 分支。
+
+### GET /api/games
+返回可用游戏列表。
+
+**200**
+```json
+{
+  "games": [
+    {
+      "slug": "grid-forage",
+      "name": "网格抢食",
+      "ruleset_version": "1.0.0",
+      "min_players": 2,
+      "max_players": 2,
+      "status": "active"
+    }
+  ]
+}
+```
+
+### GET /api/opponents?game=grid-forage
+返回某游戏可挑战对手。`game` 缺省 `grid-forage`；本阶段 `kind` 恒为 `baseline`。
+
+**200**
+```json
+{
+  "opponents": [
+    { "game": "grid-forage", "kind": "baseline", "name": "tier0_random",
+      "difficulty": "tier0", "label": "随机（入门）", "desc": "随机走合法动作，用于验证接入", "is_default": true },
+    { "game": "grid-forage", "kind": "baseline", "name": "tier1_rule",
+      "difficulty": "tier1", "label": "规则（初级）", "desc": "朝向食物的基础规则策略", "is_default": false },
+    { "game": "grid-forage", "kind": "baseline", "name": "tier2_heuristic",
+      "difficulty": "tier2", "label": "启发（进阶）", "desc": "带回避与贪心的启发式策略", "is_default": false }
+  ]
+}
+```
+
+- `name` 即 `POST /api/challenge` 的 `baseline` / `opponent` 取值；`is_default=true` 为预选对手。
+
+**400**：`{ "detail": "未知游戏: xxx" }`。
+
+---
+
+## 3. M3 挑战接口
 
 ### POST /api/challenge
 发起一局基线对局（进程内跑通，容器化后置）。
@@ -94,7 +140,7 @@
 
 ---
 
-## 3. M4 榜单
+## 4. M4 榜单
 
 ### GET /api/ladder
 按 rating 降序返回全量榜单。
@@ -118,7 +164,7 @@
 
 ---
 
-## 4. M4 回放元数据
+## 5. M4 回放元数据
 
 ### GET /api/replays/{match_id}
 查回放索引元数据（回放文件本体由前端按 `object_key` 取，文件服务后置）。
@@ -144,7 +190,7 @@
 
 ---
 
-## 5. M5 Live WS（草案，未冻结）
+## 6. M5 Live WS（草案，未冻结）
 
 > 仅作前端类型/mock 依据，帧字段 M5 实现时可能微调。
 
@@ -168,7 +214,7 @@
 
 ---
 
-## 6. 对接说明
+## 7. 对接说明
 
 - 前端可先按本文档 + `docs/guides/03/04/06` 建类型与 mock，`mock/real` 一键切换。
 - M3/M4 接口已可联调；M5 WS 等 M5 里程碑冻结后更新本文档。

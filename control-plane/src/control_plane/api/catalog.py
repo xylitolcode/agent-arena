@@ -1,0 +1,32 @@
+"""目录枚举路由：GET /api/games、GET /api/opponents。
+
+供前端「选游戏 → 选对手」下拉，避免写死；本阶段仅基线档位，他人 Bot 待后续里程碑。
+"""
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..services import catalog
+
+router = APIRouter(prefix="/api", tags=["catalog"])
+
+
+class OpponentItem(BaseModel):
+    game: str
+    kind: str
+    name: str
+    difficulty: str
+    label: str
+    desc: str
+    is_default: bool
+
+
+@router.get("/games")
+def get_games() -> dict:
+    return {"games": catalog.list_games()}
+
+
+@router.get("/opponents")
+def get_opponents(game: str = "grid-forage") -> dict:
+    if catalog.get_game(game) is None:
+        raise HTTPException(status_code=400, detail=f"未知游戏: {game}")
+    return {"opponents": [OpponentItem(**o) for o in catalog.list_opponents(game)]}
