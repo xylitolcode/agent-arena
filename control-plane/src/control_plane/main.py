@@ -7,6 +7,7 @@ from . import clients
 from .api.anticheat import router as anticheat_router
 from .api.agent import router as agent_router
 from .api.catalog import router as catalog_router
+from .api.challengers import router as challengers_router
 from .api.challenge import router as challenge_router
 from .api.health import router as health_router
 from .api.ladder import router as ladder_router
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.include_router(health_router)
     app.include_router(catalog_router)
+    app.include_router(challengers_router)
     app.include_router(anticheat_router)
     app.include_router(agent_router)
     app.include_router(challenge_router)
