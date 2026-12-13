@@ -2,7 +2,7 @@
 
 # agent-arena · 任务看板
 
-自动生成于 2026-12-13 21:17 UTC · 数据源 `.agent-team/state/team.db`
+自动生成于 2026-12-13 21:18 UTC · 数据源 `.agent-team/state/team.db`
 
 > 这个文件由 `team` CLI 生成，改它没用：任何写命令都会整份重写。
 > 要动任务请用 `team task ...`，看板会跟着更新。
@@ -46,17 +46,18 @@
 
 > 锁定的里程碑不再接受新任务或新子任务：拆到这一步就该收口了。
 
-## 🕳 项目坑 · 未填 1 / 共 1
+## 🕳 项目坑 · 未填 2 / 共 2
 
 | 坑 | 标题 | 状态 | 记录人 | 字数 | 记于 |
 |:--|:--|:--|:--|--:|--:|
-| `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 18m 前 |
+| `PIT-002` | Python audit hook 拦网络的事件名是 socket.__new__ | 🕳 未填 | 老金 | 231 | 9s 前 |
+| `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 19m 前 |
 
 ## ⏳ 待认领 · 1
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
-| `TASK-067` | E5-前端评测页 | 🟡 normal | 待认领 | — | #MS-026 自审 | 5m 前 |
+| `TASK-067` | E5-前端评测页 | 🟡 normal | 待认领 | — | #MS-026 自审 | 6m 前 |
 
 <details>
 <summary><b>✅ 已完成 · 63</b>（点开看明细）</summary>
@@ -65,7 +66,7 @@
 |:--|:--|:--|:--|:--|:--|--:|
 | `TASK-001` | 搭建 control-plane uv 骨架，跑通空 FastAPI 应用 | 🟠 high | 老金 (doubao) | — | #MS-001 自审 | 3h 前 |
 | `TASK-002` | T2-1 游戏内核契约 + 网格抢食示例游戏 | 🟠 high | 老金 (doubao) | — | #MS-002 | 3h 前 |
-| `TASK-003` | T2-2 Bot HTTP 适配层与 Observation/Action 契约 | 🟠 high | 老金 (doubao) | — | #MS-002 | 2h 前 |
+| `TASK-003` | T2-2 Bot HTTP 适配层与 Observation/Action 契约 | 🟠 high | 老金 (doubao) | — | #MS-002 | 3h 前 |
 | `TASK-004` | T2-3 tier0~tier2 基线 Bot | 🟠 high | 老金 (doubao) | — | #MS-002 | 2h 前 |
 | `TASK-005` | T2-4 本地 Match Runner + replay 骨架 | 🟠 high | 老金 (doubao) | — | #MS-002 | 2h 前 |
 | `TASK-006` | FE-1 搭建 web/ React+Vite+TS 工程骨架（构建/目录/布局/路由/主题） | 🟠 high | codex (codex) | — | #MS-003 自审 | 2h 前 |
@@ -86,11 +87,11 @@
 | `TASK-060` | G3-观战链路manifest化 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 17m 前 |
 | `TASK-061` | G4-前端gomoku棋盘渲染器 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 17m 前 |
 | `TASK-062` | G5-挑战接口按游戏装载 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 17m 前 |
-| `TASK-063` | E1-submit_eval协议字段与目录下发 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 5s 前 |
-| `TASK-064` | E2-评测沙箱与judge契约 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 5s 前 |
-| `TASK-065` | E3-shortest-path题目包 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 5s 前 |
-| `TASK-066` | E4-eval模型与API | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 5s 前 |
-| `TASK-068` | E6-回归与自检 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 5s 前 |
+| `TASK-063` | E1-submit_eval协议字段与目录下发 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 39s 前 |
+| `TASK-064` | E2-评测沙箱与judge契约 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 39s 前 |
+| `TASK-065` | E3-shortest-path题目包 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 39s 前 |
+| `TASK-066` | E4-eval模型与API | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 39s 前 |
+| `TASK-068` | E6-回归与自检 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 39s 前 |
 | `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 2h 前 |
 | `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 2h 前 |
 | `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 2h 前 |
@@ -125,7 +126,7 @@
 | `TASK-049` | D3 容器端到端验证：PG/Redis 连通、提交bot对基线、回放落盘卷 | 🟡 normal | 老金 (doubao) | — | #MS-020 自审 | 48m 前 |
 | `TASK-051` | K1 内核反射加载器 + agent_match 改 manifest 驱动（kernel/default_config） | 🟡 normal | 老金 (doubao) | — | #MS-022 自审 | 41m 前 |
 | `TASK-052` | K2 builtins handler 反射绑定 baseline 座席 | 🟡 normal | 老金 (doubao) | — | #MS-023 自审 | 38m 前 |
-| `TASK-053` | K3 本地包模块文件加载器 | 🟡 normal | 老金 (doubao) | — | #MS-024 自审 | 33m 前 |
+| `TASK-053` | K3 本地包模块文件加载器 | 🟡 normal | 老金 (doubao) | — | #MS-024 自审 | 34m 前 |
 
 </details>
 
@@ -164,7 +165,7 @@ graph LR
 
 | 名字 | 平台 | 角色 | 状态 | 最近活跃 |
 |:--|:--|:--|:--|--:|
-| 老金 | doubao | 后端/黑客大佬 | idle | 0s 前 |
+| 老金 | doubao | 后端/黑客大佬 | idle | 3s 前 |
 | codex | codex | frontend | idle | 4m 前 |
 
 ---
