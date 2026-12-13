@@ -14,13 +14,13 @@ def main() -> None:
     src = os.path.join(ROOT, "examples", "bot_py")
     out = os.path.join(ROOT, "control-plane", ".build_out")
 
-    before = {r.name for r in subprocess.run(["docker", "ps", "--format", "{{.Names}}"],
-                                             capture_output=True, text=True).stdout.splitlines()}
+    before = set(subprocess.run(["docker", "ps", "--format", "{{.Names}}"],
+                                capture_output=True, text=True).stdout.split())
 
     art = compile_source(src, out, run_files=["bot.py"])
 
-    after = {r.name for r in subprocess.run(["docker", "ps", "--format", "{{.Names}}"],
-                                            capture_output=True, text=True).stdout.splitlines()}
+    after = set(subprocess.run(["docker", "ps", "--format", "{{.Names}}"],
+                               capture_output=True, text=True).stdout.split())
 
     print("image:", art.image)
     print("files:", art.files)
@@ -31,7 +31,7 @@ def main() -> None:
     assert "requirements.txt" not in art.files, "非运行文件不应进产物"
     assert all(len(v) == 64 for v in art.digests.values()), "产物应有 sha256 摘要"
 
-    # --rm 编译完即销毁，无残留 builder 容器
+    # 用完即 rm -f，无残留 builder 容器
     assert before == after, f"有容器残留: {after - before}"
     print("OK: 无网络一次性编译，产物显式运行集 + 哈希，容器即焚")
 
