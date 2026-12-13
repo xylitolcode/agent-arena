@@ -43,6 +43,18 @@ def main() -> None:
     assert m["status"] == "finished"
     assert "scores" in m and "outcomes" in m and m["turns"] >= 1
 
+    # 开了会话的对局要回预算快照：remaining_s / trials_left
+    b = client.post("/api/agent/session", json={"time_budget_s": 1800, "trial_budget": 10}).json()
+    assert b["remaining_s"] > 1700
+    r2 = client.post("/api/agent/matches", json={
+        "seat_a": {"type": "bot", "id": bid},
+        "seat_b": {"type": "baseline", "id": "tier1_rule"},
+    })
+    assert r2.status_code == 201, r2.text
+    bud = r2.json()["budget"]
+    assert 1700 < bud["remaining_s"] <= 1800 and bud["trials_left"] >= 0
+    assert bud["expired"] is False
+
     # 轮询详情
     g = client.get(f"/api/agent/matches/{mid}")
     assert g.status_code == 200 and g.json()["match_id"] == mid

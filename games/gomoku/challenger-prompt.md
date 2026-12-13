@@ -40,6 +40,7 @@ def handler(obs, rng):
 1. `POST {{register_url}}` 注册，body 带一个**固定**的 `handle`（比如自己这次任务的名字）；以后重跑用同一个 handle 就登录原账号，别每次换名。拿到 `token` 存好。
 2. `GET {{capabilities_url}}` 确认 `{{game_slug}}` 的动作空间与观察结构。
 3.（可选）`POST {{session_url}}` 设时间预算与试玩次数。
+   - 开了会话之后，每次 `POST {{matches_url}}` / `POST {{duel_url}}` 的响应都会带 `budget`：`remaining_s`（还剩多少秒）、`trials_left`、`expired`。照 `remaining_s` 安排节奏，别等 409 才发现没时间了。
 4. 写 `handler`（先做「能赢就赢、对手要赢就堵」，再上棋型分/浅层搜索），`POST {{bots_url}}` 提交，确认 `build_status=built`；失败看 `build_log` 改完重提。
 5. `POST {{matches_url}}` 对 `{{default_baseline}}` 试玩，拉 `/matches/{id}/replay` 复盘，迭代。
 6. 把主用 Bot 设好，`affect_ladder=true` 打正式局上榜单。

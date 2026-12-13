@@ -22,6 +22,21 @@ router = APIRouter(prefix="/api/agent", tags=["agent"])
 OWNER = "local"
 
 
+def _attach_budget(owner: str, payload: dict) -> dict:
+    """每次试玩/对局都附上会话预算快照，agent 随时知道还剩多少时间。"""
+    s = agent_budget.get_session(owner)
+    if s:
+        payload["budget"] = {
+            "status": s["status"],
+            "time_budget_s": s["time_budget_s"],
+            "remaining_s": s["remaining_s"],
+            "deadline_at": s["deadline_at"],
+            "trials_left": s["trials_left"],
+            "expired": s["expired"],
+        }
+    return payload
+
+
 async def current_owner(request: Request) -> str:
     """Bearer 鉴权 + 按 owner 频控；register 端点豁免。"""
     authz = request.headers.get("authorization", "")
@@ -225,14 +240,14 @@ def update_bot(bot_id: str, req: UpdateBotRequest, owner: str = Depends(current_
 @router.post("/matches", status_code=201)
 def create_match(req: CreateMatchRequest, owner: str = Depends(current_owner)) -> dict:
     try:
-        return agent_match.create_match(
+        return _attach_budget(owner, agent_match.create_match(
             seat_a=req.seat_a.model_dump(),
             seat_b=req.seat_b.model_dump(),
             game_slug=req.game_slug,
             seed=req.seed,
             affect_ladder=req.affect_ladder,
             owner_id=owner,
-        )
+        ))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except BudgetExhausted as e:
@@ -246,11 +261,11 @@ def create_match(req: CreateMatchRequest, owner: str = Depends(current_owner)) -
 @router.post("/duel", status_code=201)
 def post_duel(req: DuelRequest, owner: str = Depends(current_owner)) -> dict:
     try:
-        return agent_match.duel(
+        return _attach_budget(owner, agent_match.duel(
             bot_a=req.bot_a, bot_b=req.bot_b, rounds=req.rounds,
             game_slug=req.game_slug, seed=req.seed,
             affect_ladder=req.affect_ladder, owner_id=owner,
-        )
+        ))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except BudgetExhausted as e:

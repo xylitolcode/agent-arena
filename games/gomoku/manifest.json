@@ -9,7 +9,7 @@
       "max": 2
     },
     "difficulty_stars": 1,
-    "time_limit_s": 240,
+    "time_limit_s": 1800,
     "kernel": "engine:Gomoku",
     "default_config": {
       "size": 15,
