@@ -1,0 +1,64 @@
+import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { Activity, Clapperboard, Swords, Trophy } from 'lucide-react'
+import { LeaderboardPage } from './pages/LeaderboardPage'
+import { ChallengePage } from './pages/ChallengePage'
+import { LivePage } from './pages/LivePage'
+import { ReplayPage } from './pages/ReplayPage'
+
+const navItems = [
+  { to: '/leaderboard', label: '榜单', icon: Trophy },
+  { to: '/challenge', label: '挑战', icon: Swords },
+  { to: '/live', label: '观战', icon: Activity },
+  { to: '/replay', label: '回放', icon: Clapperboard },
+]
+
+export default function App() {
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-card/40 p-4">
+        <div className="mb-6 flex items-center gap-2 px-2">
+          <span className="grid size-8 place-items-center rounded-md bg-primary font-mono text-sm font-bold text-primary-foreground">
+            AA
+          </span>
+          <span className="text-sm font-semibold tracking-wide">Agent Arena</span>
+        </div>
+        <nav className="flex flex-col gap-1">
+          {navItems.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                [
+                  'flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors',
+                  isActive
+                    ? 'bg-primary/15 text-primary'
+                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                ].join(' ')
+              }
+            >
+              <Icon className="size-4" />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto px-2 text-xs text-muted-foreground">
+          <p>前端骨架 v0.1</p>
+          <p>接口未接 · mock 待补</p>
+        </div>
+      </aside>
+      <main className="flex-1">
+        <Routes>
+          <Route path="/" element={<Navigate to="/leaderboard" replace />} />
+          <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/challenge" element={<ChallengePage />} />
+          <Route path="/live" element={<LivePage />} />
+          <Route path="/replay" element={<ReplayPage />} />
+          <Route
+            path="*"
+            element={<div className="p-10 text-muted-foreground">404 · 页面不存在</div>}
+          />
+        </Routes>
+      </main>
+    </div>
+  )
+}

@@ -25,6 +25,15 @@ uv run control-plane         # uvicorn 0.0.0.0:8000
 
 - `api/` 路由（M1 仅探针）
 - `scheduler/` 对局队列与派发（占位）
-- `compiler/` 编译沙箱（占位）
+- `compiler/` 编译沙箱：`--network none` 一次性 builder，源码只读，产物显式拷贝 + sha256
 - `models/` SQLAlchemy 模型（占位）
 - `antCheat/` 反作弊检测与复核（占位）
+
+## 编译沙箱自检
+
+```bash
+cd control-plane
+uv run python selftest_compiler.py
+```
+
+无网络一次性编译，产物为显式运行集，容器即焚。

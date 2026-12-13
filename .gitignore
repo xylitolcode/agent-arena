@@ -19,6 +19,7 @@ build/
 
 # 对局运行产物（replay 样例不落库）
 runner/artifacts/
+control-plane/.build_out/
 engine/.venv/
 runner/.venv/
 baseline-bots/.venv/
