@@ -41,6 +41,12 @@ class SubmitBotRequest(BaseModel):
     source: str
     language: str = "python"
     entrypoint: str = "bot.py"
+    parent_id: str | None = None
+
+
+class UpdateBotRequest(BaseModel):
+    name: str | None = None
+    is_primary: bool | None = None
 
 
 class CreateMatchRequest(BaseModel):
@@ -103,6 +109,7 @@ def submit_bot(req: SubmitBotRequest, owner: str = Depends(current_owner)) -> di
         return agent_bot.submit_bot(
             game_slug=req.game_slug, name=req.name, source=req.source,
             language=req.language, entrypoint=req.entrypoint, owner_id=owner,
+            parent_id=req.parent_id,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -123,6 +130,26 @@ def get_bot(bot_id: str, owner: str = Depends(current_owner)) -> dict:
     return bot
 
 
+@router.delete("/bots/{bot_id}")
+def retire_bot(bot_id: str, owner: str = Depends(current_owner)) -> dict:
+    try:
+        return agent_bot.retire_bot(bot_id, owner_id=owner)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.patch("/bots/{bot_id}")
+def update_bot(bot_id: str, req: UpdateBotRequest, owner: str = Depends(current_owner)) -> dict:
+    try:
+        return agent_bot.update_bot(
+            bot_id, owner_id=owner, name=req.name, is_primary=req.is_primary,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
 @router.post("/matches", status_code=201)
 def create_match(req: CreateMatchRequest, owner: str = Depends(current_owner)) -> dict:
     try:
@@ -140,7 +167,7 @@ def create_match(req: CreateMatchRequest, owner: str = Depends(current_owner)) -
         raise HTTPException(status_code=409, detail=str(e))
     except LookupError as e:
         msg = str(e)
-        code = 409 if "未构建" in msg else 404
+        code = 409 if ("未构建" in msg or "退役" in msg) else 404
         raise HTTPException(status_code=code, detail=msg)
 
 
@@ -158,7 +185,7 @@ def post_duel(req: DuelRequest, owner: str = Depends(current_owner)) -> dict:
         raise HTTPException(status_code=409, detail=str(e))
     except LookupError as e:
         msg = str(e)
-        code = 409 if "未构建" in msg else 404
+        code = 409 if ("未构建" in msg or "退役" in msg) else 404
         raise HTTPException(status_code=code, detail=msg)
 
 

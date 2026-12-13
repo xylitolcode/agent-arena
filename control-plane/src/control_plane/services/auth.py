@@ -12,6 +12,7 @@ from collections import defaultdict, deque
 from sqlalchemy import select
 
 from ..models.agent_token import AgentToken
+from ..models.agent_identity import AgentIdentity
 from ..models.db import SessionLocal
 
 
@@ -24,18 +25,29 @@ def _hash(token: str) -> str:
 
 
 def register(handle: str = "") -> dict:
-    """颁发一次明文 token，落哈希，返回 owner_id。"""
+    """handle(平台名)为唯一标识：同 handle 复用同一 owner_id 并新签 token；
+    不同 handle 建新身份。handle 为空退回随机匿名句柄。"""
+    if not handle:
+        handle = "anon_" + secrets.token_hex(4)
     token = "agt_" + secrets.token_urlsafe(24)
-    owner_id = "u_" + secrets.token_hex(4)
     with SessionLocal() as session:
+        ident = session.execute(
+            select(AgentIdentity).where(AgentIdentity.handle == handle)
+        ).scalar_one_or_none()
+        if ident is None:
+            owner_id = "u_" + secrets.token_hex(4)
+            ident = AgentIdentity(handle=handle, owner_id=owner_id)
+            session.add(ident)
+            session.commit()
+        owner_id = ident.owner_id
         row = AgentToken(
             token_hash=_hash(token),
             owner_id=owner_id,
-            handle=handle or owner_id,
+            handle=handle,
         )
         session.add(row)
         session.commit()
-    return {"token": token, "owner_id": owner_id, "handle": handle or owner_id}
+    return {"token": token, "owner_id": owner_id, "handle": handle}
 
 
 def verify(token: str | None) -> str:

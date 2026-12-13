@@ -38,6 +38,8 @@ def _resolve_seat(spec: dict, owner: str) -> Seat:
         bot = get_bot(sid, owner)
         if bot is None:
             raise LookupError(f"bot 不存在: {sid}")
+        if bot.get("lifecycle_status") == "retired":
+            raise LookupError(f"bot 已退役: {sid}")
         if bot["build_status"] != "built":
             raise LookupError(f"bot 未构建完成: {sid}")
         handler = get_handler(sid)

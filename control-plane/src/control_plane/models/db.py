@@ -23,6 +23,7 @@ def init_db() -> None:
     from . import agent_match  # noqa: F401
     from . import agent_budget  # noqa: F401
     from . import agent_token  # noqa: F401
+    from . import agent_identity  # noqa: F401
     from . import anticheat  # noqa: F401
     from . import live  # noqa: F401
     from . import replay  # noqa: F401
@@ -35,7 +36,12 @@ def _ensure_columns() -> None:
     from sqlalchemy import inspect, text
     insp = inspect(engine)
     wanted = {
-        "agent_bots": [("artifact", "TEXT DEFAULT '{}'")],
+        "agent_bots": [
+            ("artifact", "TEXT DEFAULT '{}'"),
+            ("lifecycle_status", "TEXT DEFAULT 'active'"),
+            ("is_primary", "BOOLEAN DEFAULT FALSE"),
+            ("parent_id", "TEXT DEFAULT ''"),
+        ],
     }
     with engine.begin() as conn:
         for table, cols in wanted.items():

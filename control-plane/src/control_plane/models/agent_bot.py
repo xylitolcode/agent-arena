@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -27,6 +27,9 @@ class AgentBot(Base):
     source: Mapped[str] = mapped_column(Text)
     version: Mapped[int] = mapped_column(Integer, default=1)
     build_status: Mapped[str] = mapped_column(String(16), default="queued")  # queued|built|failed
+    lifecycle_status: Mapped[str] = mapped_column(String(16), default="active")  # active|retired
+    is_primary: Mapped[bool] = mapped_column(default=False)
+    parent_id: Mapped[str] = mapped_column(String(32), default="")
     build_log: Mapped[str] = mapped_column(Text, default="")
     artifact: Mapped[str] = mapped_column(Text, default="{}")  # JSON: image/files/digests/sandbox
     created_at: Mapped[datetime] = mapped_column(

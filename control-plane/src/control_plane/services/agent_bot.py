@@ -22,14 +22,22 @@ _handlers: dict[str, callable] = {}
 
 def submit_bot(game_slug: str, name: str, source: str,
                language: str = "python", entrypoint: str = "bot.py",
-               owner_id: str = "local") -> dict:
-    """提交并经无网沙箱构建。game 非法抛 ValueError；构建失败落 failed 不抛。"""
+               owner_id: str = "local", parent_id: str | None = None) -> dict:
+    """提交并经无网沙箱构建。game 非法抛 ValueError；构建失败落 failed 不抛。
+    parent_id 指定基版本则 version+1，形成版本链。"""
     if get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
     if not source.strip():
         raise ValueError("源码为空")
 
     agent_budget.check_time(owner_id)
+
+    version = 1
+    if parent_id:
+        parent = get_bot(parent_id, owner_id)
+        if parent is None:
+            raise LookupError(f"父版本 bot 不存在: {parent_id}")
+        version = parent["version"] + 1
 
     result = build.build(source, entrypoint=entrypoint)
     bot_id = "b_" + uuid.uuid4().hex[:8]
@@ -43,6 +51,8 @@ def submit_bot(game_slug: str, name: str, source: str,
             language=language,
             entrypoint=entrypoint,
             source=source,
+            version=version,
+            parent_id=parent_id or "",
             build_status=result.status,
             build_log=result.log,
             artifact=json.dumps(result.artifact, ensure_ascii=False),
@@ -76,6 +86,48 @@ def get_handler(bot_id: str) -> callable | None:
     return _handlers.get(bot_id)
 
 
+def retire_bot(bot_id: str, owner_id: str = "local") -> dict:
+    """软退役：不可参战，记录保留。不存在抛 LookupError。"""
+    with SessionLocal() as session:
+        row = session.execute(
+            select(AgentBot).where(AgentBot.bot_id == bot_id, AgentBot.owner_id == owner_id)
+        ).scalar_one_or_none()
+        if row is None:
+            raise LookupError(f"bot 不存在: {bot_id}")
+        row.lifecycle_status = "retired"
+        row.is_primary = False
+        session.commit()
+        session.refresh(row)
+        return _dump(row)
+
+
+def update_bot(bot_id: str, owner_id: str = "local", name: str | None = None,
+               is_primary: bool | None = None) -> dict:
+    """改名 / 设主用。设主用时清掉同 owner 其他 bot 的主用标记。"""
+    with SessionLocal() as session:
+        row = session.execute(
+            select(AgentBot).where(AgentBot.bot_id == bot_id, AgentBot.owner_id == owner_id)
+        ).scalar_one_or_none()
+        if row is None:
+            raise LookupError(f"bot 不存在: {bot_id}")
+        if name is not None:
+            if not name.strip():
+                raise ValueError("name 不能为空")
+            row.name = name
+        if is_primary:
+            others = session.execute(
+                select(AgentBot).where(
+                    AgentBot.owner_id == owner_id, AgentBot.bot_id != bot_id
+                )
+            ).scalars().all()
+            for o in others:
+                o.is_primary = False
+            row.is_primary = True
+        session.commit()
+        session.refresh(row)
+        return _dump(row)
+
+
 def _dump(bot: AgentBot) -> dict:
     return {
         "bot_id": bot.bot_id,
@@ -85,6 +137,9 @@ def _dump(bot: AgentBot) -> dict:
         "language": bot.language,
         "entrypoint": bot.entrypoint,
         "version": bot.version,
+        "parent_id": bot.parent_id or "",
+        "lifecycle_status": bot.lifecycle_status,
+        "is_primary": bot.is_primary,
         "build_status": bot.build_status,
         "build_log": bot.build_log,
         "artifact": json.loads(bot.artifact or "{}"),
