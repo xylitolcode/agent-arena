@@ -19,6 +19,26 @@ import type { ArenaReplay } from '@/types'
 // 默认走同源（dev 用 Vite proxy 或直接配 VITE_API_BASE=http://127.0.0.1:8000）
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? ''
 
+/** 后端错误统一转成中文可读文案，避免把英文堆栈/字段直接抛到界面。 */
+function friendlyError(status: number, detail: string): string {
+  const known: Record<number, string> = {
+    400: '请求参数有误',
+    401: '请先完成身份验证',
+    403: '没有访问权限',
+    404: '未找到对应内容',
+    409: '操作冲突，请刷新后重试',
+    422: '提交的数据格式不正确',
+    429: '操作太频繁，请稍后再试',
+    500: '服务暂时不可用，请稍后重试',
+    502: '服务暂时不可用，请稍后重试',
+    503: '服务暂时不可用，请稍后重试',
+  }
+  const base = known[status] ?? '请求失败，请稍后重试'
+  // 后端 detail 若已是中文（如「未知游戏」）则优先展示
+  const zh = /[\u4e00-\u9fa5]/.test(detail) ? detail.trim() : ''
+  return zh ? `${base}：${zh}` : base
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -26,7 +46,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`API ${res.status} ${res.statusText} ${text}`.trim())
+    let detail = text
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown }
+      if (typeof parsed.detail === 'string') detail = parsed.detail
+    } catch {
+      /* 非 JSON 响应，原样按文本处理 */
+    }
+    throw new Error(friendlyError(res.status, detail))
   }
   return (await res.json()) as T
 }

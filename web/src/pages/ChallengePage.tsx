@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { getApi } from '@/lib/api'
 import type { ChallengeResult, GameInfo, Opponent } from '@/lib/api'
+import { friendlyBotName, outcomeLabel } from '@/lib/labels'
 
 export function ChallengePage() {
   const [games, setGames] = useState<GameInfo[]>([])
@@ -113,7 +114,7 @@ export function ChallengePage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">我方档位（baseline）</span>
+            <span className="text-muted-foreground">我方档位</span>
             <select
               value={baseline}
               onChange={(e) => setBaseline(e.target.value)}
@@ -122,13 +123,13 @@ export function ChallengePage() {
             >
               {opponents.map((o) => (
                 <option key={o.name} value={o.name}>
-                  {o.label}（{o.name}）
+                  {o.label}
                 </option>
               ))}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">对手（opponent）</span>
+            <span className="text-muted-foreground">对手</span>
             <select
               value={opponent}
               onChange={(e) => setOpponent(e.target.value)}
@@ -137,7 +138,7 @@ export function ChallengePage() {
             >
               {opponents.map((o) => (
                 <option key={o.name} value={o.name}>
-                  {o.label}（{o.name}）
+                  {o.label}
                 </option>
               ))}
             </select>
@@ -151,7 +152,7 @@ export function ChallengePage() {
             onChange={(e) => setAffectLadder(e.target.checked)}
             className="size-4 accent-[var(--primary)]"
           />
-          计入 ELO 榜单（affect_ladder）
+          计入排行榜
         </label>
 
         <div className="flex items-center gap-3">
@@ -176,26 +177,26 @@ export function ChallengePage() {
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-5">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium">对局结果</p>
-            <span className="font-mono text-xs text-muted-foreground">match_id {result.match_id}</span>
+            <span className="text-xs text-muted-foreground">对局编号 {result.match_id}</span>
           </div>
           <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
             <Stat label="比分" value={`${result.scores[0]} : ${result.scores[1]}`} />
-            <Stat label="结果" value={result.outcomes.join(' / ')} />
+            <Stat label="结果" value={result.outcomes.map(outcomeLabel).join(' / ')} />
             <Stat label="回合" value={String(result.turns)} />
             <Stat label="计入榜单" value={result.affect_ladder ? '是' : '否'} />
           </div>
           {result.rating && (
             <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-              <div className="rounded-md border border-border/60 p-2 font-mono">
-                A · {result.rating.bot_a.name} · {result.rating.bot_a.rating}
+              <div className="rounded-md border border-border/60 p-2">
+                我方 {friendlyBotName(result.rating.bot_a.name)} · 积分 {result.rating.bot_a.rating}
               </div>
-              <div className="rounded-md border border-border/60 p-2 font-mono">
-                B · {result.rating.bot_b.name} · {result.rating.bot_b.rating}
+              <div className="rounded-md border border-border/60 p-2">
+                对手 {friendlyBotName(result.rating.bot_b.name)} · 积分 {result.rating.bot_b.rating}
               </div>
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <p className="font-mono text-xs text-muted-foreground">replay: {result.replay_key}</p>
+            <p className="text-xs text-muted-foreground">回放已存档</p>
             <Link
               to={`/replay?match_id=${encodeURIComponent(result.match_id)}&game=${encodeURIComponent(slug)}`}
               className="rounded-md border border-border px-2 py-1 text-xs hover:bg-accent"
@@ -213,7 +214,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border border-border/60 p-2">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="font-mono text-sm">{value}</div>
+      <div className="text-sm font-medium">{value}</div>
     </div>
   )
 }

@@ -7,6 +7,7 @@ import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { LivePlayerState } from '@/lib/api'
 import { connectLive } from '@/lib/api/live'
+import { friendlyBotName, seatName, translateEvent } from '@/lib/labels'
 
 const DEFAULT_SEATS = { a: 'tier1_rule', b: 'tier0_random' }
 
@@ -170,7 +171,8 @@ export function LivePage() {
           ? 'text-destructive'
           : 'text-amber-400'
 
-  const seatLabel = (seat: number) => seatNames[seat] ?? `座位 ${seat}`
+  const seatLabel = (seat: number) =>
+    seatNames[seat] ? friendlyBotName(seatNames[seat]) : seatName(seat)
   const shownError = error ?? descError
 
   return (
@@ -179,8 +181,7 @@ export function LivePage() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">观战</h1>
           <p className="text-sm text-muted-foreground">
-            实时对局 · 真实 WS /ws/live · {descriptor?.name ?? SLUG}
-            {descriptor?.viewer ? ` · ${descriptor.viewer}` : ''}
+            实时对局 · {descriptor?.name ?? '加载中'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -211,8 +212,8 @@ export function LivePage() {
         )}
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-4">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">tick</span>
-            <span className="font-mono">{tick}</span>
+            <span className="text-muted-foreground">回合</span>
+            <span className="font-medium">{tick}</span>
           </div>
           <div className="flex flex-col gap-2">
             {players.map((p) => (
@@ -227,7 +228,7 @@ export function LivePage() {
                   />
                   {seatLabel(p.seat)}
                 </span>
-                <span className="font-mono">得分 {p.score}</span>
+                <span className="font-medium">得分 {p.score}</span>
               </div>
             ))}
             {players.length === 0 && <p className="text-xs text-muted-foreground">等待玩家…</p>}
@@ -239,13 +240,15 @@ export function LivePage() {
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">事件</span>
-            <div className="max-h-24 overflow-auto rounded-md border border-border/60 p-2 font-mono text-xs text-muted-foreground">
-              {events.length === 0 ? <span>—</span> : events.map((e, i) => <div key={i}>{e}</div>)}
+            <div className="max-h-24 overflow-auto rounded-md border border-border/60 p-2 text-xs text-muted-foreground">
+              {events.length === 0 ? (
+                <span>—</span>
+              ) : (
+                events.map((e, i) => <div key={i}>{translateEvent(e)}</div>)
+              )}
             </div>
           </div>
-          <p className="mt-auto text-xs text-muted-foreground">
-            真实后端会话：POST /api/live/sessions → WS /ws/live/&#123;session&#125;。
-          </p>
+          <p className="mt-auto text-xs text-muted-foreground">对局实时同步，结束后可直接查看回放。</p>
         </div>
       </div>
     </section>

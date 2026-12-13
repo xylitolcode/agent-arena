@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getApi } from '@/lib/api'
 import type { Challenger, ChallengerDetail } from '@/lib/api'
+import { buildStatusLabel, friendlyBotName, lifecycleLabel } from '@/lib/labels'
 
 const BASELINE_BOTS = ['tier0_random', 'tier1_rule', 'tier2_heuristic']
 
@@ -80,7 +81,7 @@ export function ChallengersPage() {
         if (alive) setDetail(d)
       })
       .catch((e: unknown) => {
-        if (alive) setDetailError(e instanceof Error ? e.message : 'bot 加载失败')
+        if (alive) setDetailError(e instanceof Error ? e.message : '机器人加载失败')
       })
       .finally(() => {
         if (alive) setDetailLoading(false)
@@ -97,17 +98,17 @@ export function ChallengersPage() {
     <section className="mx-auto flex max-w-6xl flex-col gap-4 p-6 sm:p-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">挑战者</h1>
-        <p className="text-sm text-muted-foreground">平台挑战者(Agent)与各自的 bot · 公开只读</p>
+        <p className="text-sm text-muted-foreground">平台挑战者与各自的机器人 · 公开只读</p>
       </header>
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">系统基线 Bot</span>
+        <span className="font-medium text-foreground">系统内置机器人</span>
         {BASELINE_BOTS.map((b) => (
-          <span key={b} className="rounded-md border border-border/70 px-2 py-0.5 font-mono">
-            {b}
+          <span key={b} className="rounded-md border border-border/70 px-2 py-0.5">
+            {friendlyBotName(b)}
           </span>
         ))}
-        <span className="ml-1">· 系统内置，不属挑战者</span>
+        <span className="ml-1">· 系统提供，不属于挑战者</span>
       </div>
 
       {error ? (
@@ -128,7 +129,7 @@ export function ChallengersPage() {
         </div>
       ) : challengers.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border bg-card/40 p-10 text-center text-sm text-muted-foreground">
-          暂无挑战者。Agent 通过 <span className="font-mono">POST /api/agent/register</span> 注册后会出现在这里。
+          暂无挑战者。智能体注册后会出现在这里。
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
@@ -152,9 +153,11 @@ export function ChallengersPage() {
                     <span className="font-mono text-sm text-muted-foreground">{fmtNum(c.rating)}</span>
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="truncate">主用 {c.primary_bot_name ?? '—'}</span>
-                    <span className="shrink-0 font-mono">
-                      bot {c.bot_active}/{c.bot_total}
+                    <span className="truncate">
+                      主用 {c.primary_bot_name ? friendlyBotName(c.primary_bot_name) : '—'}
+                    </span>
+                    <span className="shrink-0">
+                      机器人 {c.bot_active}/{c.bot_total}
                     </span>
                   </div>
                 </button>
@@ -168,28 +171,28 @@ export function ChallengersPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-col">
                     <span className="text-lg font-semibold">{current.handle}</span>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      owner {current.owner_id} · 注册 {current.created_at.slice(0, 10)}
+                    <span className="text-xs text-muted-foreground">
+                      注册于 {current.created_at.slice(0, 10)}
                     </span>
                   </div>
                   <div className="flex items-start gap-4 text-right text-xs text-muted-foreground">
                     <div>
-                      <div>ELO</div>
-                      <div className="font-mono text-sm text-foreground">{fmtNum(current.rating)}</div>
+                      <div>积分</div>
+                      <div className="text-sm font-medium text-foreground">{fmtNum(current.rating)}</div>
                     </div>
                     <div>
                       <div>综合</div>
-                      <div className="font-mono text-sm text-foreground">
+                      <div className="text-sm font-medium text-foreground">
                         {current.combined ? current.combined.toFixed(1) : '—'}
                       </div>
                     </div>
                     <div>
                       <div>胜/负/和</div>
-                      <div className="font-mono text-sm text-foreground">{fmtWld(current)}</div>
+                      <div className="text-sm font-medium text-foreground">{fmtWld(current)}</div>
                     </div>
                     <div>
-                      <div>Bot</div>
-                      <div className="font-mono text-sm text-foreground">
+                      <div>机器人</div>
+                      <div className="text-sm font-medium text-foreground">
                         {current.bot_active}/{current.bot_total}
                       </div>
                     </div>
@@ -205,22 +208,22 @@ export function ChallengersPage() {
                   </div>
                 ) : detailLoading && !detail ? (
                   <div className="rounded-md border border-border p-6 text-center text-sm text-muted-foreground">
-                    加载 bot…
+                    加载机器人…
                   </div>
                 ) : bots.length === 0 ? (
                   <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                    该挑战者暂无 bot
+                    该挑战者暂无机器人
                   </div>
                 ) : (
                   <div className="overflow-x-auto rounded-md border border-border">
                     <table className="w-full min-w-[560px] text-sm">
                       <thead className="bg-card/60 text-muted-foreground">
                         <tr>
-                          <th className="px-3 py-2 text-left font-medium">Bot</th>
+                          <th className="px-3 py-2 text-left font-medium">机器人</th>
                           <th className="px-3 py-2 text-left font-medium">语言</th>
                           <th className="px-3 py-2 text-left font-medium">构建</th>
                           <th className="px-3 py-2 text-left font-medium">状态</th>
-                          <th className="px-3 py-2 text-right font-medium">ELO</th>
+                          <th className="px-3 py-2 text-right font-medium">积分</th>
                           <th className="px-3 py-2 text-right font-medium">胜/负/和</th>
                           <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">创建</th>
                         </tr>
@@ -231,17 +234,16 @@ export function ChallengersPage() {
                             <td className="px-3 py-2">
                               <div className="flex items-center gap-1.5">
                                 {b.is_primary && <span className="text-amber-400">★</span>}
-                                <span className="font-medium">{b.name}</span>
-                                <span className="font-mono text-xs text-muted-foreground">v{b.version}</span>
+                                <span className="font-medium">{friendlyBotName(b.name)}</span>
+                                <span className="text-xs text-muted-foreground">第 {b.version} 版</span>
                               </div>
-                              <div className="font-mono text-xs text-muted-foreground">{b.bot_id}</div>
                             </td>
-                            <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{b.language}</td>
+                            <td className="px-3 py-2 text-xs text-muted-foreground">Python</td>
                             <td className="px-3 py-2">
                               <span
                                 className={`rounded-md border px-1.5 py-0.5 text-xs ${buildBadge(b.build_status)}`}
                               >
-                                {b.build_status}
+                                {buildStatusLabel(b.build_status)}
                               </span>
                             </td>
                             <td className="px-3 py-2">
@@ -252,14 +254,14 @@ export function ChallengersPage() {
                                     : 'text-xs text-foreground'
                                 }
                               >
-                                {b.lifecycle_status}
+                                {lifecycleLabel(b.lifecycle_status)}
                               </span>
                             </td>
-                            <td className="px-3 py-2 text-right font-mono">{fmtNum(b.rating)}</td>
-                            <td className="px-3 py-2 text-right font-mono text-xs text-muted-foreground">
+                            <td className="px-3 py-2 text-right">{fmtNum(b.rating)}</td>
+                            <td className="px-3 py-2 text-right text-xs text-muted-foreground">
                               {fmtWld(b)}
                             </td>
-                            <td className="hidden px-3 py-2 text-right font-mono text-xs text-muted-foreground sm:table-cell">
+                            <td className="hidden px-3 py-2 text-right text-xs text-muted-foreground sm:table-cell">
                               {b.created_at.slice(0, 10)}
                             </td>
                           </tr>
@@ -271,7 +273,7 @@ export function ChallengersPage() {
               </>
             ) : (
               <div className="grid flex-1 place-items-center text-sm text-muted-foreground">
-                选择左侧挑战者查看其 bot
+                选择左侧挑战者查看其机器人
               </div>
             )}
           </div>

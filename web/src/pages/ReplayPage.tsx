@@ -7,6 +7,7 @@ import { useGameViewDescriptor } from '@/games/descriptor'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ReplayMeta } from '@/lib/api'
+import { friendlyBotName } from '@/lib/labels'
 import type { ArenaReplay } from '@/types'
 
 export function ReplayPage() {
@@ -61,7 +62,7 @@ export function ReplayPage() {
       .catch((e: unknown) => {
         if (!alive) return
         setReplay(null)
-        setNotice(e instanceof Error ? e.message : `回放 ${matchId} 加载失败`)
+        setNotice(e instanceof Error ? e.message : '回放加载失败，请稍后重试')
       })
       .finally(() => {
         if (alive) setLoading(false)
@@ -126,17 +127,15 @@ export function ReplayPage() {
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">回放</h1>
             <p className="text-sm text-muted-foreground">
-              自包含 replay JSON 查看器 · {descriptor?.name ?? SLUG}
-              {replay ? ` · gameVersion ${replay.gameVersion}` : ''}
-              {matchId && <span className="text-emerald-400"> · {matchId}</span>}
+              逐步回看对局{descriptor ? ` · ${descriptor.name}` : ''}
             </p>
           </div>
           <form onSubmit={loadById} className="flex items-center gap-2">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="输入 match_id 加载"
-              className="w-44 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+              placeholder="输入对局编号"
+              className="w-44 rounded-md border border-border bg-background px-2 py-1 text-xs"
             />
             <button
               type="submit"
@@ -162,8 +161,8 @@ export function ReplayPage() {
           {loading
             ? '正在加载回放…'
             : matchId
-              ? '回放加载失败，请检查 match_id 或稍后重试。'
-              : '输入 match_id 加载回放；也可从挑战结果页跳转。'}
+              ? '回放加载失败，请检查对局编号或稍后重试。'
+              : '输入对局编号加载回放，也可从挑战结果页直接进入。'}
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
@@ -206,8 +205,8 @@ export function ReplayPage() {
                 <option value={1}>1×</option>
                 <option value={2}>2×</option>
               </select>
-              <span className="ml-auto font-mono text-xs text-muted-foreground">
-                turn {cur?.t ?? 0} / {Math.max(0, total - 1)}
+              <span className="ml-auto text-xs text-muted-foreground">
+                第 {cur?.t ?? 0} / {Math.max(0, total - 1)} 手
               </span>
             </div>
             <input
@@ -229,15 +228,15 @@ export function ReplayPage() {
                       className="inline-block size-2 rounded-full"
                       style={{ background: b.seat === 0 ? '#60a5fa' : '#f472b6' }}
                     />
-                    {b.name}
+                    {friendlyBotName(b.name)}
                   </span>
-                  <span className="font-mono">比分 {replay.results.scores[b.seat] ?? 0}</span>
+                  <span className="font-medium">得分 {replay.results.scores[b.seat] ?? 0}</span>
                 </div>
               ))}
             </div>
             {meta && (
-              <p className="mt-auto font-mono text-xs text-muted-foreground">
-                match {meta.match_id} · seed {meta.seed} · {meta.hash_alg} · {meta.turns} turns
+              <p className="mt-auto text-xs text-muted-foreground">
+                对局 {meta.match_id} · 共 {meta.turns} 手 · 已存档校验
               </p>
             )}
           </div>

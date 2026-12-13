@@ -28,7 +28,7 @@ export default function App() {
     async function load() {
       try {
         const ladder = await api.getLadder()
-        if (alive) setApiStatus(`ladder ${ladder.length} 行`)
+        if (alive) setApiStatus(`榜单 ${ladder.length} 条`)
       } catch {
         if (alive) setApiStatus('数据加载失败')
       }
@@ -68,8 +68,7 @@ export default function App() {
           ))}
         </nav>
         <div className="mt-auto px-2 text-xs text-muted-foreground">
-          <p>前端骨架 v0.2</p>
-          <p>数据 {apiStatus}</p>
+          <p>{apiStatus}</p>
         </div>
       </aside>
       <main className="flex-1">

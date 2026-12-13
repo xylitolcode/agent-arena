@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getApi } from '@/lib/api'
 import type { GameInfo, LadderRow } from '@/lib/api'
+import { friendlyBotName } from '@/lib/labels'
 
 type SortDir = 'asc' | 'desc'
 
@@ -64,7 +65,7 @@ export function LeaderboardPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">榜单</h1>
-          <p className="text-sm text-muted-foreground">ELO 排行榜 · {gameName || '—'}</p>
+          <p className="text-sm text-muted-foreground">积分排行榜 · {gameName || '—'}</p>
         </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           游戏
@@ -108,14 +109,14 @@ export function LeaderboardPage() {
             <thead className="bg-card/60 text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">#</th>
-                <th className="px-3 py-2 text-left font-medium">Bot</th>
+                <th className="px-3 py-2 text-left font-medium">选手</th>
                 <th className="px-3 py-2 text-right font-medium">
                   <button
                     type="button"
                     onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
                     className="inline-flex items-center gap-1 hover:text-foreground"
                   >
-                    ELO {sortDir === 'desc' ? '↓' : '↑'}
+                    积分 {sortDir === 'desc' ? '↓' : '↑'}
                   </button>
                 </th>
                 <th className="px-3 py-2 text-right font-medium">场次</th>
@@ -131,7 +132,7 @@ export function LeaderboardPage() {
                 return (
                   <tr key={`${r.bot_name}-${i}`} className="border-t border-border/60">
                     <td className="px-3 py-2 font-mono text-muted-foreground">{r.rank}</td>
-                    <td className="px-3 py-2 font-medium">{r.bot_name}</td>
+                    <td className="px-3 py-2 font-medium">{friendlyBotName(r.bot_name)}</td>
                     <td className="px-3 py-2 text-right font-mono">{r.rating}</td>
                     <td className="px-3 py-2 text-right font-mono text-muted-foreground">{r.played}</td>
                     <td className="px-3 py-2 text-right font-mono text-emerald-400">{r.wins}</td>

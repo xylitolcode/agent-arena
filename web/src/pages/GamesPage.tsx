@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApi, gameCoverUrl } from '@/lib/api'
 import type { GameInfo, Opponent } from '@/lib/api'
+import { DIFFICULTY_LABEL } from '@/lib/labels'
 
-const DIFF_LABEL: Record<string, string> = { easy: '入门', medium: '初级', hard: '进阶' }
 const DIFF_STYLE: Record<string, string> = {
   easy: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400',
   medium: 'border-sky-500/40 bg-sky-500/10 text-sky-400',
@@ -96,9 +96,7 @@ function CopyPrompt({ slug }: { slug: string }) {
         {label}
       </button>
       {state === 'unavailable' && (
-        <span className="text-xs text-muted-foreground">
-          后端 /api/agent/games/{slug}/challenger-prompt 上线后自动可用
-        </span>
+        <span className="text-xs text-muted-foreground">提示词暂不可用，稍后再试</span>
       )}
       {state === 'error' && <span className="text-xs text-destructive">复制失败，请重试</span>}
     </div>
@@ -163,14 +161,13 @@ export function GamesPage() {
   }, [selected])
 
   const current = games.find((g) => g.slug === selected) ?? null
+  const defaultOpponent = opponents.find((o) => o.is_default) ?? opponents[0] ?? null
 
   return (
-    <section className="mx-auto flex max-w-6xl flex-col gap-4 p-6 sm:p-8">
-      <header className="flex flex-col gap-1">
+    <section className="mx-auto flex max-w-6xl flex-col gap-6 p-6 sm:p-8">
+      <header className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold tracking-tight">游戏库</h1>
-        <p className="text-sm text-muted-foreground">
-          平台支持的游戏 · 由后端 games/ 插件清单自动上架，前端零改
-        </p>
+        <p className="text-sm text-muted-foreground">挑选一个游戏，看看规则与可挑战的对手。</p>
       </header>
 
       {error ? (
@@ -191,7 +188,7 @@ export function GamesPage() {
         </div>
       ) : games.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border bg-card/40 p-10 text-center text-sm text-muted-foreground">
-          暂无游戏。后端把 games/&lt;slug&gt;/manifest.json 放进去即可自动上架。
+          暂无游戏，敬请期待。
         </div>
       ) : (
         <>
@@ -205,32 +202,27 @@ export function GamesPage() {
                   type="button"
                   onClick={() => setSelected(g.slug)}
                   className={[
-                    'flex flex-col gap-3 rounded-lg border p-3 text-left transition-colors',
-                    active ? 'border-primary/60 bg-primary/10' : 'border-border bg-card/40 hover:bg-accent',
+                    'group flex flex-col overflow-hidden rounded-xl border text-left transition-all',
+                    active
+                      ? 'border-primary/70 bg-primary/10 shadow-[0_0_0_1px_var(--color-primary)]/20'
+                      : 'border-border bg-card/40 hover:-translate-y-0.5 hover:border-border/80 hover:bg-accent',
                   ].join(' ')}
                 >
-                  <Cover slug={g.slug} name={g.name} accent={accent} />
-                  <div className="flex flex-col gap-1">
+                  <div className="p-2 pb-0">
+                    <Cover slug={g.slug} name={g.name} accent={accent} />
+                  </div>
+                  <div className="flex flex-col gap-1.5 p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{g.name}</span>
+                      <span className="text-base font-semibold">{g.name}</span>
                       <Stars n={g.difficulty_stars ?? 0} />
                     </div>
                     <p className="line-clamp-2 min-h-[2.5rem] text-xs text-muted-foreground">
                       {g.frontend?.tagline ?? '—'}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
-                      <span className="rounded border border-border/70 px-1.5 py-0.5 font-mono">
-                        {g.min_players}–{g.max_players}P
-                      </span>
-                      <span className="rounded border border-border/70 px-1.5 py-0.5 font-mono">
-                        {g.time_limit_s ?? '—'}s
-                      </span>
-                      <span className="rounded border border-border/70 px-1.5 py-0.5 font-mono">
-                        v{g.ruleset_version}
-                      </span>
-                      <span className="ml-auto rounded border border-border/70 px-1.5 py-0.5 font-mono">
-                        {g.frontend?.board ?? 'grid2d'}
-                      </span>
+                    <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
+                      <span>{g.min_players === g.max_players ? `${g.min_players} 人对战` : `${g.min_players}–${g.max_players} 人`}</span>
+                      <span className="text-border">·</span>
+                      <span>限时 {g.time_limit_s ?? '—'} 秒</span>
                     </div>
                   </div>
                 </button>
@@ -239,114 +231,100 @@ export function GamesPage() {
           </div>
 
           {current && (
-            <div className="flex flex-col gap-4 rounded-lg border border-border bg-card/40 p-4">
-              <div className="grid gap-4 md:grid-cols-[280px_1fr]">
-                <Cover
-                  slug={current.slug}
-                  name={current.name}
-                  accent={current.frontend?.colors?.primary}
-                />
-                <div className="flex min-w-0 flex-col gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-semibold">{current.name}</h2>
-                    <Stars n={current.difficulty_stars ?? 0} />
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {current.slug} · {current.frontend?.viewer ?? current.frontend?.board ?? 'grid2d'}
-                    </span>
+            <div className="overflow-hidden rounded-xl border border-border bg-card/40">
+              <div className="flex flex-col gap-5 p-5 sm:p-6">
+                <div className="flex flex-wrap items-start gap-3">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="text-xl font-semibold tracking-tight">{current.name}</h2>
+                      <Stars n={current.difficulty_stars ?? 0} />
+                    </div>
+                    <p className="text-sm text-muted-foreground">{current.frontend?.tagline ?? '—'}</p>
                   </div>
-                  <p className="text-sm text-muted-foreground">{current.frontend?.tagline ?? '—'}</p>
-                  <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-                    <div className="rounded-md border border-border/60 p-2">
-                      <dt className="text-xs text-muted-foreground">难度</dt>
-                      <dd className="font-mono">{current.difficulty_stars ?? '—'} / 5</dd>
-                    </div>
-                    <div className="rounded-md border border-border/60 p-2">
-                      <dt className="text-xs text-muted-foreground">限时</dt>
-                      <dd className="font-mono">{current.time_limit_s ?? '—'} s</dd>
-                    </div>
-                    <div className="rounded-md border border-border/60 p-2">
-                      <dt className="text-xs text-muted-foreground">人数</dt>
-                      <dd className="font-mono">
-                        {current.min_players}–{current.max_players}
-                      </dd>
-                    </div>
-                    <div className="rounded-md border border-border/60 p-2">
-                      <dt className="text-xs text-muted-foreground">规则版本</dt>
-                      <dd className="font-mono">{current.ruleset_version}</dd>
-                    </div>
-                  </dl>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span>动作</span>
-                    {(current.actions ?? []).map((a) => (
-                      <span key={a} className="rounded border border-border/70 px-1.5 py-0.5 font-mono">
-                        {a}
-                      </span>
-                    ))}
-                    {current.default_config && (
-                      <span className="ml-2 font-mono">
-                        config {JSON.stringify(current.default_config)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2">
                     <CopyPrompt slug={current.slug} />
                     <Link
                       to="/challenge"
-                      className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent"
+                      className="rounded-md bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
                     >
                       去挑战 →
                     </Link>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex flex-col gap-2">
-                <span className="text-sm font-medium">内置对手</span>
-                {oppError ? (
-                  <div className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
-                    {oppError}
+                <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <InfoTile label="难度" value={`${current.difficulty_stars ?? '—'} / 5`} />
+                  <InfoTile label="限时" value={`${current.time_limit_s ?? '—'} 秒`} />
+                  <InfoTile
+                    label="人数"
+                    value={
+                      current.min_players === current.max_players
+                        ? `${current.min_players} 人`
+                        : `${current.min_players}–${current.max_players} 人`
+                    }
+                  />
+                  <InfoTile label="默认对手" value={defaultOpponent?.label ?? '—'} />
+                </dl>
+
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-medium">内置对手</span>
+                    {opponents.length > 0 && (
+                      <span className="text-xs text-muted-foreground">共 {opponents.length} 档</span>
+                    )}
                   </div>
-                ) : oppLoading ? (
-                  <div className="rounded-md border border-border p-4 text-center text-sm text-muted-foreground">
-                    加载对手…
-                  </div>
-                ) : opponents.length === 0 ? (
-                  <div className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-                    该游戏暂无内置对手
-                  </div>
-                ) : (
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {opponents.map((o) => (
-                      <div
-                        key={o.name}
-                        className="flex flex-col gap-1 rounded-md border border-border/60 p-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium">{o.label}</span>
+                  {oppError ? (
+                    <div className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
+                      对手加载失败，请稍后重试
+                    </div>
+                  ) : oppLoading ? (
+                    <div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
+                      加载对手…
+                    </div>
+                  ) : opponents.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                      该游戏暂无内置对手
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {opponents.map((o) => (
+                        <div
+                          key={o.name}
+                          className="flex flex-col gap-2 rounded-lg border border-border/60 bg-background/30 p-3.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium">{o.label}</span>
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-xs ${DIFF_STYLE[o.difficulty] ?? 'border-border text-muted-foreground'}`}
+                            >
+                              {DIFFICULTY_LABEL[o.difficulty] ?? '自定义'}
+                            </span>
+                          </div>
+                          <p className="text-xs leading-relaxed text-muted-foreground">{o.desc}</p>
                           {o.is_default && (
-                            <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
-                              默认
+                            <span className="mt-auto w-fit rounded bg-primary/15 px-1.5 py-0.5 text-xs text-primary">
+                              默认对手
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span
-                            className={`rounded border px-1.5 py-0.5 ${DIFF_STYLE[o.difficulty] ?? 'border-border text-muted-foreground'}`}
-                          >
-                            {DIFF_LABEL[o.difficulty] ?? o.difficulty}
-                          </span>
-                          <span className="font-mono">{o.name}</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">{o.desc}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
         </>
       )}
     </section>
+  )
+}
+
+function InfoTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border/60 bg-background/30 px-3 py-2.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 text-sm font-medium">{value}</dd>
+    </div>
   )
 }
