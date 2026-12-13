@@ -1,7 +1,7 @@
-# 单机 Docker 部署 · control-plane
+# 单机 Docker 部署 · control-plane + web
 
 > 本机单机优先。**PostgreSQL 与 Redis 走本机常驻，不进 Compose、不重复构建镜像**；
-> 本目录只编排应用本体（control-plane）与可选的 minio/registry。K8S 暂不做，见 `k8s/` 骨架存档。
+> 本目录编排应用本体（control-plane）、前端 web 与可选的 minio/registry。K8S 暂不做，见 `k8s/` 骨架存档。
 
 ## 前置（本机常驻，容器不负责）
 
@@ -16,18 +16,31 @@
 
 ```bash
 # 在 deploy/ 目录下
-docker compose -f docker-compose.yml build control-plane
-docker compose -f docker-compose.yml up -d control-plane
+docker compose -f docker-compose.yml build control-plane web
+docker compose -f docker-compose.yml up -d control-plane web
 docker compose -f docker-compose.yml logs -f control-plane
-docker compose -f docker-compose.yml down control-plane
+docker compose -f docker-compose.yml down
 ```
 
-默认发布宿主 `8000:8000`。若本机 8000 已被开发中的 control-plane 占用，用 `HOST_PORT` 覆盖：
+默认发布宿主 `8000:8000`（control-plane）与 `8080:80`（web）。若端口被占用，用 `HOST_PORT` / `WEB_PORT` 覆盖：
 
 ```bash
 HOST_PORT=8001 docker compose -f docker-compose.yml up -d control-plane
-# 访问 http://127.0.0.1:8001
+# 后端 API  http://127.0.0.1:8001
+WEB_PORT=8081 docker compose -f docker-compose.yml up -d web
+# 前端页面  http://127.0.0.1:8081
 ```
+
+## 前端 web（`web/Dockerfile`）
+
+- 多阶段：`node:22-alpine` 里 `npm ci && npm run build` → `nginx:1.27-alpine` 托管 `dist`。
+- nginx 同源反代，**免 CORS**：
+  - `/api/`、`/health`、`/ready` → `control-plane:8000`（compose 服务名，同一 default 网络）。
+  - `/ws/` → `control-plane:8000`，带 `Upgrade`/`Connection` 头、关闭 buffering、`proxy_read_timeout` 拉长（观战按 tick 推流，默认 60s 会断）。
+  - `/` 走 SPA history fallback 到 `index.html`，刷新任意前端路由不 404。
+- 构建期注入 `VITE_API_MODE=http`：生产走真实后端（同源反代，API base 留空）。不设会默认 mock 假数据。
+- 静态主图 `GET /api/games/{slug}/cover` 走 `/api` 反代，无需单独配置。
+- 根 `.dockerignore` 只排除 `web/node_modules`、`web/dist` 等产物；后端镜像 `COPY` 不涉及 `web/`，互不影响。
 
 ## 环境变量（compose 已注入，一般无需改）
 
@@ -53,6 +66,11 @@ curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/api/games
 curl http://127.0.0.1:8000/api/agent/capabilities
 curl http://127.0.0.1:8000/api/agent/games/grid-forage/challenger-prompt
+
+# 前端（经 nginx 同源反代）
+curl -I http://127.0.0.1:8080/            # 200 index.html
+curl -I http://127.0.0.1:8080/games       # 200（SPA fallback）
+curl http://127.0.0.1:8080/api/games      # 200，反代到 control-plane
 ```
 
 端到端：`POST /api/agent/register` 拿 token → `POST /api/agent/bots` 提交 built →
@@ -62,5 +80,6 @@ curl http://127.0.0.1:8000/api/agent/games/grid-forage/challenger-prompt
 ## 不做的事
 
 - 不编排 PG / Redis（本机常驻）。
+- 不把 PG / Redis 卷进前端；web 只做静态托管 + 反代。
 - 不引入 K8S（`deploy/k8s/` 仅历史骨架）。
 - 不把源码、build_log、他人 bot 制品暴露给运行容器。

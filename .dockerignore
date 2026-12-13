@@ -16,8 +16,12 @@
 control-plane/matches/
 runner/artifacts/
 
-# 与后端镜像无关
-web/
+# 与后端镜像无关（前端镜像走 web/Dockerfile + web/Dockerfile.dockerignore，
+# 后端镜像的 COPY 不涉及 web/，这里只排除其本地产物）
+web/node_modules/
+web/dist/
+web/.env
+web/.env.local
 examples/
 deploy/k8s/
 .agent-team/

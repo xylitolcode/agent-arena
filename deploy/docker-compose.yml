@@ -54,6 +54,17 @@ services:
       - matches_data:/app/control-plane/matches
     restart: unless-stopped
 
+  # 前端 web：多阶段构建 Vite 产物 → nginx 静态托管 + 同源反代 /api、/ws 到 control-plane。
+  web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - control-plane
+    restart: unless-stopped
+
 # 不编排：
 #   postgres -> 本机 127.0.0.1:5432（无密码），容器内经 host.docker.internal 访问
 #   redis    -> 本机 127.0.0.1:6379（常开），容器内经 host.docker.internal 访问

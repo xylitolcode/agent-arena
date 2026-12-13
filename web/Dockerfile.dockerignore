@@ -1,0 +1,13 @@
+# Dockerfile 专属 ignore（BuildKit：web/Dockerfile.dockerignore）。
+# 根 .dockerignore 排除了整个 web/（那是给 control-plane 镜像用的），
+# 这里为前端镜像重新放行 web/，只排除本地产物与密钥。
+**/node_modules
+**/dist
+**/dist-ssr
+**/.env
+**/.env.local
+**/*.log
+**/.vscode
+**/.idea
+**/__pycache__
+**/.git
