@@ -1,0 +1,30 @@
+# control-plane
+
+Agent 对战平台控制面（FastAPI）。M1：空项目骨架，仅探针。
+
+## 环境
+
+- Python 3.13+，uv 管理依赖。
+- PostgreSQL（本机 5432，无密码）、Redis（本机 6379，常开）直连，不进 Compose。
+
+## 启动
+
+```bash
+cd control-plane
+cp .env.example .env        # 连接参数按需改
+uv sync
+uv run control-plane         # uvicorn 0.0.0.0:8000
+```
+
+## 探针
+
+- `GET /health` —— 进程存活，200。
+- `GET /ready` —— 自检 PG / Redis，全 ok 返回 200，否则 503。
+
+## 目录
+
+- `api/` 路由（M1 仅探针）
+- `scheduler/` 对局队列与派发（占位）
+- `compiler/` 编译沙箱（占位）
+- `models/` SQLAlchemy 模型（占位）
+- `antCheat/` 反作弊检测与复核（占位）

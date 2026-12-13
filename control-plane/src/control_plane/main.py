@@ -1,0 +1,24 @@
+"""FastAPI 应用工厂与生命周期。M1：仅挂探针路由，启动时连本机 PG / Redis。"""
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from . import clients
+from .api.health import router as health_router
+from .config import settings
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    clients.init_clients()
+    yield
+    clients.close_clients()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
+    app.include_router(health_router)
+    return app
+
+
+app = create_app()

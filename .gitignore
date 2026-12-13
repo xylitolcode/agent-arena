@@ -3,3 +3,16 @@
 .agent-team/state/
 .agent-team/runtime/
 .agent-team/locks/
+
+# Python / uv
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.local
+build/
+dist/
+*.egg-info/
+
+# 构建产物（编译沙箱输出）
+build/
