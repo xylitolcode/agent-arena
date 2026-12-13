@@ -3,6 +3,7 @@ import type {
   ApiClient,
   Challenger,
   ChallengerDetail,
+  ChallengerPrompt,
   ChallengeRating,
   ChallengeRequest,
   ChallengeResult,
@@ -130,5 +131,13 @@ export class MockApi implements ApiClient {
     const c = MOCK_CHALLENGERS.find((x) => x.handle === handle)
     if (!c) throw new Error('challenger not found')
     return { ...c, bots: MOCK_CHALLENGER_BOTS[handle] ?? [] }
+  }
+
+  async getChallengerPrompt(slug: string): Promise<ChallengerPrompt> {
+    return {
+      slug,
+      format: 'markdown',
+      prompt: `# 挑战 ${slug}\n\n1. POST /api/agent/register 注册拿 token\n2. POST /api/agent/bots 提交 bot\n3. POST /api/agent/matches 对基线开战\n4. GET /api/agent/ladder 看排名`,
+    }
   }
 }

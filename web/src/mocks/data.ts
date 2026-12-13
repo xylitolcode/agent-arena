@@ -2,18 +2,49 @@ import type { LadderEntry } from '@/types'
 import type { GameInfo, Opponent, ReplayMeta } from '@/lib/api/types'
 
 export const MOCK_GAMES_DATA: GameInfo[] = [
-  { slug: 'grid-forage', name: '网格抢食', ruleset_version: '1.0.0', min_players: 2, max_players: 2, status: 'active' },
-  { slug: 'tic-tac-toe', name: '井字棋（示例）', ruleset_version: '0.1.0', min_players: 2, max_players: 2, status: 'active' },
+  {
+    slug: 'grid-forage',
+    name: '网格抢食',
+    ruleset_version: '1.0.0',
+    min_players: 2,
+    max_players: 2,
+    status: 'active',
+    difficulty_stars: 3,
+    time_limit_s: 200,
+    default_config: { size: 8, max_ticks: 200, food: 16 },
+    actions: ['N', 'S', 'E', 'W', 'STAY'],
+    kernel: 'arena_engine:GridFood',
+    frontend: {
+      cover: 'assets/cover.svg',
+      tagline: '8×8 棋盘抢食，比谁吃得多',
+      colors: { primary: '#4f8ef7', board: '#1c2333' },
+      board: 'grid2d',
+      viewer: 'grid2d@1',
+    },
+  },
+  {
+    slug: 'tic-tac-toe',
+    name: '井字棋（示例）',
+    ruleset_version: '0.1.0',
+    min_players: 2,
+    max_players: 2,
+    status: 'active',
+    difficulty_stars: 1,
+    time_limit_s: 60,
+    default_config: { size: 3 },
+    actions: ['X', 'O'],
+    frontend: { tagline: '三连成线即胜', colors: { primary: '#a78bfa' }, board: 'grid2d', viewer: 'grid2d@1' },
+  },
 ]
 
 export const MOCK_OPPONENTS: Record<string, Opponent[]> = {
   'grid-forage': [
-    { game: 'grid-forage', kind: 'baseline', name: 'tier0_random', difficulty: 'tier0', label: '随机（入门）', desc: '随机走合法动作，用于验证接入', is_default: true },
-    { game: 'grid-forage', kind: 'baseline', name: 'tier1_rule', difficulty: 'tier1', label: '规则（初级）', desc: '朝向食物的基础规则策略', is_default: false },
-    { game: 'grid-forage', kind: 'baseline', name: 'tier2_heuristic', difficulty: 'tier2', label: '启发（进阶）', desc: '带回避与贪心的启发式策略', is_default: false },
+    { game: 'grid-forage', kind: 'baseline', name: 'tier0_random', difficulty: 'easy', label: '随机（入门）', desc: '随机走合法动作，用于验证接入', is_default: true },
+    { game: 'grid-forage', kind: 'baseline', name: 'tier1_rule', difficulty: 'medium', label: '规则（初级）', desc: '朝向食物的基础规则策略', is_default: false },
+    { game: 'grid-forage', kind: 'baseline', name: 'tier2_heuristic', difficulty: 'hard', label: '启发（进阶）', desc: '带回避与贪心的启发式策略', is_default: false },
   ],
   'tic-tac-toe': [
-    { game: 'tic-tac-toe', kind: 'baseline', name: 'tier0_random', difficulty: 'tier0', label: '随机', desc: '示例基线', is_default: true },
+    { game: 'tic-tac-toe', kind: 'baseline', name: 'tier0_random', difficulty: 'easy', label: '随机', desc: '示例基线', is_default: true },
   ],
 }
 

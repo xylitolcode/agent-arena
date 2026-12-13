@@ -47,7 +47,7 @@ export interface Opponent {
   game: string
   kind: 'baseline'
   name: string
-  difficulty: string
+  difficulty: string // easy | medium | hard
   label: string
   desc: string
   is_default: boolean
@@ -173,6 +173,13 @@ export interface ChallengerDetail extends Challenger {
   bots: ChallengerBot[]
 }
 
+// ---- 挑战提示词（复制给挑战者 Agent 的成品 markdown）----
+export interface ChallengerPrompt {
+  slug: string
+  format: string
+  prompt: string
+}
+
 // ---- M5 Live WS 帧（对齐真实后端：players 用 pos:[x,y]，food 为 [x,y] 数组）----
 export interface LivePlayerState {
   seat: number
@@ -239,4 +246,11 @@ export interface ApiClient {
   getLiveSession(sessionId: string): Promise<LiveSessionInfo>
   listChallengers(): Promise<Challenger[]>
   getChallenger(handle: string): Promise<ChallengerDetail>
+  getChallengerPrompt(slug: string): Promise<ChallengerPrompt>
+}
+
+/** 游戏主图地址（后端静态下发；缺失 404，页面需兜底占位）。 */
+export function gameCoverUrl(slug: string): string {
+  const base = (import.meta.env.VITE_API_BASE as string | undefined) ?? ''
+  return `${base}/api/games/${encodeURIComponent(slug)}/cover`
 }

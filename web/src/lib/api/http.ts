@@ -2,6 +2,7 @@ import type {
   ApiClient,
   Challenger,
   ChallengerDetail,
+  ChallengerPrompt,
   ChallengeRequest,
   ChallengeResult,
   CreateLiveSessionRequest,
@@ -96,5 +97,9 @@ export class HttpApi implements ApiClient {
 
   getChallenger(handle: string): Promise<ChallengerDetail> {
     return request<ChallengerDetail>(`/api/challengers/${encodeURIComponent(handle)}`)
+  }
+
+  getChallengerPrompt(slug: string): Promise<ChallengerPrompt> {
+    return request<ChallengerPrompt>(`/api/agent/games/${encodeURIComponent(slug)}/challenger-prompt`)
   }
 }

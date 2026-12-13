@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { Activity, Clapperboard, Swords, Trophy, Users } from 'lucide-react'
+import { Activity, Clapperboard, Gamepad2, Swords, Trophy, Users } from 'lucide-react'
 import { getApi } from '@/lib/api'
 import { LeaderboardPage } from './pages/LeaderboardPage'
+import { GamesPage } from './pages/GamesPage'
 import { ChallengersPage } from './pages/ChallengersPage'
 import { ChallengePage } from './pages/ChallengePage'
 import { LivePage } from './pages/LivePage'
@@ -10,6 +11,7 @@ import { ReplayPage } from './pages/ReplayPage'
 
 const navItems = [
   { to: '/leaderboard', label: '榜单', icon: Trophy },
+  { to: '/games', label: '游戏库', icon: Gamepad2 },
   { to: '/challengers', label: '挑战者', icon: Users },
   { to: '/challenge', label: '挑战', icon: Swords },
   { to: '/live', label: '观战', icon: Activity },
@@ -74,6 +76,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/leaderboard" replace />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/games" element={<GamesPage />} />
           <Route path="/challengers" element={<ChallengersPage />} />
           <Route path="/challenge" element={<ChallengePage />} />
           <Route path="/live" element={<LivePage />} />
