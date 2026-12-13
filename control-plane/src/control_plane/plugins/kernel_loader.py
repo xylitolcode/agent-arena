@@ -10,6 +10,7 @@ default_config 作为开局参数。解析失败或清单缺失时回退 GridFoo
 from __future__ import annotations
 
 import importlib
+import importlib.util
 
 from arena_engine import GridFood
 
@@ -29,15 +30,40 @@ def _split_ref(kernel_ref: str) -> tuple[str, str]:
     return module.strip(), cls.strip()
 
 
-def load_kernel(kernel_ref: str):
+def _load_local_module(slug: str, module_name: str):
+    """按 games/<slug>/<module>.py 文件路径加载，命名空间隔离，不污染全局 sys.path。"""
+    pkg = registry.get_package_dir(slug)
+    if pkg is None:
+        raise ImportError(f"无游戏包目录: {slug}")
+    path = pkg / f"{module_name}.py"
+    if not path.is_file():
+        raise ImportError(f"包 {slug} 内找不到模块 {module_name}.py")
+    unique = f"_arena_plugin_{slug}_{module_name}"
+    spec = importlib.util.spec_from_file_location(unique, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _import_module(module_name: str, slug: str | None = None):
+    """先按已安装包导入；失败且有 slug 时回退到 games/<slug>/ 本地 .py 文件。"""
+    try:
+        return importlib.import_module(module_name)
+    except ImportError:
+        if slug:
+            return _load_local_module(slug, module_name)
+        raise
+
+
+def load_kernel(kernel_ref: str, slug: str | None = None):
     """反射实例化内核类（无参构造）。失败抛异常，由调用方决定回退。"""
     module_name, cls_name = _split_ref(kernel_ref)
-    module = importlib.import_module(module_name)
+    module = _import_module(module_name, slug)
     klass = getattr(module, cls_name)
     return klass()
 
 
-def load_builtin_handler(handler_ref: str):
+def load_builtin_handler(handler_ref: str, slug: str | None = None):
     """反射装载内置 bot 的动作函数（module:function），返回可调用 callable。
 
     契约：handler(obs, rng) -> {"action": ...}，与 InProcessBotClient 一致。
@@ -49,7 +75,7 @@ def load_builtin_handler(handler_ref: str):
     module_name, fn_name = module_name.strip(), fn_name.strip()
     if not module_name or not fn_name:
         raise ValueError(f"handler 引用为空: {handler_ref!r}")
-    module = importlib.import_module(module_name)
+    module = _import_module(module_name, slug)
     return getattr(module, fn_name)
 
 
@@ -69,7 +95,7 @@ def load_game(slug: str):
     config = build_config(slug)
     if m is not None and m.backend.kernel:
         try:
-            return load_kernel(m.backend.kernel), config
+            return load_kernel(m.backend.kernel, slug), config
         except Exception as e:  # 反射失败不拖垮对局，记日志后回退
             import logging
             logging.getLogger(__name__).warning(

@@ -35,7 +35,7 @@ def _resolve_builtin(sid: str, game_slug: str | None):
         return None
     for b in m.backend.builtins:
         if b.id == sid and b.handler:
-            return load_builtin_handler(b.handler)
+            return load_builtin_handler(b.handler, game_slug)
     return None
 
 

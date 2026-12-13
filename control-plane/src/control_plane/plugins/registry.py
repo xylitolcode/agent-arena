@@ -96,6 +96,15 @@ def get_manifest(slug: str) -> GameManifest | None:
     return _registry().get(slug)
 
 
+def get_package_dir(slug: str) -> Path | None:
+    """定位 games/<slug>/ 包目录；缺失返回 None。供本地模块文件加载。"""
+    root = _games_root()
+    if root is None:
+        return None
+    cand = root / slug
+    return cand if cand.is_dir() else None
+
+
 def get_cover_path(slug: str) -> Path | None:
     """定位包内 cover 文件的绝对路径；缺失返回 None。"""
     m = _registry().get(slug)

@@ -112,6 +112,49 @@ def main() -> None:
             if p.parent.exists() and not list(p.parent.iterdir()):
                 p.parent.rmdir()
 
+    # K3：本地游戏包 games/<slug>/*.py 文件加载（不污染全局 sys.path）。
+    # 造临时包：engine.py 内核、bots.py handler，kernel/handler 引用本地模块。
+    import shutil
+    pkg = root / "selftest-pkg"
+    (pkg / "engine.py").parent.mkdir(exist_ok=True)
+    (pkg / "engine.py").write_text(
+        "class MiniKernel:\n"
+        "    def init(self, seed, config, seats): return {'n': 0}\n"
+        "    def observe(self, state, seat): return state\n"
+        "    def step(self, state, actions): return dict(state, n=state['n'] + 1)\n"
+        "    def result(self, state): return {'scores': [1, 0], 'outcome': 'win'}\n"
+        "    def is_terminal(self, state): return state['n'] >= 2\n"
+        "    def hash(self, state): return str(state['n'])\n",
+        encoding="utf-8",
+    )
+    (pkg / "bots.py").write_text(
+        "def mini_handler(obs, rng): return {'action': 'STAY'}\n", encoding="utf-8"
+    )
+    (pkg / "challenger-prompt.md").write_text("hello {{base_url}}", encoding="utf-8")
+    (pkg / "manifest.json").write_text(json.dumps({
+        "slug": "selftest-pkg", "name": "自检包",
+        "backend": {
+            "difficulty_stars": 1, "time_limit_s": 60,
+            "kernel": "engine:MiniKernel", "default_config": {},
+            "actions": ["STAY"],
+            "builtins": [{"id": "mini", "level": "easy", "label": "迷你",
+                          "handler": "bots:mini_handler", "is_default": True}],
+            "challenger_prompt": "challenger-prompt.md",
+        },
+    }), encoding="utf-8")
+    try:
+        registry.reload()
+        assert registry.get_manifest("selftest-pkg") is not None
+        game, _cfg = kernel_loader.load_game("selftest-pkg")
+        assert type(game).__name__ == "MiniKernel", type(game).__name__
+        h = kernel_loader.load_builtin_handler("bots:mini_handler", "selftest-pkg")
+        assert h(None, None) == {"action": "STAY"}
+        # 已安装包路径不受影响
+        assert type(kernel_loader.load_kernel("arena_engine:GridFood")).__name__ == "GridFood"
+    finally:
+        shutil.rmtree(pkg, ignore_errors=True)
+        registry.reload()
+
     print("games:", [x["slug"] for x in rg])
     print("OK: 清单扫描注册，星级/限时/主图/内置bot下发，非法包容错跳过")
 
