@@ -190,32 +190,69 @@
 
 ---
 
-## 6. M5 Live WS（草案，未冻结）
+## 6. M5 Live 实时观战（已实现，单机基线版）
 
-> 仅作前端类型/mock 依据，帧字段 M5 实现时可能微调。
+> 单机进程内基线对局，用户 Bot 入房后置。会话元数据走 REST，画面走 WebSocket。
 
-- **连接**：`ws://127.0.0.1:8000/ws/live/{session_id}`，鉴权 query 占位 `?token=`。
-- 服务端按 tick 推送状态帧，前端订阅渲染。
+### 6.1 创建 / 查询会话
+
+**POST /api/live/sessions**
+```json
+{
+  "game_slug": "grid-forage",
+  "seat_a": "tier1_rule",
+  "seat_b": "tier0_random",
+  "seed": null,
+  "tick_rate_ms": 200,
+  "visibility": "public"
+}
+```
+**200**
+```json
+{
+  "session_id": "5c206347d254",
+  "game_slug": "grid-forage",
+  "status": "pending",
+  "seed": 8675309,
+  "max_players": 2,
+  "tick_rate_ms": 200,
+  "visibility": "public",
+  "created_at": "2026-12-14T10:00:00+00:00",
+  "finished_at": null,
+  "seats": [
+    { "seat_index": 0, "bot_name": "tier1_rule", "kind": "baseline", "status": "ready" },
+    { "seat_index": 1, "bot_name": "tier0_random", "kind": "baseline", "status": "ready" }
+  ]
+}
+```
+**400**：`{ "detail": "未知游戏: xxx" / "未知对手档位: xxx" }`。
+
+**GET /api/live/sessions/{session_id}** → 同上结构；**404** `{ "detail": "session not found" }`。
+
+### 6.2 WebSocket 订阅
+
+- **连接**：`ws://127.0.0.1:8000/ws/live/{session_id}`，未知 session_id 直接关闭（code 1008）。
+- 连接后服务端按 `tick_rate_ms` 节奏推送 `state`，间或 `event`，终局推 `end` 后关闭。
 
 **服务端 → 客户端 帧**
-
 ```json
+{ "type": "joined", "session_id": "5c206347d254", "seat": 0 }
 { "type": "state", "tick": 12, "you": 0, "players": [...], "food": [...], "ts": 1734177600 }
-{ "type": "event", "tick": 12, "events": ["seat0 ate food@(2,2)"] }
+{ "type": "event", "tick": 12, "events": ["seat0 ate food"] }
 { "type": "end", "scores": [14, 2], "outcomes": ["win", "loss"], "stop": "full_time" }
 ```
 
-**客户端 → 服务端 帧（草案）**
-
+**客户端 → 服务端 帧**
 ```json
 { "type": "join", "seat": 0 }
 { "type": "leave" }
 ```
+- `join` 收到后回 `joined`；`leave` 中断订阅。
 
 ---
 
 ## 7. 对接说明
 
 - 前端可先按本文档 + `docs/guides/03/04/06` 建类型与 mock，`mock/real` 一键切换。
-- M3/M4 接口已可联调；M5 WS 等 M5 里程碑冻结后更新本文档。
+- M3/M4/M5 接口均已实现可联调；M5 为单机基线版，用户 Bot 入房后置。
 - 字段如有出入以后端实际响应为准，发现不一致直接消息找老金对齐。
