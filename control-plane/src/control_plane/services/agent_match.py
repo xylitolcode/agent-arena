@@ -25,7 +25,7 @@ from .anticheat import scan_records
 from .replay_store import record_replay
 
 CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
-MATCH_DIR = Path(__file__).resolve().parents[3] / "matches"
+MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches"))
 
 
 def _resolve_seat(spec: dict, owner: str) -> Seat:

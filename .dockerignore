@@ -1,0 +1,28 @@
+# 构建上下文排除：本机虚拟环境、密钥、运行产物、与后端无关的目录。
+# 镜像只需要后端四包源码 + games/ + docs/（指南下发）。
+
+# Python / uv 虚拟环境与缓存
+**/.venv/
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/
+**/.build_out/
+
+# 密钥与本地环境
+.env
+.env.local
+
+# 对局落盘产物（容器内用卷，不拷本机）
+control-plane/matches/
+runner/artifacts/
+
+# 与后端镜像无关
+web/
+examples/
+deploy/k8s/
+.agent-team/
+.git/
+*.html
+
+# 诊断临时文件不进镜像
+diag_deploy.py

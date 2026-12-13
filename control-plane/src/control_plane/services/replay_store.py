@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from sqlalchemy import select
@@ -10,8 +11,8 @@ from sqlalchemy.dialects.postgresql import insert
 from ..models.db import SessionLocal
 from ..models.replay import Replay
 
-# 与 challenge.py 同一落盘根：services -> control_plane -> src -> control-plane 根
-MATCH_DIR = Path(__file__).resolve().parents[3] / "matches"
+# 落盘根：环境变量 ARENA_MATCH_DIR 优先（容器/部署显式指定），缺省回退源码相对位置
+MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches"))
 
 
 def record_replay(match_id: str, seed: int, replay: dict, object_key: str,

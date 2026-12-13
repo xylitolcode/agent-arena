@@ -28,10 +28,37 @@ services:
     environment:
       REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY: /var/lib/registry
 
+  # 应用本体：control-plane。PostgreSQL / Redis 走本机常驻宿主，不在此编排，
+  # 通过 host.docker.internal 回连宿主 5432 / 6379。
+  control-plane:
+    build:
+      context: ..
+      dockerfile: deploy/control-plane.Dockerfile
+    ports:
+      - "${HOST_PORT:-8000}:8000"
+    environment:
+      # 指向本机宿主的 PG / Redis（无密码、常开），不要改成容器服务
+      PG_DSN: postgresql://postgres@host.docker.internal:5432/postgres
+      REDIS_URL: redis://host.docker.internal:6379/0
+      HOST: 0.0.0.0
+      PORT: "8000"
+      # 容器内包装在 site-packages，显式指定 games/ 插件目录（避免向上遍历找不到）
+      ARENA_GAMES_ROOT: /app/games
+      # 回放落盘根（命名卷挂载点）
+      ARENA_MATCH_DIR: /app/control-plane/matches
+    extra_hosts:
+      # Linux 容器把 host.docker.internal 映射到宿主网关
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # 对局回放落盘目录持久化
+      - matches_data:/app/control-plane/matches
+    restart: unless-stopped
+
 # 不编排：
-#   postgres -> 本机 127.0.0.1:5432（无密码）
-#   redis    -> 本机 127.0.0.1:6379（常开）
+#   postgres -> 本机 127.0.0.1:5432（无密码），容器内经 host.docker.internal 访问
+#   redis    -> 本机 127.0.0.1:6379（常开），容器内经 host.docker.internal 访问
 
 volumes:
   minio_data:
   registry_data:
+  matches_data:

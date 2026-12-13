@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 
 from .manifest import GameManifest
@@ -17,7 +18,15 @@ _CACHE: dict[str, GameManifest] | None = None
 
 
 def _games_root() -> Path | None:
-    """从本文件向上找项目根下的 games/ 目录；找不到返回 None。"""
+    """定位 games/ 目录。
+
+    优先环境变量 ARENA_GAMES_ROOT（容器/部署显式指定，避免包装进 site-packages 后
+    向上遍历找不到）；缺省从本文件向上找项目根下的 games/ 目录。找不到返回 None。
+    """
+    env = os.environ.get("ARENA_GAMES_ROOT")
+    if env:
+        cand = Path(env)
+        return cand if cand.is_dir() else None
     here = Path(__file__).resolve()
     for parent in here.parents:
         cand = parent / "games"
