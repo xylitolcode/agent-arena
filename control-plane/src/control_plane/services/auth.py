@@ -5,15 +5,19 @@ Bearer token 颁发/校验，只存哈希；按 owner 滑动窗口限流。
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import time
 from collections import defaultdict, deque
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ..models.agent_token import AgentToken
 from ..models.agent_identity import AgentIdentity
 from ..models.db import SessionLocal
+
+_HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 
 class AuthError(Exception):
@@ -25,20 +29,34 @@ def _hash(token: str) -> str:
 
 
 def register(handle: str = "") -> dict:
-    """handle(平台名)为唯一标识：同 handle 复用同一 owner_id 并新签 token；
-    不同 handle 建新身份。handle 为空退回随机匿名句柄。"""
+    """注册即登录：handle 是账号名，同名再注册复用同一 owner_id，只换发新 token。
+
+    handle 必填——让 agent 自己每次乱起名，等于每跑一次就多一个挑战者。
+    返回体带 `created`：true 是新建账号，false 是登录已有账号。
+    """
+    handle = (handle or "").strip()
     if not handle:
-        handle = "anon_" + secrets.token_hex(4)
+        raise ValueError("handle 必填：用固定的挑战者名字注册；同名再次注册即登录同一账号")
+    if not _HANDLE_RE.match(handle):
+        raise ValueError("handle 只允许字母数字开头、含字母数字与 _ . -，长度 1..64")
+
     token = "agt_" + secrets.token_urlsafe(24)
     with SessionLocal() as session:
         ident = session.execute(
             select(AgentIdentity).where(AgentIdentity.handle == handle)
         ).scalar_one_or_none()
+        created = False
         if ident is None:
-            owner_id = "u_" + secrets.token_hex(4)
-            ident = AgentIdentity(handle=handle, owner_id=owner_id)
-            session.add(ident)
-            session.commit()
+            try:
+                ident = AgentIdentity(handle=handle, owner_id="u_" + secrets.token_hex(4))
+                session.add(ident)
+                session.commit()
+                created = True
+            except IntegrityError:  # 并发同名注册：回滚后按登录处理
+                session.rollback()
+                ident = session.execute(
+                    select(AgentIdentity).where(AgentIdentity.handle == handle)
+                ).scalar_one()
         owner_id = ident.owner_id
         row = AgentToken(
             token_hash=_hash(token),
@@ -47,7 +65,7 @@ def register(handle: str = "") -> dict:
         )
         session.add(row)
         session.commit()
-    return {"token": token, "owner_id": owner_id, "handle": handle}
+    return {"token": token, "owner_id": owner_id, "handle": handle, "created": created}
 
 
 def verify(token: str | None) -> str:

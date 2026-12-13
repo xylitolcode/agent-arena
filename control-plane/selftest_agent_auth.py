@@ -24,7 +24,19 @@ def main() -> None:
     assert r.status_code == 201, r.text
     alice = r.json()
     assert alice["token"].startswith("agt_") and alice["owner_id"]
+    assert alice["created"] is True
     tok_a = alice["token"]
+
+    # 注册即登录：同名再注册 -> 同一 owner、换发新 token、created=false
+    again = client.post("/api/agent/register", json={"handle": "alice"}).json()
+    assert again["owner_id"] == alice["owner_id"] and again["created"] is False
+    assert again["token"] != alice["token"]
+    assert auth.verify(again["token"]) == alice["owner_id"]
+
+    # handle 必填且要合法：空 / 纯空白 / 非法字符 -> 400
+    assert client.post("/api/agent/register", json={}).status_code == 400
+    assert client.post("/api/agent/register", json={"handle": "  "}).status_code == 400
+    assert client.post("/api/agent/register", json={"handle": "bad name!"}).status_code == 400
 
     bob = client.post("/api/agent/register", json={"handle": "bob"}).json()
     tok_b = bob["token"]

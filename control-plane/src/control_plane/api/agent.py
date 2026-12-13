@@ -83,8 +83,11 @@ class RegisterRequest(BaseModel):
 
 @router.post("/register", status_code=201)
 def register(req: RegisterRequest) -> dict:
-    """颁发 Bearer token（明文仅返回一次），豁免鉴权。"""
-    return auth.register(handle=req.handle)
+    """注册即登录：同 handle 复用同一 owner_id 并换发 token；created 区分新号/登录。"""
+    try:
+        return auth.register(handle=req.handle)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/capabilities")

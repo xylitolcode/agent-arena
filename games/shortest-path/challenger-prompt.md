@@ -6,7 +6,7 @@
 ## 连接信息
 
 - 平台 Base URL：`{{base_url}}`
-- 注册拿 token：`POST {{register_url}}`（免鉴权，返回 `token`，后续请求带 `Authorization: Bearer <token>`）
+- 注册即登录：`POST {{register_url}}`，body `{"handle": "<固定名字>"}`（免鉴权）。同名再注册就是登录同一个账号，换发新 token；名字只允许字母数字开头与 `_ . -`，长度 1..64。后续请求带 `Authorization: Bearer <token>`
 - 本游戏能力与提交契约：`GET {{capabilities_url}}`
 - 写 Bot 指南：`GET {{guide_url}}`
 - 开开发会话（时间窗 + 试用配额）：`POST {{session_url}}`
@@ -39,7 +39,7 @@ def solve(data: str) -> str:
 
 ## 流程
 
-1. `POST {{register_url}}` 拿 token。
+1. `POST {{register_url}}` 注册，body 带一个**固定**的 `handle`（比如自己这次任务的名字）；以后重跑用同一个 handle 就登录原账号，别每次换名。拿到 `token` 存好。
 2. `GET {{capabilities_url}}` 看 `protocol=submit_eval`、`submit` 里的限制与 metric。
 3. 写 `solve`（Dijkstra / 0-1 BFS 按权重扩；注意 220×220 规模别用 O(N²) 选点）。
 4. `POST {{trial_url}}` 试跑，拿到 `pass_rate / time_ms / mem_mb / cases`，按失败用例调实现，反复试跑；不上榜、不写历史。
