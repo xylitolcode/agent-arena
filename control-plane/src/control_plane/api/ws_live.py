@@ -1,10 +1,13 @@
-"""M5 实时观战 WebSocket：/ws/live/{session_id}。
+"""M5 实时观战/对战 WebSocket：/ws/live/{session_id}。
 
-一个 session 只有一份对局状态（_Room），多个观众共享：
+一个 session 只有一份对局状态（_Room），所有连接共享：
 - 第一个连上的人负责把驱动器跑起来，后面的只是订阅，不会重置对局；
-- 所有人拿到同一串 state/event 帧，后进来的人从当前 tick 接着看；
-- 终局广播 end 帧，并把这一局落成回放（match_id = session_id），观战可回看。
-单机进程内驱动器，会话元数据来自 LiveSession 表；错误会话直接关闭 1008。
+- 帧按座位生成：观战者看默认视角（seat 0），坐进 human 席位的玩家看自己的视角
+  （扑克这类隐藏信息游戏，底牌只发本人）；
+- human 席位由客户端 `{"type":"join","role":"player"}` 认领，`{"type":"action",...}` 出招；
+  轮到它时服务端发 `your_turn`（带 legal_actions）并停表等待，不空转；
+- 终局广播 end 帧，并把这一局落成回放（match_id = session_id）。
+会话元数据来自 LiveSession 表；错误会话直接关闭 1008。
 """
 from __future__ import annotations
 
@@ -27,44 +30,84 @@ _rooms: dict[str, "_Room"] = {}
 MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches"))
 
 
-class _Room:
-    """一局实时对局 + 若干订阅者队列。"""
+class _Sub:
+    """一个观众/玩家连接。"""
 
+    __slots__ = ("queue", "seat", "claimed")
+
+    def __init__(self, seat: int = 0) -> None:
+        self.queue: asyncio.Queue = asyncio.Queue(maxsize=64)
+        self.seat = seat
+        self.claimed = False
+
+
+class _Room:
     def __init__(self, session_id: str, meta: dict) -> None:
         self.session_id = session_id
         self.meta = meta
-        seats = meta["seats"]
+        seats_meta = sorted(meta["seats"], key=lambda s: s["seat_index"])
         self.driver = SteppedMatch(
             seed=meta["seed"],
-            seat_a=seats[0]["bot_name"],
-            seat_b=seats[1]["bot_name"],
             game_slug=meta.get("game_slug", "grid-forage"),
+            seats_spec=[{"name": s["bot_name"], "kind": s.get("kind", "baseline")} for s in seats_meta],
         )
-        self.subs: set[asyncio.Queue] = set()
+        self.subs: list[_Sub] = []
         self.task: asyncio.Task | None = None
         self.done = False
         self.end_frame: dict | None = None
         self.replay_id: str | None = None
+        self._wake = asyncio.Event()
+        self._claims: dict[int, _Sub] = {}
 
     # -- 订阅 -------------------------------------------------------------
-    def subscribe(self) -> asyncio.Queue:
-        q: asyncio.Queue = asyncio.Queue(maxsize=64)
-        self.subs.add(q)
+    def subscribe(self, seat: int = 0, role: str = "viewer") -> _Sub:
+        sub = _Sub(seat=seat)
+        if role == "player":
+            free = [s for s in self.driver.human_seats() if s not in self._claims]
+            if free:
+                sub.seat = free[0]
+                sub.claimed = True
+                self._claims[sub.seat] = sub
+        self.subs.append(sub)
         if self.done:
-            q.put_nowait(self.end_frame or {"type": "end"})
+            self._push(sub, self.end_frame or {"type": "end"})
         else:
-            q.put_nowait(self.driver.state_frame())
-        return q
+            self._push(sub, self.driver.state_frame(sub.seat))
+        return sub
 
-    def unsubscribe(self, q: asyncio.Queue) -> None:
-        self.subs.discard(q)
+    def unsubscribe(self, sub: _Sub) -> None:
+        if sub in self.subs:
+            self.subs.remove(sub)
+        if sub.claimed and self._claims.get(sub.seat) is sub:
+            self._claims.pop(sub.seat, None)
+
+    def _push(self, sub: _Sub, frame: dict) -> None:
+        try:
+            sub.queue.put_nowait(frame)
+        except asyncio.QueueFull:
+            pass  # 追不上就丢帧，不拖慢对局
 
     def _broadcast(self, frame: dict) -> None:
-        for q in list(self.subs):
-            try:
-                q.put_nowait(frame)
-            except asyncio.QueueFull:
-                pass  # 追不上就丢帧，不拖慢对局
+        for sub in list(self.subs):
+            self._push(sub, frame)
+
+    def _broadcast_states(self) -> None:
+        cache: dict[int, dict] = {}
+        for sub in list(self.subs):
+            frame = cache.get(sub.seat)
+            if frame is None:
+                frame = self.driver.state_frame(sub.seat)
+                cache[sub.seat] = frame
+            self._push(sub, frame)
+
+    # -- 出招 -------------------------------------------------------------
+    def submit(self, sub: _Sub, action: str) -> bool:
+        if not sub.claimed:
+            return False
+        ok = self.driver.submit_action(sub.seat, {"action": action})
+        if ok:
+            self._wake.set()
+        return ok
 
     # -- 生命周期 ---------------------------------------------------------
     def ensure_running(self) -> None:
@@ -77,21 +120,51 @@ class _Room:
             live_session.start_session(self.session_id)
             interval = max(self.meta.get("tick_rate_ms", 200), 50) / 1000
             while not self.driver.finished:
-                self._broadcast(self.driver.state_frame())
-                await asyncio.sleep(interval)
                 frame = self.driver.step()
                 if frame is None:
+                    self._broadcast_states()
+                    await asyncio.sleep(interval)
                     continue
-                self._broadcast(frame)
+                if frame.get("type") == "await":
+                    self._broadcast_states()
+                    seat = frame["seat"]
+                    target = self._claims.get(seat)
+                    if target is not None:
+                        # 带上该座位视角的盘面，人类客户端不用自己拼 obs
+                        turn_frame = self.driver.state_frame(seat)
+                        turn_frame.update({
+                            "type": "your_turn", "seat": seat, "tick": frame["tick"],
+                            "legal_actions": frame["legal_actions"],
+                        })
+                        self._push(target, turn_frame)
+                    # 停表等人出招；出招后 _wake 被 set，循环立刻继续
+                    waited = 0.0
+                    timeout_ms = int(self.meta.get("action_timeout_ms") or 0)
+                    while True:
+                        try:
+                            await asyncio.wait_for(self._wake.wait(), timeout=0.5)
+                            break
+                        except asyncio.TimeoutError:
+                            waited += 0.5
+                        if timeout_ms and waited * 1000 >= timeout_ms:
+                            # 超时兜底：能停就停，不能停就取第一个合法动作
+                            fallback = "STAY" if "STAY" in frame["legal_actions"] \
+                                else frame["legal_actions"][0]
+                            self.driver.submit_action(seat, {"action": fallback})
+                            break
+                    self._wake.clear()
+                    continue
+                self._broadcast_states()
                 if frame.get("type") == "end":
                     self.end_frame = frame
+                    for sub in list(self.subs):
+                        self._push(sub, self.driver.end_frame(sub.seat))
                     break
-            if self.end_frame is None:
-                self.end_frame = self.driver.end_frame()
-            self._broadcast(self.end_frame)
+                self._broadcast(frame)
+                await asyncio.sleep(interval)
             self._persist()
         except Exception:  # noqa: BLE001 —— 不能把 WS 协程带崩
-            self.end_frame = self.end_frame or {"type": "end", "error": True}
+            self.end_frame = {"type": "end", "error": True}
             self._broadcast(self.end_frame)
         finally:
             live_session.finish_session(self.session_id)
@@ -119,46 +192,55 @@ async def ws_live(websocket: WebSocket, session_id: str) -> None:
         return
 
     await websocket.accept()
+
+    # 第一条 join 帧决定身份：观战者或玩家（认领一个 human 席位）
+    role = "viewer"
+    seat = 0
+    try:
+        msg = await asyncio.wait_for(websocket.receive_json(), timeout=0.5)
+        if isinstance(msg, dict) and msg.get("type") == "join":
+            role = msg.get("role", "viewer")
+            seat = int(msg.get("seat", 0) or 0)
+    except (asyncio.TimeoutError, WebSocketDisconnect, Exception):  # noqa: BLE001
+        pass
+
     room = _rooms.get(session_id)
     if room is None:
         room = _Room(session_id, meta)
         _rooms[session_id] = room
     room.ensure_running()
 
-    # 可选 join 帧：不改对局，只回 seat 号（观众位）
-    try:
-        msg = await asyncio.wait_for(websocket.receive_json(), timeout=0.2)
-        if isinstance(msg, dict) and msg.get("type") == "join":
-            await websocket.send_json({"type": "joined", "session_id": session_id,
-                                       "seat": msg.get("seat", 0)})
-    except (asyncio.TimeoutError, WebSocketDisconnect, Exception):  # noqa: BLE001
-        pass
+    sub = room.subscribe(seat=seat, role=role)
+    await websocket.send_json({
+        "type": "joined", "session_id": session_id, "seat": sub.seat,
+        "role": "player" if sub.claimed else "viewer",
+        "claimed": sub.claimed,
+    })
 
-    q = room.subscribe()
-    idle = 0.0
-    try:
+    async def sender() -> None:
         while True:
-            try:
-                frame = await asyncio.wait_for(q.get(), timeout=0.05)
-            except asyncio.TimeoutError:
-                idle += 0.05
-                if room.done and not room.subs and idle > 5:
-                    _rooms.pop(session_id, None)
-                    break
-                continue
+            frame = await sub.queue.get()
             await websocket.send_json(frame)
             if frame.get("type") == "end":
+                return
+
+    send_task = asyncio.create_task(sender())
+    try:
+        while True:
+            msg = await websocket.receive_json()
+            if not isinstance(msg, dict):
+                continue
+            if msg.get("type") == "leave":
                 break
-            # 非阻塞读 leave
-            try:
-                cli = await asyncio.wait_for(websocket.receive_json(), timeout=0.01)
-                if isinstance(cli, dict) and cli.get("type") == "leave":
-                    break
-            except (asyncio.TimeoutError, Exception):  # noqa: BLE001
-                pass
-    except WebSocketDisconnect:
+            if msg.get("type") == "action":
+                accepted = room.submit(sub, msg.get("action"))
+                await websocket.send_json({
+                    "type": "action_ack", "accepted": accepted, "action": msg.get("action"),
+                })
+    except (WebSocketDisconnect, Exception):  # noqa: BLE001
         pass
     finally:
-        room.unsubscribe(q)
+        send_task.cancel()
+        room.unsubscribe(sub)
         if room.done and not room.subs:
             _rooms.pop(session_id, None)

@@ -1,10 +1,15 @@
 """可步进对局驱动器：把 run_match 的阻塞循环拆成逐 tick 推进，供 WS 逐帧推送。
 
 不阻塞整局；每步产出 state 帧，终局产出 end 帧。同 seed 复现。
-按 game_slug 从 manifest 装载内核 / default_config / builtins handler，
-state 帧把 observe()["visible"] 里前端认识的键（players/food/board/last_move/
-win_line/turn/size）原样透传，grid-forage 与 gomoku 共用同一条链路。
-帧格式对齐 docs/api/backend-api.md 第 6 节 M5 Live WS 草案。
+按 game_slug 从 manifest 装载内核 / default_config / builtins handler。
+
+座位分两种：
+- baseline：进程内 bot，每 tick 自己算动作；
+- human：外部（网页/agent）出招，驱动器停下来等，等到 action 才推进，
+  并回 {"type": "await", "seat": ...} 让调用方去催人。
+
+帧按座位生成（state_frame(seat)），调用方决定谁看哪一份——扑克这类
+隐藏信息游戏靠这个把底牌只发给本人。
 """
 from __future__ import annotations
 
@@ -18,6 +23,8 @@ from ..plugins.kernel_loader import load_builtin_handler, load_game
 
 # 前端 state 帧透传的白名单：只认这些键，避免把座位私有字段漏出去。
 _VISIBLE_KEYS = ("players", "food", "board", "size", "turn", "last_move", "win_line", "winner")
+
+HUMAN = "human"
 
 
 def _resolve_handler(slug: str, bot_id: str):
@@ -33,10 +40,11 @@ def _resolve_handler(slug: str, bot_id: str):
 
 
 class SteppedMatch:
-    """持有引擎状态，逐步推进，产出 state/event/end 帧。"""
+    """持有引擎状态，逐步推进，产出 state/event/await/end 帧。"""
 
-    def __init__(self, seed: int, seat_a: str, seat_b: str, config: dict | None = None,
-                 deadline_ms: int = 50, game_slug: str = "grid-forage"):
+    def __init__(self, seed: int, seat_a: str | None = None, seat_b: str | None = None,
+                 config: dict | None = None, deadline_ms: int = 50,
+                 game_slug: str = "grid-forage", seats_spec: list[dict] | None = None):
         self.seed = seed
         self.game_slug = game_slug
         self.deadline_ms = deadline_ms
@@ -44,20 +52,70 @@ class SteppedMatch:
         self.config = dict(default_cfg)
         if config:
             self.config.update(config)
-        self.seats = [
-            Seat(InProcessBotClient(_resolve_handler(game_slug, seat_a)), name=seat_a, kind="baseline"),
-            Seat(InProcessBotClient(_resolve_handler(game_slug, seat_b)), name=seat_b, kind="baseline"),
-        ]
+
+        if seats_spec is None:
+            seats_spec = [{"name": seat_a or "human", "kind": "baseline"},
+                          {"name": seat_b or "human", "kind": "baseline"}]
+        self.specs = seats_spec
+
+        self.seats: list[Seat | None] = []
+        for spec in self.specs:
+            if spec.get("kind") == HUMAN:
+                self.seats.append(None)  # 外部出招，没有进程内 client
+            else:
+                self.seats.append(
+                    Seat(InProcessBotClient(_resolve_handler(game_slug, spec["name"])),
+                         name=spec["name"], kind="baseline")
+                )
+
         self._state = None
         self._finished = False
         self._last_visible: dict = {}
-        # 逐步记 turn，终局拼成和 run_match 同构的回放
         self._turns: list[dict] = []
+        self._pending: dict[int, dict] = {}   # 外部座位已提交的动作
+        self._awaiting: int | None = None
 
+    # -- 座位 -------------------------------------------------------------
+    @property
+    def n_seats(self) -> int:
+        return len(self.specs)
+
+    def is_human(self, seat: int) -> bool:
+        return self.specs[seat].get("kind") == HUMAN
+
+    def human_seats(self) -> list[int]:
+        return [i for i, s in enumerate(self.specs) if s.get("kind") == HUMAN]
+
+    def name_of(self, seat: int) -> str:
+        return self.specs[seat].get("name") or f"seat{seat}"
+
+    @property
+    def awaiting(self) -> int | None:
+        return self._awaiting
+
+    def submit_action(self, seat: int, action: dict) -> bool:
+        """外部座位出招。不是他的回合就拒收，返回 False。"""
+        if self._finished or self._state is None:
+            return False
+        if not self.is_human(seat):
+            return False
+        legal = self.game.observe(self._state, seat).get("legal_actions") or []
+        if action.get("action") not in legal:
+            return False
+        self._pending[seat] = action
+        return True
+
+    def legal_actions(self, seat: int) -> list:
+        if self._state is None:
+            return []
+        return self.game.observe(self._state, seat).get("legal_actions") or []
+
+    # -- 生命周期 ---------------------------------------------------------
     def start(self) -> None:
-        self._state = self.game.init(self.seed, self.config, len(self.seats))
+        self._state = self.game.init(self.seed, self.config, self.n_seats)
         for i, s in enumerate(self.seats):
-            s.client.reset(self.seed, i)
+            if s is not None:
+                s.client.reset(self.seed, i)
         self._last_visible = self._visible(0)
 
     @property
@@ -67,10 +125,8 @@ class SteppedMatch:
     def _visible(self, seat: int = 0) -> dict:
         return self.game.observe(self._state, seat).get("visible") or {}
 
-    def state_frame(self) -> dict:
-        """当前状态快照：白名单透传 visible，兼容 grid2d 与 gomoku 等棋盘。"""
-        visible = self._visible(0)
-        frame = {"type": "state", "tick": self._state.tick, "you": 0, "ts": int(time.time())}
+    def _frame_from(self, visible: dict, seat: int, kind: str = "state") -> dict:
+        frame = {"type": kind, "tick": self._state.tick, "you": seat, "ts": int(time.time())}
         for key in _VISIBLE_KEYS:
             if key in visible:
                 frame[key] = visible[key]
@@ -78,10 +134,14 @@ class SteppedMatch:
         frame.setdefault("food", [])
         return frame
 
-    def step(self) -> dict | None:
-        """推进一个 tick。返回本步 event 帧；终局后再调返回 None。
+    def state_frame(self, seat: int = 0) -> dict:
+        """某个座位视角的状态快照。不传 seat 就按 0 号（观战默认视角）。"""
+        return self._frame_from(self._visible(seat), seat)
 
-        调用方先取 state_frame 推送，再 step 推 event；终局时返回 end 帧。
+    def step(self) -> dict | None:
+        """推进一手。返回 event / await / end 帧；终局后返回 None。
+
+        外部座位没出招时返回 await 帧且不推进——对局等在那儿，不空转。
         """
         if self._finished or self._state is None:
             return None
@@ -91,22 +151,36 @@ class SteppedMatch:
 
         prev = self._last_visible
         prev_turn = prev.get("turn")
-        actions = []
+        actions: list[dict] = []
         records = []
         obs_frames = []
+
         for seat, s in enumerate(self.seats):
             obs = self.game.observe(self._state, seat)
-            reply = s.client.act(obs, self.deadline_ms)
-            action = reply.action
-            status = reply.status
-            if status != "ok" or not is_legal(action, obs["legal_actions"]):
-                action = {"action": "STAY"}
-                if status == "ok":
-                    status = "illegal"
+            legal = obs.get("legal_actions") or []
+            if s is None:
+                # 外部座位：该他动了就等，不该他动就 STAY 占位
+                if legal:
+                    pending = self._pending.pop(seat, None)
+                    if pending is None:
+                        self._awaiting = seat
+                        return {"type": "await", "tick": self._state.tick, "seat": seat,
+                                "legal_actions": legal}
+                    action, status = pending, "ok"
+                else:
+                    action, status = {"action": "STAY"}, "ok"
+            else:
+                reply = s.client.act(obs, self.deadline_ms)
+                action, status = reply.action, reply.status
+                if status != "ok" or not is_legal(action, legal):
+                    action = {"action": "STAY"}
+                    if status == "ok":
+                        status = "illegal"
             actions.append(action)
             records.append({"seat": seat, "status": status, "action": action})
             obs_frames.append({"seat": seat, "visible": obs.get("visible", {})})
 
+        self._awaiting = None
         self._turns.append({
             "t": self._state.tick,
             "obs": obs_frames,
@@ -120,12 +194,10 @@ class SteppedMatch:
         self._last_visible = cur
 
         events: list[str] = []
-        # 计分类游戏（grid-forage）：有 food 且分数上涨即事件；gomoku 的 food 恒为空
         if cur.get("food") or prev.get("food"):
             for i, (p, c) in enumerate(zip(prev.get("players") or [], cur.get("players") or [])):
                 if (c.get("score") or 0) > (p.get("score") or 0):
                     events.append(f"seat{i} ate food")
-        # 落子类游戏（gomoku）：last_move 变化即事件
         if cur.get("last_move") != prev.get("last_move") and cur.get("last_move") is not None:
             mover = prev_turn if prev_turn is not None else 0
             events.append(f"seat{mover} plays {actions[mover].get('action')}")
@@ -142,17 +214,18 @@ class SteppedMatch:
     def replay(self) -> dict:
         """把已推进的 turn 拼成 arena-replay 文档（结构与 run_match 一致，含终局帧）。"""
         result = self.game.result(self._state)
-        n = len(self.seats)
+        n = self.n_seats
         return {
             "format": "arena-replay",
             "version": 1,
             "gameVersion": self.config.get("game_version", "1.0.0"),
             "seed": self.seed,
             "config": {k: v for k, v in self.config.items() if k != "game_version"},
-            "bots": [{"seat": i, "name": s.name, "kind": s.kind} for i, s in enumerate(self.seats)],
+            "bots": [{"seat": i, "name": self.name_of(i), "kind": self.specs[i].get("kind", "baseline")}
+                     for i in range(n)],
             "turns": self._turns,
             "final": {
-                "t": self.state_frame()["tick"],
+                "t": self._state.tick,
                 "obs": [{"seat": i, "visible": self._visible(i)} for i in range(n)],
             },
             "results": {
@@ -161,19 +234,22 @@ class SteppedMatch:
             },
         }
 
-    def end_frame(self) -> dict:
+    def end_frame(self, seat: int = 0) -> dict:
         result = self.game.result(self._state)
-        s0, s1 = result["scores"]
+        scores = list(result["scores"])
         outcome = result["outcome"]
-        outcomes = [
-            outcome,
-            "loss" if outcome == "win" else ("win" if outcome == "loss" else "draw"),
-        ]
-        # 带上终局快照：最后一手、胜负线、终局棋盘要能渲染，不能只发比分。
-        frame = self.state_frame()
+        outcomes = []
+        for i in range(self.n_seats):
+            if outcome == "draw":
+                outcomes.append("draw")
+            elif i == 0:
+                outcomes.append(outcome)
+            else:
+                outcomes.append("loss" if outcome == "win" else "win")
+        frame = self.state_frame(seat)
         frame.update({
             "type": "end",
-            "scores": [s0, s1],
+            "scores": scores,
             "outcomes": outcomes,
             "stop": "full_time",
         })

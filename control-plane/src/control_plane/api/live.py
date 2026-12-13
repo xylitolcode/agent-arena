@@ -14,6 +14,8 @@ class CreateSessionRequest(BaseModel):
     game_slug: str = "grid-forage"
     seat_a: str = "tier1_rule"
     seat_b: str = "tier0_random"
+    # 可选：直接给席位列表，元素是 builtin 档位 id 或 "human"（人类/agent 自己出招，2..9 个）
+    seats: list[str] | None = None
     seed: int | None = None
     tick_rate_ms: int = 200
     visibility: str = "public"
@@ -29,6 +31,7 @@ def post_session(req: CreateSessionRequest) -> dict:
             seed=req.seed,
             tick_rate_ms=req.tick_rate_ms,
             visibility=req.visibility,
+            seats=req.seats,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
