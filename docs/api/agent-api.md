@@ -11,6 +11,7 @@
 > **P2 已落地（MS-010）**：`POST /api/agent/bots` 构建走无网 docker 沙箱（`--network none` 拷贝显式产物 + sha256 哈希，artifact 持久化），docker 不可用回退进程内校验；build_status=queued/building/built/failed，failed 回传 build_log。镜像级构建、bot-vs-bot、鉴权频控后置。
 > **P3 已落地（MS-011）**：`POST /api/agent/duel` 两 built bot 互打 N 局（1..20），奇数局互换先手，聚合到 bot_a 视角 wins/draws/losses 并回传各局明细；affect_ladder=true 时逐局写 ELO。真实 token 鉴权与频控后置（P4）。
 > **预算已落地（MS-012）**：`POST /api/agent/session` 开开发会话（time_budget_s 时间窗 + trial_budget 内置试玩局数），`GET /api/agent/session` 查剩余；到点拒绝新构建/试玩（409），对基线试玩占配额、bot-vs-bot duel 豁免；无会话记录视为 legacy 开放。真实 token 鉴权与按 key 频控后置（P4）。
+> **P4 已落地（MS-013）**：`POST /api/agent/register` 颁发 Bearer token（明文仅返回一次，库存 sha256）；除 register/capabilities 外全路由 Bearer 鉴权，owner 由 token 解析替换 local 占位，bot/对局/回放按 owner 隔离；按 owner 60s 滑动窗口 60 次频控超限 429。
 
 - **自描述优先**：Agent 不读文档也能跑——规则、动作空间、Observation/Action schema 由接口下发，不靠人转述。
 - **异步 + 轮询**：不要求 Agent 提供 webhook；构建/对战都是提交后轮询状态，状态机明确。
@@ -22,7 +23,7 @@
 
 - Base：`http://127.0.0.1:8000`，命名空间 `/api/agent`。
 - 内容类型：`application/json; charset=utf-8`。
-- **身份（占位）**：`X-Agent-Token: <token>`，本期可空或固定占位；正式后换 Bearer。每个 token 归属一个 owner，只能看自己的 bot/build log。
+- **身份（P4 落地）**：`Authorization: Bearer <token>`，由 `POST /api/agent/register` 颁发（明文仅返回一次，服务端存 sha256）。每个 token 归属一个 owner，只能看自己的 bot/build log/对局/回放；register 与 capabilities 免鉴权。
 - **请求/响应追踪**：响应带 `request_id`，排障回传。
 - **错误结构（全部错误统一）**：
 ```json
@@ -221,3 +222,7 @@ GET  /api/agent/ladder                    # 看排名
 2. **P2 构建沙箱**：build_status 接无网编译，build_log 持久化，failed 回传。
 3. **P3 bot vs bot**：seat_b 支持另一 bot_id，配对/排位赛。
 4. **P4 鉴权与频控**：真实 token、owner 隔离、速率限制。
+
+## 10. Backlog（已记，未排期）
+
+- **榜单提速维度**：除 ELO 外，给"同一挑战下开发用时更短"的 bot 加排名权重——用时越短、同等成绩排名越靠前。依赖会话 started_at→built 时间差，与 ELO 做加权或并列展示，不替代胜负。
