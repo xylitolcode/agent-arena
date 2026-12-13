@@ -16,6 +16,7 @@ from .api.ladder import router as ladder_router
 from .api.live import router as live_router
 from .api.replay import router as replay_router
 from .api.ws_live import router as ws_live_router
+from .api.live_agent import router as live_agent_router
 from .config import settings
 from .models.db import init_db
 
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
     app.include_router(live_router)
     app.include_router(replay_router)
     app.include_router(ws_live_router)
+    app.include_router(live_agent_router)
     return app
 
 

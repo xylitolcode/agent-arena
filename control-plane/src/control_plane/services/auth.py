@@ -87,14 +87,18 @@ _LIMIT = 60
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-def check_rate(owner_id: str) -> None:
-    """窗口内超 _LIMIT 次抛 RateLimited；调用方映射 429。"""
+def check_rate(owner_id: str, limit: int = _LIMIT, bucket: str = "") -> None:
+    """窗口内超限抛 RateLimited；调用方映射 429。
+
+    在线对战的轮询是「事件驱动、一步一问」，天然比离线提交密，所以单独给一个
+    更高的桶（bucket 区分），不影响离线提交那 60 次/分的额度。
+    """
     now = time.monotonic()
-    q = _hits[owner_id]
+    q = _hits[f"{bucket}:{owner_id}" if bucket else owner_id]
     while q and now - q[0] > _WINDOW_S:
         q.popleft()
-    if len(q) >= _LIMIT:
-        raise RateLimited(f"请求过频，{_WINDOW_S}s 内上限 {_LIMIT} 次")
+    if len(q) >= limit:
+        raise RateLimited(f"请求过频，{_WINDOW_S}s 内上限 {limit} 次")
     q.append(now)
 
 

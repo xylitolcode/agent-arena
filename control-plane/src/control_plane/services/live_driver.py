@@ -159,13 +159,14 @@ class SteppedMatch:
             obs = self.game.observe(self._state, seat)
             legal = obs.get("legal_actions") or []
             if s is None:
-                # 外部座位：该他动了就等，不该他动就 STAY 占位
-                if legal:
+                # 外部座位：只有真需要决策时才等（legal 里全是 STAY 就等于没得选，直接 STAY）
+                meaningful = [a for a in legal if a != "STAY"]
+                if meaningful:
                     pending = self._pending.pop(seat, None)
                     if pending is None:
                         self._awaiting = seat
                         return {"type": "await", "tick": self._state.tick, "seat": seat,
-                                "legal_actions": legal}
+                                "legal_actions": meaningful}
                     action, status = pending, "ok"
                 else:
                     action, status = {"action": "STAY"}, "ok"

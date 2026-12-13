@@ -106,7 +106,10 @@ async def main():
     rep = json.loads(urllib.request.urlopen(f"{BASE}/api/replays/{sid}/content", timeout=20).read())
     print(f"replay turns={len(rep['turns'])} final_t={rep['final']['t']} "
           f"bots={[(b['seat'], b['name'], b['kind']) for b in rep['bots']]}")
-    assert len(rep["turns"]) == turns, f"回放回合数 {len(rep['turns'])} 应等于人类出招数 {turns}"
+    # 现在只在我真要决策时才发 your_turn（对手回合不占用），所以出招数约等于总手数的一半
+    assert len(rep["turns"]) >= turns, f"回放回合数 {len(rep['turns'])} 少于我的出招数 {turns}"
+    assert turns * 2 >= len(rep["turns"]) - 1, f"出招数 {turns} 与总手数 {len(rep['turns'])} 不成比例"
+    assert turns * 2 <= len(rep["turns"]) + 1, f"出招数 {turns} 与总手数 {len(rep['turns'])} 不成比例"
     print("OK: human 席位可认领、可出招、停表等待、终局与回放都对")
 
 
