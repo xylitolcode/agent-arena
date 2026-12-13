@@ -95,7 +95,7 @@ type VisiblePlayer = { seat: number; pos: [number, number]; score?: number }
 type VisibleShape = {
   players?: VisiblePlayer[]
   food?: [number, number][]
-  pos?: [number, number] // 兼容旧 mock 单座视角
+  pos?: [number, number] // 兼容单座视角帧（早期格式）
 }
 
 function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {

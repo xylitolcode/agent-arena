@@ -32,8 +32,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export class HttpApi implements ApiClient {
-  readonly mode = 'http' as const
-
   health(): Promise<HealthStatus> {
     return request<HealthStatus>('/health')
   }

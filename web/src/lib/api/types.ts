@@ -16,6 +16,7 @@ export interface ChallengeRequest {
   baseline: string
   opponent?: string
   affect_ladder?: boolean
+  game_slug?: string
 }
 
 // 目录枚举：游戏（GET /api/games，MS-017 插件清单驱动）
@@ -194,6 +195,13 @@ export interface LiveStateFrame {
   players: LivePlayerState[]
   food: [number, number][]
   ts: number
+  /** 落子类棋盘（gomoku 等）：board 为 size 行 B/W/. 字符串 */
+  size?: number
+  board?: string[]
+  turn?: number
+  last_move?: [number, number] | null
+  win_line?: [number, number][]
+  winner?: number | null
 }
 
 export interface LiveEventFrame {
@@ -207,6 +215,16 @@ export interface LiveEndFrame {
   scores: [number, number]
   outcomes: [SeatOutcome, SeatOutcome]
   stop: string
+  /** 终局快照：与 state 帧同形，用于渲染最后一手/胜负线 */
+  tick?: number
+  size?: number
+  board?: string[]
+  turn?: number
+  last_move?: [number, number] | null
+  win_line?: [number, number][]
+  winner?: number | null
+  players?: LivePlayerState[]
+  food?: [number, number][]
 }
 
 export interface LiveJoinedFrame {
@@ -228,12 +246,8 @@ export interface LiveLeaveFrame {
 
 export type LiveClientFrame = LiveJoinFrame | LiveLeaveFrame
 
-/**
- * 前端统一数据访问面。MockApi / HttpApi 实现同一接口，
- * 通过 VITE_API_MODE 切换，调用方代码不变。
- */
+/** 前端统一数据访问面：HttpApi 实现，调用方只依赖此接口。 */
 export interface ApiClient {
-  readonly mode: 'mock' | 'http'
   health(): Promise<HealthStatus>
   ready(): Promise<ReadyStatus>
   listGames(): Promise<GameInfo[]>

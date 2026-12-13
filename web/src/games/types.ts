@@ -9,6 +9,12 @@ export interface ViewFrame {
   size: number
   players: { seat: number; pos: [number, number]; score?: number }[]
   food: [number, number][]
+  /** 落子类棋盘（board=gomoku 等）：size 行字符串，B/W/. */
+  board?: string[]
+  /** 最后一手坐标与胜利连线，供落子类渲染器高亮。 */
+  lastMove?: [number, number] | null
+  winLine?: [number, number][]
+  turn?: number
 }
 
 export interface BoardStyle {

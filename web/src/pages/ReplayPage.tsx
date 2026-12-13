@@ -7,19 +7,18 @@ import { useGameViewDescriptor } from '@/games/descriptor'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ReplayMeta } from '@/lib/api'
-import { MOCK_REPLAY } from '@/mocks/replay'
 import type { ArenaReplay } from '@/types'
 
-const SLUG = 'grid-forage'
-
 export function ReplayPage() {
-  const { descriptor, error: descError } = useGameViewDescriptor(SLUG)
   const [searchParams, setSearchParams] = useSearchParams()
   const matchId = searchParams.get('match_id')
+  // 游戏由 ?game= 指定，缺省回退 grid-forage：同一套回放查看器按 board 类型换渲染器。
+  const SLUG = searchParams.get('game') || 'grid-forage'
+  const { descriptor, error: descError } = useGameViewDescriptor(SLUG)
 
   const [meta, setMeta] = useState<ReplayMeta | null>(null)
-  const [replay, setReplay] = useState<ArenaReplay>(MOCK_REPLAY)
-  const [source, setSource] = useState<'mock' | 'real'>('mock')
+  const [replay, setReplay] = useState<ArenaReplay | null>(null)
+  const [loading, setLoading] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [index, setIndex] = useState(0)
@@ -36,11 +35,13 @@ export function ReplayPage() {
     setMeta(null)
 
     if (!matchId) {
-      setReplay(MOCK_REPLAY)
-      setSource('mock')
+      setReplay(null)
+      setLoading(false)
       return
     }
 
+    setReplay(null)
+    setLoading(true)
     let alive = true
     const api = getApi()
     api
@@ -56,13 +57,14 @@ export function ReplayPage() {
       .then((body) => {
         if (!alive) return
         setReplay(body)
-        setSource('real')
       })
-      .catch(() => {
+      .catch((e: unknown) => {
         if (!alive) return
-        setReplay(MOCK_REPLAY)
-        setSource('mock')
-        setNotice(`回放本体端点未就绪（GET /api/replays/${matchId}/content），已回退 demo 数据。`)
+        setReplay(null)
+        setNotice(e instanceof Error ? e.message : `回放 ${matchId} 加载失败`)
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
       })
     return () => {
       alive = false
@@ -70,7 +72,9 @@ export function ReplayPage() {
   }, [matchId])
 
   useEffect(() => {
-    if (replay.format !== 'arena-replay') {
+    if (!replay) {
+      setError(null)
+    } else if (replay.format !== 'arena-replay') {
       setError(`不支持的格式: ${String(replay.format)}`)
     } else if (typeof replay.version !== 'number') {
       setError('缺少 version 字段')
@@ -79,7 +83,7 @@ export function ReplayPage() {
     }
   }, [replay])
 
-  const turns = replay.turns
+  const turns = replay?.turns ?? []
   const total = turns.length
 
   useEffect(() => {
@@ -109,7 +113,8 @@ export function ReplayPage() {
   function loadById(e: FormEvent) {
     e.preventDefault()
     const v = input.trim()
-    setSearchParams(v ? { match_id: v } : {})
+    const game = searchParams.get('game')
+    setSearchParams(v ? { match_id: v, ...(game ? { game } : {}) } : {})
   }
 
   const shownError = error ?? descError
@@ -121,12 +126,9 @@ export function ReplayPage() {
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">回放</h1>
             <p className="text-sm text-muted-foreground">
-              自包含 replay JSON 查看器 · {descriptor?.name ?? SLUG} · gameVersion {replay.gameVersion} ·{' '}
-              {source === 'real' ? (
-                <span className="text-emerald-400">真实 {matchId}</span>
-              ) : (
-                <span>demo 数据</span>
-              )}
+              自包含 replay JSON 查看器 · {descriptor?.name ?? SLUG}
+              {replay ? ` · gameVersion ${replay.gameVersion}` : ''}
+              {matchId && <span className="text-emerald-400"> · {matchId}</span>}
             </p>
           </div>
           <form onSubmit={loadById} className="flex items-center gap-2">
@@ -154,6 +156,14 @@ export function ReplayPage() {
       {shownError ? (
         <div className="rounded-lg border border-destructive/40 bg-card/40 p-6 text-sm text-destructive">
           {shownError}
+        </div>
+      ) : !replay ? (
+        <div className="grid min-h-64 place-items-center rounded-lg border border-dashed border-border bg-card/40 p-10 text-center text-sm text-muted-foreground">
+          {loading
+            ? '正在加载回放…'
+            : matchId
+              ? '回放加载失败，请检查 match_id 或稍后重试。'
+              : '输入 match_id 加载回放；也可从挑战结果页跳转。'}
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
@@ -221,7 +231,7 @@ export function ReplayPage() {
                     />
                     {b.name}
                   </span>
-                  <span className="font-mono">得分 {replay.results.scores[b.seat] ?? 0}</span>
+                  <span className="font-mono">比分 {replay.results.scores[b.seat] ?? 0}</span>
                 </div>
               ))}
             </div>

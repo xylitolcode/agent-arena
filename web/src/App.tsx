@@ -28,9 +28,9 @@ export default function App() {
     async function load() {
       try {
         const ladder = await api.getLadder()
-        if (alive) setApiStatus(`${api.mode} · ladder ${ladder.length} 行`)
+        if (alive) setApiStatus(`ladder ${ladder.length} 行`)
       } catch {
-        if (alive) setApiStatus(`${api.mode} · 数据加载失败`)
+        if (alive) setApiStatus('数据加载失败')
       }
     }
     void load()

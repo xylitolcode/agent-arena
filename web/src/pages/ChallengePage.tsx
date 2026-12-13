@@ -73,6 +73,7 @@ export function ChallengePage() {
         baseline,
         opponent,
         affect_ladder: affectLadder,
+        game_slug: slug,
       })
       setResult(res)
     } catch (err: unknown) {
@@ -196,7 +197,7 @@ export function ChallengePage() {
           <div className="flex items-center justify-between gap-2">
             <p className="font-mono text-xs text-muted-foreground">replay: {result.replay_key}</p>
             <Link
-              to={`/replay?match_id=${encodeURIComponent(result.match_id)}`}
+              to={`/replay?match_id=${encodeURIComponent(result.match_id)}&game=${encodeURIComponent(slug)}`}
               className="rounded-md border border-border px-2 py-1 text-xs hover:bg-accent"
             >
               查看回放 →

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { GameView } from '@/components/GameView'
 import { getBoard } from '@/games/boards/registry'
 import { useGameViewDescriptor } from '@/games/descriptor'
@@ -6,18 +7,21 @@ import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { LivePlayerState } from '@/lib/api'
 import { connectLive } from '@/lib/api/live'
-import { createMockLive } from '@/mocks/live'
 
-const SLUG = 'grid-forage'
-const SEAT_A = 'tier1_rule'
-const SEAT_B = 'tier0_random'
-const MAX_TICKS = 80
+const DEFAULT_SEATS = { a: 'tier1_rule', b: 'tier0_random' }
 
 type Status = 'connecting' | 'running' | 'ended' | 'error'
 type Conn = { close(): void }
+type Seats = { a: string; b: string }
 
 export function LivePage() {
+  const [searchParams] = useSearchParams()
+  // 游戏由 ?game= 指定，缺省 grid-forage；双方座位取该游戏 manifest 的内置对手。
+  const SLUG = searchParams.get('game') || 'grid-forage'
   const { descriptor, error: descError } = useGameViewDescriptor(SLUG)
+  const [seats, setSeats] = useState<Seats | null>(
+    SLUG === 'grid-forage' ? DEFAULT_SEATS : null,
+  )
   const [frame, setFrame] = useState<ViewFrame | null>(null)
   const [tick, setTick] = useState(0)
   const [players, setPlayers] = useState<LivePlayerState[]>([])
@@ -29,13 +33,37 @@ export function LivePage() {
   const connRef = useRef<Conn | null>(null)
   const runIdRef = useRef(0)
 
+  // 换游戏时重新解析座位：默认档 vs 另一档（同游戏内置对手）
+  useEffect(() => {
+    let alive = true
+    if (SLUG === 'grid-forage') {
+      setSeats(DEFAULT_SEATS)
+      return
+    }
+    setSeats(null)
+    getApi()
+      .listOpponents(SLUG)
+      .then((list) => {
+        if (!alive || list.length === 0) return
+        const first = list.find((o) => o.is_default) ?? list[0]
+        const second = list.find((o) => o.name !== first.name) ?? first
+        setSeats({ a: first.name, b: second.name })
+      })
+      .catch(() => {
+        /* 解析失败保持 null，页面提示等待玩家 */
+      })
+    return () => {
+      alive = false
+    }
+  }, [SLUG])
+
   const stopConn = useCallback(() => {
     connRef.current?.close()
     connRef.current = null
   }, [])
 
   const start = useCallback(() => {
-    if (!descriptor) return
+    if (!descriptor || !seats) return
     const board = getBoard(descriptor.board)
     if (!board) {
       setStatus('error')
@@ -52,7 +80,6 @@ export function LivePage() {
     setError(null)
     setStatus('connecting')
 
-    const api = getApi()
     const convert = (f: Parameters<typeof board.frameFromLiveState>[0]) =>
       board.frameFromLiveState(f, descriptor.size)
     const onState = (f: Parameters<typeof convert>[0]) => {
@@ -62,25 +89,11 @@ export function LivePage() {
       setFrame(convert(f))
     }
 
-    if (api.mode === 'mock') {
-      const handle = createMockLive(
-        (f) => {
-          if (runId !== runIdRef.current) return
-          onState(f)
-          if (f.tick >= MAX_TICKS) setStatus('ended')
-        },
-        { intervalMs: 300, maxTicks: MAX_TICKS },
-      )
-      connRef.current = { close: () => handle.stop() }
-      setStatus('running')
-      return
-    }
-
-    api
+    getApi()
       .createLiveSession({
         game_slug: SLUG,
-        seat_a: SEAT_A,
-        seat_b: SEAT_B,
+        seat_a: seats.a,
+        seat_b: seats.b,
         tick_rate_ms: 200,
         visibility: 'public',
       })
@@ -97,6 +110,25 @@ export function LivePage() {
           onEnd: (f) => {
             if (runId !== runIdRef.current) return
             setScores(f.scores)
+            // 终局帧自带快照：补渲染最后一手/胜负线
+            if (f.board?.length) {
+              setFrame(
+                convert({
+                  type: 'state',
+                  tick: f.tick ?? 0,
+                  you: 0,
+                  players: f.players ?? [],
+                  food: f.food ?? [],
+                  ts: Date.now(),
+                  size: f.size,
+                  board: f.board,
+                  turn: f.turn,
+                  last_move: f.last_move,
+                  win_line: f.win_line,
+                  winner: f.winner,
+                }),
+              )
+            }
             setStatus('ended')
           },
           onClose: () => {
@@ -110,16 +142,16 @@ export function LivePage() {
         setStatus('error')
         setError(e instanceof Error ? e.message : String(e))
       })
-  }, [descriptor, stopConn])
+  }, [descriptor, seats, stopConn])
 
   useEffect(() => {
-    if (!descriptor) return
+    if (!descriptor || !seats) return
     start()
     return () => {
       runIdRef.current += 1
       stopConn()
     }
-  }, [descriptor, start, stopConn])
+  }, [descriptor, seats, start, stopConn])
 
   const statusText =
     status === 'connecting'
@@ -147,8 +179,7 @@ export function LivePage() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">观战</h1>
           <p className="text-sm text-muted-foreground">
-            实时对局 · {getApi().mode === 'mock' ? 'mock 帧循环' : '真实 WS /ws/live'} ·{' '}
-            {descriptor?.name ?? SLUG}
+            实时对局 · 真实 WS /ws/live · {descriptor?.name ?? SLUG}
             {descriptor?.viewer ? ` · ${descriptor.viewer}` : ''}
           </p>
         </div>
@@ -213,9 +244,7 @@ export function LivePage() {
             </div>
           </div>
           <p className="mt-auto text-xs text-muted-foreground">
-            {getApi().mode === 'mock'
-              ? '当前 mock 模式；切 VITE_API_MODE=http 即接真实 Live WS。'
-              : '真实后端会话：POST /api/live/sessions → WS /ws/live/{session}。'}
+            真实后端会话：POST /api/live/sessions → WS /ws/live/&#123;session&#125;。
           </p>
         </div>
       </div>
