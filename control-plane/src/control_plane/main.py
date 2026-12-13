@@ -8,6 +8,7 @@ from .api.catalog import router as catalog_router
 from .api.challenge import router as challenge_router
 from .api.health import router as health_router
 from .api.ladder import router as ladder_router
+from .api.live import router as live_router
 from .api.replay import router as replay_router
 from .config import settings
 from .models.db import init_db
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(challenge_router)
     app.include_router(ladder_router)
+    app.include_router(live_router)
     app.include_router(replay_router)
     return app
 

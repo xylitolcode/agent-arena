@@ -19,5 +19,6 @@ class Base(DeclarativeBase):
 
 def init_db() -> None:
     from . import ladder  # noqa: F401  注册模型
+    from . import live  # noqa: F401
     from . import replay  # noqa: F401
     Base.metadata.create_all(engine)
