@@ -51,6 +51,7 @@ WEB_PORT=8081 docker compose -f docker-compose.yml up -d web
 | `ARENA_GAMES_ROOT` | `/app/games` | 游戏插件包扫描目录（包装在 site-packages，必须显式指定） |
 | `ARENA_MATCH_DIR` | `/app/control-plane/matches` | 回放落盘根，挂命名卷 `matches_data` 持久化 |
 | `ARENA_EVAL_MODE` | `auto` | 评测沙箱模式：`auto / docker / local`；`docker-compose.eval.yml` 里固定为 `docker` |
+| `ARENA_PUBLIC_BASE_URL` | `http://127.0.0.1:8000` | 挑战者提示词里下发的对外地址。反代把 Host 改写成不带端口时靠它兜底；agent 跑在别的机器就改成可访问的地址 |
 | `DOCKER_HOST` | 空 | 仅 opt-in 评测覆盖编排注入，指向 socket-proxy |
 | `HOST_PORT` | `8000` | 宿主发布端口（仅 compose 端口映射用） |
 

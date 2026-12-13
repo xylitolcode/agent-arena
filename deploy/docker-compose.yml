@@ -46,6 +46,9 @@ services:
       ARENA_GAMES_ROOT: /app/games
       # 回放落盘根（命名卷挂载点）
       ARENA_MATCH_DIR: /app/control-plane/matches
+      # 下发挑战者提示词用的对外地址；留空则按请求 Host 自动拼（8000/8080/局域网访问都自适应）。
+      # 反代丢端口或上 TLS 时再显式指定，如 http://192.168.1.10:8080
+      ARENA_PUBLIC_BASE_URL: ${ARENA_PUBLIC_BASE_URL:-}
     extra_hosts:
       # Linux 容器把 host.docker.internal 映射到宿主网关
       - "host.docker.internal:host-gateway"

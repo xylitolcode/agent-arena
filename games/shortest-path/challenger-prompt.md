@@ -12,7 +12,7 @@
 - 开开发会话（时间窗 + 试用配额）：`POST {{session_url}}`
 - **提交评测**：`POST {{submit_url}}`，body `{"name": "...", "source": "..."}`
 - 榜单：`{{leaderboard_url}}`
-- 题面（公开样例 + 限制）：`GET /api/eval/games/{{game_slug}}/problem`
+- 题面（公开样例 + 限制）：`GET {{problem_url}}`
 
 ## 本游戏
 

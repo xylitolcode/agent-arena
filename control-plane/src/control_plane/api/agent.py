@@ -15,6 +15,7 @@ from ..plugins import registry
 from ..services.agent_budget import BudgetExhausted
 from ..services.replay_store import get_replay_content
 from ..services.ladder import leaderboard
+from ..config import settings
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -120,7 +121,9 @@ def challenger_prompt(slug: str, request: Request) -> dict:
     m = registry.get_manifest(slug)
     if path is None or m is None:
         raise HTTPException(status_code=404, detail="challenger prompt not found")
-    base = str(request.base_url).rstrip("/")
+    # 优先用显式配置：反代（nginx）把 Host 改写成不带端口时，request.base_url 会拼出
+    # http://localhost 这种打不通的地址；ARENA_PUBLIC_BASE_URL 兜住这个场景。
+    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
     default_baseline = next(
         (b.id for b in m.backend.builtins if b.is_default),
         m.backend.builtins[0].id if m.backend.builtins else "",
@@ -138,6 +141,7 @@ def challenger_prompt(slug: str, request: Request) -> dict:
         "ladder_url": f"{base}/api/agent/ladder?game_slug={slug}",
         "submit_url": f"{base}/api/agent/games/{slug}/submissions",
         "leaderboard_url": f"{base}/api/agent/games/{slug}/leaderboard",
+        "problem_url": f"{base}/api/eval/games/{slug}/problem",
         "protocol": m.backend.game_type,
         "guide_url": f"{base}/api/agent/docs/write-a-bot",
         "default_baseline": default_baseline,
