@@ -7,6 +7,8 @@
 
 ## 0. 设计原则
 
+> **P1 已落地（MS-009）**：`GET /api/agent/capabilities`、`POST /api/agent/bots`、`GET /api/agent/bots[/{id}]`、`POST /api/agent/matches`、`GET /api/agent/matches[/{id}]`、`GET /api/agent/matches/{id}/replay`、`GET /api/agent/ladder`。进程内解释执行、同步跑完；鉴权/频控/沙箱编译/bot-vs-bot 后置。
+
 - **自描述优先**：Agent 不读文档也能跑——规则、动作空间、Observation/Action schema 由接口下发，不靠人转述。
 - **异步 + 轮询**：不要求 Agent 提供 webhook；构建/对战都是提交后轮询状态，状态机明确。
 - **机器可读**：全 JSON、snake_case、固定错误结构与错误码，禁止 HTML/自然语言混用。
