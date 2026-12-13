@@ -30,6 +30,11 @@ def _split_ref(kernel_ref: str) -> tuple[str, str]:
     return module.strip(), cls.strip()
 
 
+# 本地 .py 模块缓存：按 slug:模块:mtime:size 作键，避免每局重复 exec_module 编译；
+# 文件改动（mtime/size 变）自动失效，无需 reload 钩子。
+_LOCAL_CACHE: dict[str, object] = {}
+
+
 def _load_local_module(slug: str, module_name: str):
     """按 games/<slug>/<module>.py 文件路径加载，命名空间隔离，不污染全局 sys.path。"""
     pkg = registry.get_package_dir(slug)
@@ -38,10 +43,16 @@ def _load_local_module(slug: str, module_name: str):
     path = pkg / f"{module_name}.py"
     if not path.is_file():
         raise ImportError(f"包 {slug} 内找不到模块 {module_name}.py")
+    st = path.stat()
+    key = f"{slug}:{module_name}:{st.st_mtime_ns}:{st.st_size}"
+    cached = _LOCAL_CACHE.get(key)
+    if cached is not None:
+        return cached
     unique = f"_arena_plugin_{slug}_{module_name}"
     spec = importlib.util.spec_from_file_location(unique, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    _LOCAL_CACHE[key] = module
     return module
 
 
