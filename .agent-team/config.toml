@@ -1,0 +1,10 @@
+[project]
+id = "1e37911f-e81c-4f34-b732-09517e94c4df"
+name = "agent-arena"
+root_path = 'C:\develop\workspace\agent-arena'
+created_at = 1797184655
+protocol_version = "1"
+
+[limits]
+pit_max_chars = 300
+pit_title_chars = 60

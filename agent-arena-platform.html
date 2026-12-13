@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent 对战游戏平台 · 项目设计文档</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c232c; --border:#2a333d;
+    --text:#e6edf3; --muted:#8b949e; --accent:#4da3ff; --accent2:#7ee787;
+    --warn:#f0a742; --danger:#ff6b6b; --code:#0a0d12;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.7;font-size:15px}
+  a{color:var(--accent);text-decoration:none}
+  .layout{display:flex;max-width:1280px;margin:0 auto}
+  /* sidebar toc */
+  nav.toc{position:sticky;top:0;align-self:flex-start;height:100vh;overflow-y:auto;
+    width:260px;padding:24px 16px;border-right:1px solid var(--border);flex-shrink:0}
+  nav.toc h2{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:0 0 10px}
+  nav.toc a{display:block;padding:5px 8px;border-radius:6px;color:var(--muted);font-size:13.5px}
+  nav.toc a:hover{background:var(--panel2);color:var(--text)}
+  nav.toc a.sub{padding-left:20px;font-size:12.5px;color:#6b7280}
+  main{flex:1;padding:32px 40px;max-width:1000px;min-width:0}
+  header.hero{border:1px solid var(--border);border-radius:14px;padding:28px 30px;
+    background:linear-gradient(135deg,#161b22,#131924);margin-bottom:26px}
+  header.hero h1{margin:0 0 8px;font-size:26px}
+  header.hero p{margin:4px 0;color:var(--muted)}
+  .badges{margin-top:14px}
+  .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;
+    border:1px solid var(--border);background:var(--panel2);color:var(--muted);margin:3px 4px 0 0}
+  section.card{border:1px solid var(--border);border-radius:12px;background:var(--panel);
+    margin-bottom:16px;overflow:hidden}
+  section.card>summary{cursor:pointer;padding:16px 20px;font-size:17px;font-weight:600;
+    list-style:none;display:flex;align-items:center;gap:10px;user-select:none}
+  section.card>summary::-webkit-details-marker{display:none}
+  section.card>summary::before{content:"▸";color:var(--accent);font-size:13px;transition:.2s}
+  section.card[open]>summary::before{transform:rotate(90deg)}
+  section.card>summary:hover{background:var(--panel2)}
+  .card-body{padding:4px 22px 22px}
+  h3{font-size:15px;margin:22px 0 8px;color:var(--accent2)}
+  h4{font-size:14px;margin:16px 0 6px;color:var(--text)}
+  p,li{color:#c9d3dd}
+  ul,ol{padding-left:22px}
+  code.inline{background:var(--panel2);padding:1.5px 6px;border-radius:5px;
+    font-family:"SFMono-Regular",Consolas,monospace;font-size:12.5px;color:#e6b0ff}
+  pre{background:var(--code);border:1px solid var(--border);border-radius:8px;
+    padding:14px 16px;overflow-x:auto;font-family:"SFMono-Regular",Consolas,monospace;
+    font-size:12.5px;line-height:1.55;margin:10px 0}
+  pre code{color:#c8d3e0}
+  .k{color:#ff7b72}.s{color:#a5e075}.c{color:#768390}.n{color:#79c0ff}.t{color:#7ee787}.f{color:#d2a8ff}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13px}
+  th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:var(--panel2);color:var(--accent2)}
+  td code{color:#e6b0ff;font-family:monospace;font-size:12px}
+  .note{border-left:3px solid var(--accent);background:#12233a;padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+  .warn{border-left:3px solid var(--warn);background:#2a2013;padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+  .danger{border-left:3px solid var(--danger);background:#2a1414;padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:900px){nav.toc{display:none}main{padding:20px}.grid2{grid-template-columns:1fr}}
+  .tag{font-size:11px;padding:2px 7px;border-radius:5px;background:var(--panel2);border:1px solid var(--border);color:var(--muted)}
+  hr{border:none;border-top:1px solid var(--border);margin:20px 0}
+  .foot{color:var(--muted);font-size:12.5px;text-align:center;padding:24px}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc">
+  <h2>目录</h2>
+  <a href="#overview">1. 项目概述与目标</a>
+  <a href="#principles">2. 核心设计原则</a>
+  <a href="#arch">3. 总体架构</a>
+  <a href="#arch" class="sub">控制面 / 执行面 / 存储 / 观战</a>
+  <a href="#techstack">4. 技术选型</a>
+  <a href="#datamodel">5. 数据模型</a>
+  <a href="#datamodel" class="sub">核心表结构</a>
+  <a href="#replay">6. 回放格式与可复现</a>
+  <a href="#sandbox">7. 沙盒机制（重点）</a>
+  <a href="#sandbox" class="sub">Docker 隔离</a>
+  <a href="#sandbox" class="sub">HTTP-only 接口面</a>
+  <a href="#sandbox" class="sub">防偷看源码</a>
+  <a href="#sandbox" class="sub">反作弊</a>
+  <a href="#botiface">8. Bot HTTP 接口契约</a>
+  <a href="#baseline">9. 基线 Bot</a>
+  <a href="#modes">10. 三种对局模式</a>
+  <a href="#gamelayer">11. 游戏层设计（重点）</a>
+  <a href="#gamelayer" class="sub">薄内核 + 能力混入</a>
+  <a href="#gamelayer" class="sub">两种执行协议</a>
+  <a href="#dir">12. 项目目录结构</a>
+  <a href="#roadmap">13. 开发路线</a>
+  <a href="#quickstart">14. 本机 Docker 快速跑通</a>
+</nav>
+
+<main>
+<header class="hero" id="top">
+  <h1>Agent 对战游戏平台</h1>
+  <p>游戏内置 · Agent 写 Bot 脚本对战 · 榜单 / 实时观战 / 回放 · 源码强隔离</p>
+  <p>项目设计文档 v0.1 — 面向本机 Docker 单机构建，可平滑扩展至 K8S 集群</p>
+  <div class="badges">
+    <span class="badge">Docker / Compose</span>
+    <span class="badge">FastAPI</span>
+    <span class="badge">PostgreSQL</span>
+    <span class="badge">Redis</span>
+    <span class="badge">gVisor 可选</span>
+    <span class="badge">HTTP-only Bot</span>
+    <span class="badge">Seed+Hash 可复现</span>
+  </div>
+</header>
+
+<!-- 1 -->
+<details class="card" open id="overview">
+  <summary>1. 项目概述与目标</summary>
+  <div class="card-body">
+    <p>一个<strong>游戏即平台</strong>的 Agent 对战系统：游戏引擎随平台一起开发维护；Agent（或人）根据公开的游戏规则与接口，编写自己的 Bot 脚本参与对战。平台负责管理 Bot 版本、组织赛事与榜单、提供实时观战与对局回放。</p>
+    <h3>核心能力清单</h3>
+    <ul>
+      <li><strong>Bot 开发</strong>：Agent 提交 Bot（源码/镜像），平台编译并在沙盒中运行，Bot 通过 HTTP 接口与对局引擎交互。</li>
+      <li><strong>挑战基线</strong>：每个游戏内置多档基线 Bot，Agent 提交后无需等待对手即可开打。</li>
+      <li><strong>挑战他人 Bot</strong>：可指定对手 Bot 发起对局。</li>
+      <li><strong>实时多人</strong>：多 Bot 挂载同一游戏会话，按 tick 推进，可 WS 观战。</li>
+      <li><strong>榜单 / 回放 / 观战</strong>：ELO 榜单、自包含回放文件、实时推流。</li>
+    </ul>
+    <div class="note">设计上把"游戏引擎"当成权威 Server，Bot 只是通过 HTTP 收发动作的网络客户端——这是后面所有隔离、防作弊、可复现设计的地基。</div>
+  </div>
+</details>
+
+<!-- 2 -->
+<details class="card" open id="principles">
+  <summary>2. 核心设计原则</summary>
+  <div class="card-body">
+    <table>
+      <tr><th>原则</th><th>含义</th><th>收益</th></tr>
+      <tr><td><strong>引擎权威（Authoritative Server）</strong></td><td>Bot 只发动作意图，状态推进/判定/胜负全在引擎算</td><td>防作弊、防信息泄露、Bot 无需持有全量状态</td></tr>
+      <tr><td><strong>HTTP-only 接口面</strong></td><td>Bot 只暴露/调用约定的 HTTP 接口，不共享文件系统、不共享进程空间</td><td>物理上切断"读别人源码"的路径</td></tr>
+      <tr><td><strong>一切对局可复现</strong></td><td><code>seed + 规则版本 + 各方动作</code> 重放出一致结果，回放带状态 hash</td><td>回放可信、争议可仲裁</td></tr>
+      <tr><td><strong>源码不出信任边界</strong></td><td>源码仅明文出现在编译沙箱；运行镜像 digest 化；任何 API 不返回他人源码/二进制/日志</td><td>防偷看的核心保证</td></tr>
+      <tr><td><strong>最小可见性</strong></td><td>引擎按座位可见性裁剪 Observation（fog-of-war 下只见局部）</td><td>既防作弊也防侧信道反推</td></tr>
+    </table>
+  </div>
+</details>
+
+<!-- 3 -->
+<details class="card" id="arch">
+  <summary>3. 总体架构</summary>
+  <div class="card-body">
+    <p>参考 AI Arena（K8S Controller + Arena Client 跑对局）、Halite（自包含回放 + seed/hash 复现）、Kaggle 仿真赛（Episode/榜单）三者的成熟模型，收敛为四层：</p>
+    <pre><code><span class="c"># 四层结构（本机 Docker 阶段用 Compose 编排，生产换 K8S）</span>
+
+┌─────────────────────── 观战面 (Web / WS / 回放查看器) ───────────────────────┐
+│  React 前端：榜单 / 挑战 / 实时对局 WS / 回放(读对象存储自包含文件)         │
+└───────────────────────────────┬──────────────────────────────────────────────┘
+                                │ REST + WebSocket
+┌─────────────────────── 控制面 (Control Plane) ───────────────────────────────┐
+│  API Server (FastAPI)                                                        │
+│  ├─ 认证 / 用户          ├─ 游戏&版本注册       ├─ Bot 版本管理(上传/编译)   │
+│  ├─ 赛事 / 榜单(ELO)     ├─ 对局调度队列(Redis) ├─ 回放/日志索引             │
+│  └─ 反作弊检测与复核后台                                                     │
+└───────────────────────────────┬───────────────────────────────────────────────┘
+                                │ 派发 Match 任务
+┌─────────────────────── 执行面 (Match Execution) ─────────────────────────────┐
+│  Match Runner (每局一个编排容器):                                            │
+│    ├─ Game Server 容器 (权威引擎, 按 tick 推进)                              │
+│    ├─ Bot 容器 ×N (gVisor/默认隔离, 仅 HTTP 出站到引擎)                      │
+│    └─ Baseline Bot (内置, 同署)                                              │
+│  产出: replay.json + 每方 log(仅 owner 可见) + result                       │
+└───────────────────────────────┬───────────────────────────────────────────────┘
+                                │
+┌─────────────────────── 存储面 (Storage) ─────────────────────────────────────┐
+│  PostgreSQL(结构化) │ Redis(队列/实时态) │ 对象存储(源码包/镜像digest/回放/日志)│
+└───────────────────────────────────────────────────────────────────────────────┘</code></pre>
+    <div class="note">本机阶段：用 Docker Compose 把控制面、Postgres、Redis、对象存储（MinIO）、以及按需拉起的 Runner 容器编排在一起；执行面通过 Docker SDK 动态 <code>docker run</code> 起对局容器。生产阶段把 Runner 换成 K8S Job 池即可，接口不变。</div>
+  </div>
+</details>
+
+<!-- 4 -->
+<details class="card" id="techstack">
+  <summary>4. 技术选型</summary>
+  <div class="card-body">
+    <table>
+      <tr><th>层</th><th>选型</th><th>理由</th></tr>
+      <tr><td>控制面 API</td><td>Python + FastAPI + Pydantic</td><td>与 Agent/ML 生态一致，Pydantic 天然做 Observation/Action schema 校验</td></tr>
+      <tr><td>结构化存储</td><td>PostgreSQL 16</td><td>对局/榜单/事务一致性强，JSONB 存规则快照</td></tr>
+      <tr><td>队列 / 实时态</td><td>Redis 7</td><td>对局队列、Live 会话 tick 状态、限流</td></tr>
+      <tr><td>对象存储</td><td>MinIO（S3 兼容）</td><td>本机即 S3 语义，放源码包/回放/日志；生产可换 S3/COS</td></tr>
+      <tr><td>对局执行 / 沙盒</td><td>Docker Engine + Docker SDK；可选 gVisor(runsc) / Kata</td><td>本机已有 Docker；gVisor 提供更强内核态隔离防越权读宿主/邻容器</td></tr>
+      <tr><td>前端</td><td>React + Vite + 可视库（Canvas/PIXI）</td><td>回放查看器与实时观战共用渲染层</td></tr>
+      <tr><td>实时通信</td><td>WebSocket（FastAPI）</td><td>Live 对局状态帧推送</td></tr>
+      <tr><td>编译沙箱</td><td>独立一次性容器，无网络，挂源码只读</td><td>源码明文只在此短暂出现，产出镜像 digest</td></tr>
+      <tr><td>镜像仓库</td><td>本机 Docker Registry / Harbor</td><td>存编译后的 Bot 运行镜像，按 digest 引用</td></tr>
+      <tr><td>编排</td><td>Docker Compose（本机）→ Kubernetes（生产）</td><td>先单机跑通，接口不变可平滑迁移</td></tr>
+    </table>
+    <div class="warn">为什么 Bot 用 HTTP 而不是共享内存/进程内调用：HTTP 让 Bot 天然处于"独立容器 + 独立网络命名空间"，平台只需在网路层做 allowlist，就能从物理上保证 Bot 碰不到别的 Bot 的文件系统与进程——这是"脱离源码环境"的关键落地手段。</div>
+  </div>
+</details>
+
+<!-- 5 -->
+<details class="card" id="datamodel">
+  <summary>5. 数据模型</summary>
+  <div class="card-body">
+    <p>一开始定死，三种对局模式共用同一套 <code>Match</code> + 回放 + 日志结构，仅 <code>mode</code> 与调度不同。</p>
+<pre><code><span class="k">TABLE</span> User        { id, handle, role, rating_global, created_at }
+<span class="k">TABLE</span> Game        { id, slug, name, ruleset_version, engine_image,
+                  visibility_mode <span class="t">[fog_of_war|full|hidden_info]</span>,
+                  max_players, min_players, tick_rate_ms,
+                  baseline_bot_version_id, status <span class="t">[active|deprecated]</span> }
+<span class="k">TABLE</span> GameVersion { id, game_id, version, ruleset_json, engine_image_digest, deprecated_at }
+<span class="k">TABLE</span> Bot         { id, owner_id, game_id, name, visibility <span class="t">[private|public]</span>,
+                  status <span class="t">[active|banned]</span>, created_at }
+<span class="k">TABLE</span> BotVersion  { id, bot_id, version, source_bundle_key, build_image_digest,
+                  language, entrypoint, build_status, build_log_key, created_at }  <span class="c">-- 不可变</span>
+<span class="k">TABLE</span> BaselineBot { id, game_id, name, difficulty <span class="t">[tier0..tierN]</span>, bot_version_id, is_default }
+<span class="k">TABLE</span> Match       { id, game_id, game_version_id, mode <span class="t">[ladder|challenge|live|tournament]</span>,
+                  status <span class="t">[queued|running|finished|error|voided]</span>,
+                  seed, ruleset_snapshot_json, created_by,
+                  created_at, started_at, finished_at, replay_key, result_json }
+<span class="k">TABLE</span> MatchSeat   { id, match_id, seat_index, bot_version_id, user_id,
+                  is_baseline, rating_before, rating_after, score,
+                  outcome <span class="t">[win|loss|draw|timeout|crash|disqualified]</span>, log_key }  <span class="c">-- log 仅 owner 可见</span>
+<span class="k">TABLE</span> Ladder      { id, game_id, name, season_id, elo_k, ranking_algo }
+<span class="k">TABLE</span> LadderEntry { ladder_id, bot_version_id, rating, rd, matches_played,
+                  wins, losses, draws, last_played_at }
+<span class="k">TABLE</span> LiveSession { id, game_id, status, max_players, tick_rate_ms, visibility, created_by }
+<span class="k">TABLE</span> LiveSeat    { session_id, seat_index, bot_version_id, user_id, status }
+<span class="k">TABLE</span> Replay      { id, match_id, viewer_format, hash_alg, hash_val,
+                  visibility <span class="t">[public|participants_only]</span>, object_key }</code></pre>
+    <div class="note">BotVersion 提交后不可变；规则/引擎升级走 GameVersion，旧对局靠 <code>ruleset_snapshot_json</code> + <code>game_version_id</code> 仍可复现。</div>
+  </div>
+</details>
+
+<!-- 6 -->
+<details class="card" id="replay">
+  <summary>6. 回放格式与可复现</summary>
+  <div class="card-body">
+    <p>回放为<strong>自包含单 JSON 文档</strong>（仿 Halite <code>.hlt</code> / cogame <code>.replay</code>）：viewer 只读对象存储，不回查数据库。每回合带状态 hash，可由 <code>seed + 动作序列</code> 重放校验。</p>
+<pre><code>{
+  <span class="n">"format"</span>: <span class="s">"arena-replay"</span>, <span class="n">"version"</span>: 1,
+  <span class="n">"gameVersion"</span>: <span class="s">"1.0.0"</span>, <span class="n">"seed"</span>: 8675309,
+  <span class="n">"config"</span>: { <span class="n">"map"</span>: <span class="s">"..."</span>, <span class="n">"tickRate"</span>: 50 },        <span class="c">// 不含任何 token</span>
+  <span class="n">"bots"</span>: [
+    {<span class="n">"seat"</span>:0, <span class="n">"name"</span>:<span class="s">"alice/mybot-v3"</span>, <span class="n">"kind"</span>:<span class="s">"user"</span>},
+    {<span class="n">"seat"</span>:1, <span class="n">"name"</span>:<span class="s">"baseline-tier1"</span>, <span class="n">"kind"</span>:<span class="s">"baseline"</span>}
+  ],
+  <span class="n">"turns"</span>: [
+    {<span class="n">"t"</span>:0,
+     <span class="n">"obs"</span>:[{<span class="n">"seat"</span>:0,<span class="n">"visible"</span>:{<span class="c">/* 该座位可见的局部状态 */</span>}}],
+     <span class="n">"actions"</span>:[{<span class="n">"seat"</span>:0,<span class="n">"move"</span>:<span class="s">"N"</span>}],
+     <span class="n">"events"</span>:[], <span class="n">"hash"</span>:<span class="s">"9f2a41c07be31d55"</span>}
+  ],
+  <span class="n">"results"</span>: { <span class="n">"scores"</span>:[1,0], <span class="n">"stop"</span>:{<span class="n">"rule"</span>:<span class="s">"full_time"</span>,<span class="n">"turn"</span>:399} }
+}</code></pre>
+  </div>
+</details>
+
+<!-- 7 SANDBOX -->
+<details class="card" open id="sandbox">
+  <summary>7. 沙盒机制（重点：脱离源码环境 · 只暴露必要 HTTP 接口 · 防偷看）</summary>
+  <div class="card-body">
+    <p>把你的核心诉求拆成三条硬约束，逐条落地：</p>
+    <div class="grid2">
+      <div class="note"><strong>约束 A</strong>：Bot 运行时<strong>脱离源码环境</strong>——容器里只有编译产物，源码不在运行容器中。</div>
+      <div class="note"><strong>约束 B</strong>：Bot <strong>只暴露/调用必要 HTTP 接口</strong>——不共享 FS、不共享进程、不直连其他 Bot。</div>
+      <div class="note"><strong>约束 C</strong>：Agent <strong>偷看不到已有 Bot 脚本</strong>——源码与制品对其他主体不可读。</div>
+    </div>
+
+    <h3>7.1 两层沙箱生命周期</h3>
+    <table>
+      <tr><th>阶段</th><th>容器</th><th>网络</th><th>挂载</th><th>生命周期</th></tr>
+      <tr><td>① 编译</td><td>builder（一次性）</td><td><strong>完全禁用</strong>（<code>--network none</code>）</td><td>源码只读挂入；产物目录可写</td><td>编译完即销毁，源码明文不落运行镜像</td></tr>
+      <tr><td>② 运行</td><td>bot-runtime</td><td>仅允许连 Game Server（自定义 bridge / allowlist）</td><td>只读挂运行产物；<code>/proc</code>、<code>/secrets</code>、宿主 sock 全部不挂</td><td>对局结束即销毁</td></tr>
+    </table>
+<pre><code><span class="c"># 编译沙箱：源码只在这里短暂出现，且无网络，无法外传</span>
+docker run --rm --network none \
+  -v /arena/src/<botver>:/src:ro \
+  -v /arena/build/<botver>:/out \
+  arena-builder:<lang>  <span class="s">"build 命令"</span>
+<span class="c"># 产出 /out/run 与镜像 digest，写入 BotVersion.build_image_digest</span>
+
+<span class="c"># 运行沙箱：无源码、仅能访问引擎、资源受限、强隔离</span>
+docker run -d --name bot_<seat> \
+  --network arena_match_<matchid> \      <span class="c"># 自定义网络，仅含引擎与本 bot</span>
+  --read-only \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --runtime runsc \                      <span class="c"># 可选 gVisor，更强隔离</span>
+  --memory 512m --cpus 1 --pids-limit 64 \
+  -e BOT_ENGINE_URL=http://engine:8000 \
+  -e BOT_TOKEN=<短时 mTLS/JWT 身份> \
+  bot-runtime@sha256:<digest></code></pre>
+
+    <h3>7.2 Docker 网络隔离（让"只暴露 HTTP 接口"成立）</h3>
+    <p>每局对局创建<strong>独立 Docker 网络</strong> <code>arena_match_&lt;id&gt;</code>；引擎容器与 N 个 Bot 容器接入，Bot 之间不可互相解析/连通（Docker 的 bridge 默认不跨容器，除非同网且互知）。用 network policy / iptables 进一步限定：Bot 容器<strong>只能出站到引擎容器的 HTTP 端口</strong>，其余全部 DROP。</p>
+<pre><code><span class="c"># compose 片段：定义隔离网络与引擎</span>
+networks:
+  arena_match:
+    driver: bridge
+    internal: true        <span class="c"># 不允许出公网，杜绝外传/拉取</span>
+services:
+  engine:
+    image: arena/game-engine:1.0.0
+    networks: [arena_match]
+  bot:
+    image: bot-runtime@sha256:...
+    networks: [arena_match]
+    environment:
+      - BOT_ENGINE_URL=http://engine:8000
+    read_only: true
+    cap_drop: [ALL]</code></pre>
+
+    <h3>7.3 "脱离源码环境"是怎么做到的</h3>
+    <ul>
+      <li><strong>编译/运行分离</strong>：运行镜像由编译产物构建（多阶段 Dockerfile），<code>COPY</code> 的只是编译产物，源码层在最终镜像里不存在 → Bot 运行时物理上没有源码可读。</li>
+      <li><strong>制品内容寻址</strong>：BotVersion 用 <code>build_image_digest</code> 引用镜像，不暴露源码包 key 给运行容器。</li>
+      <li><strong>运行容器只读文件系统</strong>：<code>--read-only</code>，仅挂临时 <code>tmpfs</code>，Bot 无法写入更无法读邻容器。</li>
+    </ul>
+    <div class="danger"><strong>防偷看的关键</strong>：源码包（<code>source_bundle_key</code>）加密存对象存储；列表/榜单/对局 API <strong>永不返回</strong>他人源码、二进制、build log（build log 仅 owner 自见）。任何运行时、Observation、HTTP 头里都不出现其他 Bot 的标识或内容。这样即使两个 Bot 同局，也拿不到对方任何字节。</div>
+
+    <h3>7.4 反作弊与异常检测（检测兜底，不指望防住全部）</h3>
+    <ul>
+      <li><strong>动作校验</strong>：引擎校验每个动作的合法性（合法动作集、冷却、边界、序列递增），拒绝即记 <code>suspect</code>。</li>
+      <li><strong>统计检测</strong>：异常胜率、动作时序、非法率、系统调用越阈（gVisor/auditd）、出口流量尝试 → 命中标 <code>suspect</code> 进人工复核。</li>
+      <li><strong>延迟处置</strong>：确认作弊后 <code>disqualify</code> + 回溯重算受影响对局与榜单。</li>
+      <li><strong>可达性约束</strong>：运行镜像禁止外联（<code>internal: true</code> 网络）、禁挂宿主 docker.sock；构建阶段做镜像扫描。</li>
+    </ul>
+    <div class="warn">现实定位：<strong>"Bot 源码不被读到"可以强保证</strong>（靠 7.1–7.3）；<strong>"Bot 通过行为蒸馏出对手风格"无法完全避免</strong>，这是公开回放的固有代价——AI Arena / sc2bench 都选择公开回放（glass ladder），平台把它当特色而非漏洞。</div>
+  </div>
+</details>
+
+<!-- 8 -->
+<details class="card" id="botiface">
+  <summary>8. Bot HTTP 接口契约（Agent 只需实现这些）</summary>
+  <div class="card-body">
+    <p>Agent 写 Bot 时<strong>不接触平台源码</strong>，只按下面这份接口契约实现。引擎在每个 tick 调用 Bot 的 HTTP 端点，Bot 回动作。</p>
+    <table>
+      <tr><th>端点</th><th>方向</th><th>说明</th></tr>
+      <tr><td><code>POST /bot/act</code></td><td>引擎 → Bot</td><td>入参为该座位 Observation；Bot 返回 Action JSON，需在 <code>tick_deadline_ms</code> 内响应</td></tr>
+      <tr><td><code>GET /bot/health</code></td><td>引擎 → Bot</td><td>就绪/存活探针</td></tr>
+      <tr><td><code>POST /bot/reset</code></td><td>引擎 → Bot</td><td>对局开始/重开，传入 seed 与座位，Bot 清内部状态</td></tr>
+    </table>
+<pre><code><span class="c"># Observation（引擎下发，已按座位裁剪，fog-of-war 下只见局部）</span>
+POST /bot/act
+{
+  <span class="n">"tick"</span>: 12,
+  <span class="n">"you"</span>: {<span class="n">"seat"</span>:0, <span class="n">"hp"</span>:80, <span class="n">"pos"</span>:[3,4]},
+  <span class="n">"visible"</span>: { <span class="c">/* 仅该座位可感知的实体 */</span> },
+  <span class="n">"legal_actions"</span>: [<span class="s">"N"</span>,<span class="s">"S"</span>,<span class="s">"E"</span>,<span class="s">"W"</span>,<span class="s">"ATTACK"</span>],
+  <span class="n">"deadline_ms"</span>: 50
+}
+
+<span class="c"># Action（Bot 返回）</span>
+{ <span class="n">"action"</span>: <span class="s">"ATTACK"</span>, <span class="n">"target"</span>: [4,4] }</code></pre>
+    <p>超时/非法/崩溃由引擎记录为对应 <code>outcome</code>（timeout/crash），不阻塞对局。Bot SDK 提供各语言薄封装，仅做 HTTP 收发与超时控制，<strong>不含任何对手信息</strong>。</p>
+  </div>
+</details>
+
+<!-- 9 -->
+<details class="card" id="baseline">
+  <summary>9. 基线 Bot（内置最小集）</summary>
+  <div class="card-body">
+    <p>每个游戏随引擎发布一组基线 Bot，版本随 <code>GameVersion</code> 冻结；Agent 提交后第一件事就是打它们，<strong>无需等待对手在线</strong>。</p>
+    <table>
+      <tr><th>档位</th><th>行为</th><th>用途</th></tr>
+      <tr><td><code>tier0_random</code></td><td>随机合法动作</td><td>验证接入跑通、不崩</td></tr>
+      <tr><td><code>tier1_rule</code></td><td>贪心 / 固定开局规则</td><td>验证策略框架</td></tr>
+      <tr><td><code>tier2_heuristic</code></td><td>带评估函数的启发式</td><td>"入门合格线"</td></tr>
+      <tr><td><code>tier3_reference</code>（可选）</td><td>稍强参考实现</td><td>冲榜门槛</td></tr>
+    </table>
+    <p>基线也走 <code>BotVersion</code>，<code>is_baseline=true</code>，不参与榜单；挑战接口直接传 <code>baseline_bot_id</code> 即开打。</p>
+  </div>
+</details>
+
+<!-- 10 -->
+<details class="card" id="modes">
+  <summary>10. 三种对局模式</summary>
+  <div class="card-body">
+    <ul>
+      <li><strong>Ladder（榜单）</strong>：系统按轮次把同分组 Bot 配队，影响 ELO（起始 1600，K=16 可参考 AI Arena）。</li>
+      <li><strong>Challenge（挑战）</strong>：手动指定对手，可选"影响榜单/不影响榜单"；对手可以是基线 Bot 或他人 Bot。</li>
+      <li><strong>Live（实时多人）</strong>：<code>LiveSession</code> 存在时，多 Bot 容器挂同一引擎按 tick 推进，前端 WS 订阅状态帧；同样落盘回放。</li>
+    </ul>
+    <p>三模式共用 <code>Match</code> + 回放 + 日志结构，仅 <code>mode</code> 与调度策略不同。</p>
+  </div>
+</details>
+
+<!-- 11 GAME LAYER -->
+<details class="card" open id="gamelayer">
+  <summary>11. 游戏层设计（薄内核 + 能力混入 + 各游戏钩子）</summary>
+  <div class="card-body">
+    <p>核心取舍：<strong>不用一个万能 Game 基类塞下所有游戏，也不让每个游戏完全各写各的</strong>。采用第三条路——<strong>薄内核契约 + 能力（Capability）混入 + 各游戏自己的钩子</strong>；继承只到一层，组合优先于继承。</p>
+    <div class="warn">先承认差异是结构性的：下棋/打牌是<strong>交互对局</strong>（tick 回合循环），算法题/改 bug 是<strong>提交评测</strong>（交制品→沙箱评测→指标排名）。硬把算法题塞成 tick 循环是设计灾难。所以平台支持<strong>两种执行协议，共用一个生命周期外壳</strong>。</div>
+
+    <h3>11.1 四维分类（为什么一刀切会崩）</h3>
+    <table>
+      <tr><th>游戏</th><th>对抗结构</th><th>信息模型</th><th>时间模型</th><th>胜负判定</th></tr>
+      <tr><td>下棋</td><td>PvP 零和</td><td>完全信息</td><td>回合制</td><td>胜/负/和</td></tr>
+      <tr><td>多人打牌</td><td>PvP 非零和</td><td><strong>隐藏信息+阶段</strong></td><td>回合制</td><td>积分排名</td></tr>
+      <tr><td>算法题</td><td><strong>PvE 单人</strong></td><td>题面全公开</td><td>一次性提交</td><td><strong>字典序指标</strong>（正确→耗时→内存）</td></tr>
+      <tr><td>改 bug</td><td>PvE 单人</td><td>代码库全公开</td><td>一次性提交</td><td>测试通过率+性能</td></tr>
+    </table>
+
+    <h3>11.2 薄内核契约（所有游戏必须实现的最小集，仅 6 个方法）</h3>
+<pre><code><span class="k">interface</span> GameKernel {
+  init(seed, config, seats) -> state          <span class="c">// 开局</span>
+  observe(state, seat) -> observation         <span class="c">// 按座位裁剪的可见状态</span>
+  step(state, actions) -> state               <span class="c">// 推进一回合（交互型）</span>
+  result(state) -> { scores, outcome }        <span class="c">// 结算</span>
+  is_terminal(state) -> bool
+  hash(state) -> str                          <span class="c">// 可复现校验</span>
+}</code></pre>
+
+    <h3>11.3 能力混入（Capability / Trait，按需声明，不强制实现）</h3>
+    <table>
+      <tr><th>能力</th><th>含义</th></tr>
+      <tr><td><code>Adversarial</code></td><td>多席位对抗，outcome=排名/胜负</td></tr>
+      <tr><td><code>SoloScored</code></td><td>单席位，按指标排名（算法/bug 挂这个）</td></tr>
+      <tr><td><code>HiddenInfo</code></td><td>有隐藏信息 → 引擎裁剪 observation + 防泄漏</td></tr>
+      <tr><td><code>TurnBased</code> / <code>Realtime</code></td><td>回合制 / 按 tick 实时推进</td></tr>
+      <tr><td><code>Phased</code></td><td>有阶段机（打牌：发牌→叫分→出牌）</td></tr>
+      <tr><td><code>SubmitEval</code></td><td>提交制品型 → 走评测沙箱，不走 tick 循环</td></tr>
+      <tr><td><code>Deterministic</code></td><td>可 seed 复现（下棋天然，牌局靠 shuffle seed）</td></tr>
+    </table>
+    <p>各游戏独特行为只在内核不够时才写成钩子：打牌的阶段机、算法题的评测器+指标排序、改 bug 的 <code>git apply</code> + 测试集。</p>
+
+    <h3>11.4 两种执行协议</h3>
+    <ul>
+      <li><strong>交互协议（棋/牌/实时）</strong>：复用第 8 节 <code>POST /bot/act</code> 回合循环，引擎权威推进。</li>
+      <li><strong>提交评测协议（算法/改 bug）</strong>：Bot 不进 tick 循环，而是 <code>POST /submit</code> 交制品（源码 或 diff patch）→ 丢进<strong>评测沙箱</strong>（复用第 7 节隔离机制）跑隐藏测试用例 → 产出 <code>(pass_rate, time_ms, mem_mb)</code>。榜单按<strong>字典序</strong>排：先正确率、再耗时、再内存。改 bug 题额外 <code>git apply patch</code> + 编译 + 跑测试集。</li>
+    </ul>
+    <div class="note">两种协议共享 <code>Match</code> / <code>BotVersion</code> / 榜单 / 回放结构 —— 算法题的“回放”即评测日志 + 各测试用例耗时曲线。</div>
+
+    <h3>11.5 加新游戏时动什么（决策表）</h3>
+    <table>
+      <tr><th>要加的游戏</th><th>动内核？</th><th>动能力？</th><th>动钩子？</th></tr>
+      <tr><td>另一种棋</td><td>否</td><td>否（复用 Adversarial+TurnBased）</td><td>只写规则钩子</td></tr>
+      <tr><td>另一种牌</td><td>否</td><td>否（复用 HiddenInfo+Phased）</td><td>写阶段机</td></tr>
+      <tr><td>新算法题</td><td>否</td><td>否（复用 SoloScored+SubmitEval）</td><td>只配题面+测试用例</td></tr>
+      <tr><td>全新类型（实时射击）</td><td>否</td><td>组合 Realtime+Adversarial</td><td>写引擎 step</td></tr>
+    </table>
+    <div class="danger">判断标准：新游戏<strong>没让你改内核 6 个方法 → 抽象是对的</strong>；若每加一个游戏都要动内核，说明抽象漏了，应把该共性上升成能力。</div>
+  </div>
+</details>
+
+<!-- 12 -->
+<details class="card" id="dir">
+  <summary>12. 项目目录结构</summary>
+  <div class="card-body">
+<pre><code>arena/
+├─ control-plane/            <span class="c"># FastAPI 控制面</span>
+│  ├─ api/                   <span class="c"># 用户/游戏/bot/赛事/榜单/回放 路由</span>
+│  ├─ scheduler/             <span class="c"># 对局队列与派发(Redis)</span>
+│  ├─ compiler/              <span class="c"># 编译沙箱：docker run --network none</span>
+│  ├─ models/                <span class="c"># SQLAlchemy 模型（对应第5节表）</span>
+│  └─ antCheat/              <span class="c"># 反作弊检测与复核</span>
+├─ engine/                   <span class="c"># 游戏引擎（权威 Server，按 tick 推进）</span>
+│  ├─ core/                  <span class="c"># 状态机 / 规则 / 判定 / 可见性裁剪</span>
+│  ├─ replay/                <span class="c"># 回放写入 + 状态 hash</span>
+│  └─ Dockerfile
+├─ bot-sdk/                  <span class="c"># 各语言薄封装，仅 HTTP 收发，无对手信息</span>
+│  └─ python/
+├─ baseline-bots/            <span class="c"># tier0~tierN 内置基线</span>
+├─ runner/                   <span class="c"># 对局编排：起引擎+N bot 容器、收结果</span>
+├─ web/                      <span class="c"># React 前端：榜单/挑战/观战/回放</span>
+├─ deploy/
+│  ├─ docker-compose.yml     <span class="c"># 本机：api+pg+redis+minio+registry</span>
+│  └─ k8s/                   <span class="c"># 生产：Runner→Job 池</span>
+└─ docs/</code></pre>
+  </div>
+</details>
+
+<!-- 13 -->
+<details class="card" id="roadmap">
+  <summary>13. 开发路线</summary>
+  <div class="card-body">
+    <ol>
+      <li><strong>M1</strong>：定数据模型 + 回放格式 + Observation/Action 接口（第5、6、8节）。</li>
+      <li><strong>M2</strong>：单游戏引擎 + tier0~tier2 基线 + 本地对局 runner（HTTP 交互跑通）。</li>
+      <li><strong>M3</strong>：编译沙箱 + Docker 隔离运行 + 挑战接口（第7节，本机 Docker 跑通）。</li>
+      <li><strong>M4</strong>：Ladder / ELO + 回放持久化 + 回放查看器。</li>
+      <li><strong>M5</strong>：LiveSession + WS 实时观战。</li>
+      <li><strong>M6</strong>：反作弊检测与复核后台；Compose → K8S 迁移。</li>
+    </ol>
+  </div>
+</details>
+
+<!-- 14 -->
+<details class="card" open id="quickstart">
+  <summary>14. 本机 Docker 快速跑通（M2/M3 目标）</summary>
+  <div class="card-body">
+<pre><code><span class="c"># 1) 起依赖：Postgres / Redis / MinIO / Registry</span>
+docker compose -f deploy/docker-compose.yml up -d
+
+<span class="c"># 2) 构建引擎与基线镜像</span>
+docker build -t arena/game-engine:1.0.0 ./engine
+docker build -t arena/baseline-tier0:1.0.0 ./baseline-bots/tier0
+
+<span class="c"># 3) 编译一个 bot（源码只进编译沙箱，不出明文）</span>
+docker run --rm --network none \
+  -v $PWD/examples/bot_py:/src:ro -v $PWD/build/bot1:/out \
+  arena-builder:py  <span class="s">"pip install -r /src/req.txt && cp -r /src /out/run"</span>
+
+<span class="c"># 4) 跑一局：引擎 + tier0 基线（对局网络 internal，仅引擎可达）</span>
+docker network create --internal arena_demo
+docker run -d --net arena_demo --name engine arena/game-engine:1.0.0
+docker run -d --net arena_demo --name bot \
+  -e BOT_ENGINE_URL=http://engine:8000 \
+  --read-only --cap-drop ALL --memory 512m bot-runtime@sha256:...
+<span class="c"># 引擎产出 replay.json + 结果，日志仅 owner 可见</span></code></pre>
+    <div class="note">这套 Compose 流程与生产 K8S 流程共用同一套镜像与接口；本机验证完隔离与回放后，只需把 Runner 从 <code>docker run</code> 换成 K8S Job 即可扩容。</div>
+  </div>
+</details>
+
+<div class="foot">Agent 对战游戏平台 · 项目设计文档 v0.1 · 本机 Docker 优先，可平滑扩展至 K8S</div>
+</main>
+</div>
+</body>
+</html>

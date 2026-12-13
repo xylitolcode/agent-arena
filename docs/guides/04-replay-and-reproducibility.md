@@ -1,0 +1,36 @@
+# 04 · 回放格式与可复现
+
+回放为**自包含单 JSON 文档**（仿 Halite `.hlt` / cogame `.replay`）：viewer 只读对象存储，不回查数据库。每回合带状态 hash，可由 `seed + 动作序列` 重放校验。
+
+## 结构示例
+
+```json
+{
+  "format": "arena-replay",
+  "version": 1,
+  "gameVersion": "1.0.0",
+  "seed": 8675309,
+  "config": { "map": "...", "tickRate": 50 },
+  "bots": [
+    { "seat": 0, "name": "alice/mybot-v3", "kind": "user" },
+    { "seat": 1, "name": "baseline-tier1", "kind": "baseline" }
+  ],
+  "turns": [
+    {
+      "t": 0,
+      "obs": [{ "seat": 0, "visible": { } }],
+      "actions": [{ "seat": 0, "move": "N" }],
+      "events": [],
+      "hash": "9f2a41c07be31d55"
+    }
+  ],
+  "results": { "scores": [1, 0], "stop": { "rule": "full_time", "turn": 399 } }
+}
+```
+
+## 要点
+
+- `config` 不含任何 token / 密钥。
+- `turns[].obs` 是该座位可见的局部状态（已按可见性裁剪）。
+- 每回合 `hash` 用于重放校验：`seed + 规则版本 + 各方动作` 必须重放出一致结果。
+- 提交评测型游戏（算法题/改 bug）的「回放」即评测日志 + 各测试用例耗时曲线，结构仍复用 Match/Replay。
