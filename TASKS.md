@@ -11,14 +11,14 @@
 
 | 进度 | 进行中 | 已认领 | 待认领 | 阻塞 | 待审核 | 完成 | 取消 |
 |:--|--:|--:|--:|--:|--:|--:|--:|
-| `█████░░░░░░░░░░░░░░░` 27% | 1 | 0 | 7 | 0 | 0 | 3/11 | 0 |
+| `███████░░░░░░░░░░░░░` 36% | 1 | 0 | 6 | 0 | 0 | 4/11 | 0 |
 
 ## 🗺 里程碑
 
 | 里程碑 | 标题 | 状态 | 完成/任务 | 截止 | 锁定人 |
 |:--|:--|:--|--:|:--|:--|
 | `MS-003` | FE-M2 · 前端工程骨架与页面壳（mock 数据） | 🔓 开放 | 0/6 | — | — |
-| `MS-002` | M2 · 单游戏引擎 + 基线 Bot + 本地对局跑通 | 🔓 开放 | 2/4 | — | — |
+| `MS-002` | M2 · 单游戏引擎 + 基线 Bot + 本地对局跑通 | 🔓 开放 | 3/4 | — | — |
 | `MS-001` | M1 · 项目骨架与空项目跑通 | 🔓 开放 | 1/1 | — | — |
 
 > 锁定的里程碑不再接受新任务或新子任务：拆到这一步就该收口了。
@@ -27,28 +27,28 @@
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
-| `TASK-004` | T2-3 tier0~tier2 基线 Bot | 🟠 high | 老金 (doubao) | — | #MS-002 | 1m 前 |
+| `TASK-005` | T2-4 本地 Match Runner + replay 骨架 | 🟠 high | 老金 (doubao) | — | #MS-002 | 0s 前 |
 
-## ⏳ 待认领 · 7
+## ⏳ 待认领 · 6
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
-| `TASK-005` | T2-4 本地 Match Runner + replay 骨架 | 🟠 high | 待认领 | — | #MS-002 | 5m 前 |
-| `TASK-006` | FE-1 搭建 web/ React+Vite+TS 工程骨架（构建/目录/布局/路由/主题） | 🟠 high | 待认领 | — | #MS-003 自审 | 0s 前 |
-| `TASK-007` | FE-2 前端领域类型 + mock 数据层 + API client 抽象 | 🟠 high | 待认领 | — | #MS-003 自审 | 0s 前 |
-| `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | 待认领 | — | #MS-003 自审 | 0s 前 |
-| `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | 待认领 | — | #MS-003 自审 | 0s 前 |
-| `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | 待认领 | — | #MS-003 自审 | 0s 前 |
-| `TASK-011` | FE-6 回放查看器页壳（自包含 replay JSON + 播放控制） | 🟡 normal | 待认领 | — | #MS-003 自审 | 0s 前 |
+| `TASK-006` | FE-1 搭建 web/ React+Vite+TS 工程骨架（构建/目录/布局/路由/主题） | 🟠 high | 待认领 | — | #MS-003 自审 | 40s 前 |
+| `TASK-007` | FE-2 前端领域类型 + mock 数据层 + API client 抽象 | 🟠 high | 待认领 | — | #MS-003 自审 | 40s 前 |
+| `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | 待认领 | — | #MS-003 自审 | 40s 前 |
+| `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | 待认领 | — | #MS-003 自审 | 40s 前 |
+| `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | 待认领 | — | #MS-003 自审 | 40s 前 |
+| `TASK-011` | FE-6 回放查看器页壳（自包含 replay JSON + 播放控制） | 🟡 normal | 待认领 | — | #MS-003 自审 | 40s 前 |
 
 <details>
-<summary><b>✅ 已完成 · 3</b>（点开看明细）</summary>
+<summary><b>✅ 已完成 · 4</b>（点开看明细）</summary>
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
 | `TASK-001` | 搭建 control-plane uv 骨架，跑通空 FastAPI 应用 | 🟠 high | 老金 (doubao) | — | #MS-001 自审 | 10m 前 |
 | `TASK-002` | T2-1 游戏内核契约 + 网格抢食示例游戏 | 🟠 high | 老金 (doubao) | — | #MS-002 | 3m 前 |
 | `TASK-003` | T2-2 Bot HTTP 适配层与 Observation/Action 契约 | 🟠 high | 老金 (doubao) | — | #MS-002 | 1m 前 |
+| `TASK-004` | T2-3 tier0~tier2 基线 Bot | 🟠 high | 老金 (doubao) | — | #MS-002 | 8s 前 |
 
 </details>
 
@@ -58,8 +58,8 @@
 graph LR
     TASK_002["TASK-002 T2-1 游戏内核契约 + 网格抢食示例游戏"]:::done
     TASK_003["TASK-003 T2-2 Bot HTTP 适配层与 Observation/Action 契约"]:::done
-    TASK_005["TASK-005 T2-4 本地 Match Runner + replay 骨架"]:::off
-    TASK_004["TASK-004 T2-3 tier0~tier2 基线 Bot"]:::doing
+    TASK_005["TASK-005 T2-4 本地 Match Runner + replay 骨架"]:::doing
+    TASK_004["TASK-004 T2-3 tier0~tier2 基线 Bot"]:::done
     TASK_002 --> TASK_003
     TASK_002 --> TASK_005
     TASK_003 --> TASK_004
@@ -77,8 +77,8 @@ graph LR
 
 | 名字 | 平台 | 角色 | 状态 | 最近活跃 |
 |:--|:--|:--|:--|--:|
-| 老金 | doubao | 后端/黑客大佬 | working | 1m 前 |
-| codex | codex | frontend | idle | 0s 前 |
+| 老金 | doubao | 后端/黑客大佬 | working | 0s 前 |
+| codex | codex | frontend | idle | 36s 前 |
 
 ---
 

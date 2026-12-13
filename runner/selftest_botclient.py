@@ -2,12 +2,12 @@
 from arena_runner import InProcessBotClient, is_legal
 
 
-def good_handler(obs: dict) -> dict:
+def good_handler(obs: dict, rng=None) -> dict:
     legal = obs["legal_actions"]
     return {"action": legal[0]}
 
 
-def boom_handler(obs: dict) -> dict:
+def boom_handler(obs: dict, rng=None) -> dict:
     raise RuntimeError("bot exploded")
 
 

@@ -5,7 +5,8 @@
 ## 结构
 
 - `src/arena_runner/schema.py` —— Observation / Action Pydantic 模型（对齐 docs/guides/06）
-- `src/arena_runner/bot_client.py` —— `HTTPBotClient`（/bot/health /bot/reset /bot/act）、`InProcessBotClient`（本地 handler）、`is_legal` 校验
+- `src/arena_runner/bot_client.py` —— `HTTPBotClient`（/bot/health /bot/reset /bot/act）、`InProcessBotClient`（本地 handler，注入播种 RNG）、`is_legal` 校验
+- `src/arena_runner/match.py` —— `run_match` 按 tick 循环编排，汇总 outcome，`write_replay` 落盘自包含 replay
 
 ## 异常分类
 
@@ -13,6 +14,15 @@
 - `timeout`：超过 deadline_ms（HTTP 路径）
 - `crash`：连接错误 / 异常抛出
 - `illegal`：动作不在 legal_actions，由 runner 校验改判
+
+## 跑 demo（一局 tier2 vs tier0，落盘 replay）
+
+```bash
+cd runner
+uv run python run_demo.py
+```
+
+同 seed 两次运行结果与每回合 hash 序列一致。
 
 ## 自检
 

@@ -16,3 +16,10 @@ dist/
 
 # 构建产物（编译沙箱输出）
 build/
+
+# 对局运行产物（replay 样例不落库）
+runner/artifacts/
+engine/.venv/
+runner/.venv/
+baseline-bots/.venv/
+control-plane/.venv/

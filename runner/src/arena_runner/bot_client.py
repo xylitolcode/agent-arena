@@ -9,6 +9,7 @@ M2 提供两种实现：
 from __future__ import annotations
 
 from dataclasses import dataclass
+from random import Random
 from typing import Callable
 
 import httpx
@@ -66,22 +67,24 @@ class HTTPBotClient(BotClient):
 
 
 class InProcessBotClient(BotClient):
-    """本地 handler 直调：handler(obs: dict) -> dict。M2 进程内跑通用。"""
+    """本地 handler 直调：handler(obs: dict, rng: Random) -> dict。M2 进程内跑通用。"""
 
-    def __init__(self, handler: Callable[[dict], dict]):
+    def __init__(self, handler: Callable[[dict, "Random"], dict]):
         self.handler = handler
         self._seed: int = 0
         self._seat: int = 0
+        self._rng: Random = Random(self._seed)
 
     def health(self) -> bool:
         return True
 
     def reset(self, seed: int, seat: int) -> None:
         self._seed, self._seat = seed, seat
+        self._rng = Random(seed)
 
     def act(self, obs: dict, deadline_ms: int) -> BotReply:
         try:
-            action = self.handler(obs)
+            action = self.handler(obs, self._rng)
             return BotReply(action=action, status="ok")
         except Exception:
             return BotReply(action=None, status="crash")

@@ -31,12 +31,13 @@ def _manh(a: tuple[int, int], b: tuple[int, int]) -> int:
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
-def tier0_random(obs: dict) -> dict:
-    """随机合法动作，验证接入不崩。"""
-    return {"action": random.choice(obs["legal_actions"])}
+def tier0_random(obs: dict, rng=None) -> dict:
+    """随机合法动作，验证接入不崩；rng 由 runner 按 seed 注入以保证可复现。"""
+    choice = rng.choice if rng is not None else random.choice
+    return {"action": choice(obs["legal_actions"])}
 
 
-def tier1_rule(obs: dict) -> dict:
+def tier1_rule(obs: dict, rng=None) -> dict:
     """贪心：朝最近豆子走，固定规则。"""
     pos = _pos(obs)
     food = _food(obs)
@@ -49,7 +50,7 @@ def tier1_rule(obs: dict) -> dict:
     return {"action": best}
 
 
-def tier2_heuristic(obs: dict) -> dict:
+def tier2_heuristic(obs: dict, rng=None) -> dict:
     """启发式：逼近最近豆为主，同时与对手保持距离避免卡位。"""
     pos = _pos(obs)
     food = _food(obs)
