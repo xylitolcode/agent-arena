@@ -1,0 +1,23 @@
+[project]
+name = "baseline-bots"
+version = "0.1.0"
+description = "内置基线 Bot：tier0 随机 / tier1 贪心 / tier2 启发式"
+readme = "README.md"
+authors = [
+    { name = "xylitol", email = "1294482766@qq.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "arena-engine",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+arena-engine = { path = "../engine" }
+
+[[tool.uv.index]]
+url = "https://mirrors.aliyun.com/pypi/simple/"
+default = true
