@@ -1,4 +1,4 @@
-import type { ReplayVisibility, SeatOutcome } from '@/types'
+import type { ArenaReplay, ReplayVisibility, SeatOutcome } from '@/types'
 
 // 与 docs/api/backend-api.md 对齐（M3/M4 已实现；M5 Live WS 草案）
 
@@ -88,13 +88,49 @@ export interface ReplayMeta {
   created_at: string
 }
 
-// ---- M5 Live WS 帧（草案，字段可能微调）----
+// ---- M5 Live 会话 REST（对齐 docs/api/backend-api.md 第 6 节）----
+export interface CreateLiveSessionRequest {
+  game_slug: string
+  seat_a?: string
+  seat_b?: string
+  seed?: number | null
+  tick_rate_ms?: number
+  visibility?: 'public' | 'participants_only'
+}
+
+export interface LiveSeatInfo {
+  seat_index: number
+  bot_name: string
+  kind: string
+  status: string
+}
+
+export interface LiveSessionInfo {
+  session_id: string
+  game_slug: string
+  status: string
+  seed: number
+  max_players: number
+  tick_rate_ms: number
+  visibility: string
+  created_at: string
+  finished_at: string | null
+  seats: LiveSeatInfo[]
+}
+
+// ---- M5 Live WS 帧（对齐真实后端：players 用 pos:[x,y]，food 为 [x,y] 数组）----
+export interface LivePlayerState {
+  seat: number
+  pos: [number, number]
+  score: number
+}
+
 export interface LiveStateFrame {
   type: 'state'
   tick: number
   you: number
-  players: unknown[]
-  food: unknown[]
+  players: LivePlayerState[]
+  food: [number, number][]
   ts: number
 }
 
@@ -111,7 +147,13 @@ export interface LiveEndFrame {
   stop: string
 }
 
-export type LiveServerFrame = LiveStateFrame | LiveEventFrame | LiveEndFrame
+export interface LiveJoinedFrame {
+  type: 'joined'
+  session_id: string
+  seat: number
+}
+
+export type LiveServerFrame = LiveJoinedFrame | LiveStateFrame | LiveEventFrame | LiveEndFrame
 
 export interface LiveJoinFrame {
   type: 'join'
@@ -137,4 +179,7 @@ export interface ApiClient {
   createChallenge(req: ChallengeRequest): Promise<ChallengeResult>
   getLadder(gameId?: string): Promise<LadderRow[]>
   getReplayMeta(matchId: string): Promise<ReplayMeta>
+  getReplayBody(matchId: string): Promise<ArenaReplay>
+  createLiveSession(req: CreateLiveSessionRequest): Promise<LiveSessionInfo>
+  getLiveSession(sessionId: string): Promise<LiveSessionInfo>
 }

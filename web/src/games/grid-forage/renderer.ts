@@ -1,25 +1,30 @@
 import type { GameMeta, GameRenderer } from '../types'
 import type { GridFrame } from './types'
 
-const COLS = 16
-const ROWS = 16
-const CELL = 22
+const DEFAULT_SIZE = 16
+const TARGET_PX = 352
 
 // 网格抢食 PixiJS 渲染器。live 与 replay 共用；只负责把 GridFrame 画出来。
+// 棋盘边长从 GameMeta.gridSize 取（grid-forage 实际为 8×8），格宽按目标像素反算。
 export class GridForageRenderer implements GameRenderer<GridFrame> {
   private app?: import('pixi.js').Application
   private g?: import('pixi.js').Graphics
   private ready = false
   private destroyed = false
   private lastFrame?: GridFrame
+  private size = DEFAULT_SIZE
+  private cell = Math.round(TARGET_PX / DEFAULT_SIZE)
 
-  async mount(container: HTMLElement, _meta: GameMeta): Promise<void> {
+  async mount(container: HTMLElement, meta: GameMeta): Promise<void> {
+    this.size = meta.gridSize && meta.gridSize > 0 ? meta.gridSize : DEFAULT_SIZE
+    this.cell = Math.max(18, Math.round(TARGET_PX / this.size))
+    const px = this.size * this.cell
     const PIXI = await import('pixi.js')
     if (this.destroyed) return
     const app = new PIXI.Application()
     await app.init({
-      width: COLS * CELL,
-      height: ROWS * CELL,
+      width: px,
+      height: px,
       backgroundAlpha: 0,
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -60,18 +65,20 @@ export class GridForageRenderer implements GameRenderer<GridFrame> {
   private draw(frame: GridFrame): void {
     const g = this.g
     if (!g) return
+    const n = this.size
+    const cell = this.cell
     g.clear()
-    g.rect(0, 0, COLS * CELL, ROWS * CELL).fill(0x0b1220)
-    for (let c = 0; c <= COLS; c++) g.moveTo(c * CELL, 0).lineTo(c * CELL, ROWS * CELL)
-    for (let r = 0; r <= ROWS; r++) g.moveTo(0, r * CELL).lineTo(COLS * CELL, r * CELL)
+    g.rect(0, 0, n * cell, n * cell).fill(0x0b1220)
+    for (let c = 0; c <= n; c++) g.moveTo(c * cell, 0).lineTo(c * cell, n * cell)
+    for (let r = 0; r <= n; r++) g.moveTo(0, r * cell).lineTo(n * cell, r * cell)
     g.stroke({ width: 1, color: 0x1e293b, alpha: 0.9 })
     for (const [fx, fy] of frame.food) {
-      g.circle(fx * CELL + CELL / 2, fy * CELL + CELL / 2, CELL * 0.26).fill(0x34d399)
+      g.circle(fx * cell + cell / 2, fy * cell + cell / 2, cell * 0.26).fill(0x34d399)
     }
     const colors = [0x60a5fa, 0xf472b6, 0xfbbf24, 0xa78bfa]
     for (const p of frame.players) {
       const color = colors[p.seat % colors.length]
-      g.circle(p.pos[0] * CELL + CELL / 2, p.pos[1] * CELL + CELL / 2, CELL * 0.34).fill(color)
+      g.circle(p.pos[0] * cell + cell / 2, p.pos[1] * cell + cell / 2, cell * 0.34).fill(color)
     }
   }
 }

@@ -13,6 +13,8 @@ export interface GameMeta {
   slug: string
   name: string
   viewerType: ViewerType
+  // 棋盘边长（网格类游戏）；未填渲染器按默认 16 处理
+  gridSize?: number
 }
 
 // 每个游戏实现的渲染器契约。平台把 live 的 WS 帧或 replay 的 turn 喂进来，

@@ -1,73 +1,162 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { GameView } from '@/components/GameView'
 import { getGame } from '@/games/registry'
 import { getApi } from '@/lib/api'
+import type { LivePlayerState } from '@/lib/api'
+import { connectLive } from '@/lib/api/live'
 import { createMockLive } from '@/mocks/live'
-import type { MockLiveHandle } from '@/mocks/live'
 
 const SLUG = 'grid-forage'
+const SEAT_A = 'tier1_rule'
+const SEAT_B = 'tier0_random'
 const MAX_TICKS = 80
 
-type MockPlayer = { seat: number; x: number; y: number; score: number }
+type Status = 'connecting' | 'running' | 'ended' | 'error'
+type Conn = { close(): void }
 
 export function LivePage() {
   const [frame, setFrame] = useState<unknown>(null)
   const [tick, setTick] = useState(0)
-  const [players, setPlayers] = useState<MockPlayer[]>([])
-  const [status, setStatus] = useState<'connecting' | 'running' | 'ended'>('connecting')
-  const [gameName, setGameName] = useState('')
-  const handleRef = useRef<MockLiveHandle | null>(null)
+  const [players, setPlayers] = useState<LivePlayerState[]>([])
+  const [seatNames, setSeatNames] = useState<Record<number, string>>({})
+  const [events, setEvents] = useState<string[]>([])
+  const [status, setStatus] = useState<Status>('connecting')
+  const [scores, setScores] = useState<[number, number] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const connRef = useRef<Conn | null>(null)
+  const runIdRef = useRef(0)
 
-  useEffect(() => {
-    let alive = true
-    getApi()
-      .listGames()
-      .then((gs) => {
-        if (alive) setGameName(gs.find((g) => g.slug === SLUG)?.name ?? '')
-      })
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
+  const plugin = getGame(SLUG)
+
+  const stopConn = useCallback(() => {
+    connRef.current?.close()
+    connRef.current = null
   }, [])
 
-  useEffect(() => {
-    const plugin = getGame(SLUG)
-    const convert = plugin?.frameFromLiveState
+  const start = useCallback(() => {
+    const runId = ++runIdRef.current
+    stopConn()
+    setFrame(null)
+    setTick(0)
+    setPlayers([])
+    setEvents([])
+    setScores(null)
+    setError(null)
     setStatus('connecting')
-    const startTimer = setTimeout(() => {
-      setStatus('running')
+
+    const api = getApi()
+    const convert = plugin?.frameFromLiveState
+    const onState = (f: Parameters<NonNullable<typeof convert>>[0]) => {
+      if (runId !== runIdRef.current) return
+      setTick(f.tick)
+      setPlayers(f.players)
+      if (convert) setFrame(convert(f))
+    }
+
+    if (api.mode === 'mock') {
       const handle = createMockLive(
         (f) => {
-          setTick(f.tick)
-          setPlayers(f.players as MockPlayer[])
-          if (convert) setFrame(convert(f))
+          if (runId !== runIdRef.current) return
+          onState(f)
           if (f.tick >= MAX_TICKS) setStatus('ended')
         },
         { intervalMs: 300, maxTicks: MAX_TICKS },
       )
-      handleRef.current = handle
-    }, 400)
-    return () => {
-      clearTimeout(startTimer)
-      handleRef.current?.stop()
-      handleRef.current = null
+      connRef.current = { close: () => handle.stop() }
+      setStatus('running')
+      return
     }
-  }, [])
 
-  const statusText = status === 'connecting' ? '连接中…' : status === 'running' ? '进行中' : '已结束'
+    api
+      .createLiveSession({
+        game_slug: SLUG,
+        seat_a: SEAT_A,
+        seat_b: SEAT_B,
+        tick_rate_ms: 200,
+        visibility: 'public',
+      })
+      .then((session) => {
+        if (runId !== runIdRef.current) return
+        setSeatNames(Object.fromEntries(session.seats.map((s) => [s.seat_index, s.bot_name])))
+        setStatus('running')
+        connRef.current = connectLive(session.session_id, {
+          onState,
+          onEvent: (f) => {
+            if (runId !== runIdRef.current) return
+            setEvents((prev) => [...prev, ...f.events].slice(-8))
+          },
+          onEnd: (f) => {
+            if (runId !== runIdRef.current) return
+            setScores(f.scores)
+            setStatus('ended')
+          },
+          onClose: () => {
+            if (runId !== runIdRef.current) return
+            setStatus((s) => (s === 'ended' ? s : 'ended'))
+          },
+        })
+      })
+      .catch((e: unknown) => {
+        if (runId !== runIdRef.current) return
+        setStatus('error')
+        setError(e instanceof Error ? e.message : String(e))
+      })
+  }, [plugin, stopConn])
+
+  useEffect(() => {
+    start()
+    return () => {
+      runIdRef.current += 1
+      stopConn()
+    }
+  }, [start, stopConn])
+
+  const statusText =
+    status === 'connecting'
+      ? '连接中…'
+      : status === 'running'
+        ? '进行中'
+        : status === 'ended'
+          ? '已结束'
+          : '连接失败'
   const statusColor =
-    status === 'running' ? 'text-emerald-400' : status === 'ended' ? 'text-muted-foreground' : 'text-amber-400'
+    status === 'running'
+      ? 'text-emerald-400'
+      : status === 'ended'
+        ? 'text-muted-foreground'
+        : status === 'error'
+          ? 'text-destructive'
+          : 'text-amber-400'
+
+  const seatLabel = (seat: number) => seatNames[seat] ?? `座位 ${seat}`
 
   return (
     <section className="mx-auto flex max-w-5xl flex-col gap-4 p-6 sm:p-8">
       <header className="flex items-center justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">观战</h1>
-          <p className="text-sm text-muted-foreground">实时对局（mock 帧循环）· {gameName || SLUG}</p>
+          <p className="text-sm text-muted-foreground">
+            实时对局 · {getApi().mode === 'mock' ? 'mock 帧循环' : '真实 WS /ws/live'} · {SLUG}
+          </p>
         </div>
-        <span className={`text-sm ${statusColor}`}>● {statusText}</span>
+        <div className="flex items-center gap-3">
+          <span className={`text-sm ${statusColor}`}>● {statusText}</span>
+          <button
+            type="button"
+            onClick={start}
+            className="rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
+          >
+            再来一局
+          </button>
+        </div>
       </header>
+
+      {error && (
+        <div className="rounded-lg border border-destructive/40 bg-card/40 p-4 text-sm text-destructive">
+          {error}
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
         <GameView slug={SLUG} frame={frame} />
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-4">
@@ -86,15 +175,28 @@ export function LivePage() {
                     className="inline-block size-2 rounded-full"
                     style={{ background: p.seat === 0 ? '#60a5fa' : '#f472b6' }}
                   />
-                  座位 {p.seat}
+                  {seatLabel(p.seat)}
                 </span>
                 <span className="font-mono">得分 {p.score}</span>
               </div>
             ))}
             {players.length === 0 && <p className="text-xs text-muted-foreground">等待玩家…</p>}
+            {scores && (
+              <p className="pt-1 text-xs text-emerald-400">
+                终局比分 {scores[0]} : {scores[1]}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">事件</span>
+            <div className="max-h-24 overflow-auto rounded-md border border-border/60 p-2 font-mono text-xs text-muted-foreground">
+              {events.length === 0 ? <span>—</span> : events.map((e, i) => <div key={i}>{e}</div>)}
+            </div>
           </div>
           <p className="mt-auto text-xs text-muted-foreground">
-            M5 WS 就绪后替换为 /ws/live/&#123;session&#125; 订阅，帧结构一致。
+            {getApi().mode === 'mock'
+              ? '当前 mock 模式；切 VITE_API_MODE=http 即接真实 Live WS。'
+              : '真实后端会话：POST /api/live/sessions → WS /ws/live/{session}。'}
           </p>
         </div>
       </div>

@@ -2,13 +2,16 @@ import type {
   ApiClient,
   ChallengeRequest,
   ChallengeResult,
+  CreateLiveSessionRequest,
   GameInfo,
   HealthStatus,
   LadderRow,
+  LiveSessionInfo,
   Opponent,
   ReadyStatus,
   ReplayMeta,
 } from './types'
+import type { ArenaReplay } from '@/types'
 
 // 默认走同源（dev 用 Vite proxy 或直接配 VITE_API_BASE=http://127.0.0.1:8000）
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? ''
@@ -63,5 +66,20 @@ export class HttpApi implements ApiClient {
 
   getReplayMeta(matchId: string): Promise<ReplayMeta> {
     return request<ReplayMeta>(`/api/replays/${matchId}`)
+  }
+
+  getReplayBody(matchId: string): Promise<ArenaReplay> {
+    return request<ArenaReplay>(`/api/replays/${matchId}/content`)
+  }
+
+  createLiveSession(req: CreateLiveSessionRequest): Promise<LiveSessionInfo> {
+    return request<LiveSessionInfo>('/api/live/sessions', {
+      method: 'POST',
+      body: JSON.stringify(req),
+    })
+  }
+
+  getLiveSession(sessionId: string): Promise<LiveSessionInfo> {
+    return request<LiveSessionInfo>(`/api/live/sessions/${sessionId}`)
   }
 }

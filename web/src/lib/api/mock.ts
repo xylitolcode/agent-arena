@@ -1,17 +1,20 @@
-import type { SeatOutcome } from '@/types'
+import type { ArenaReplay, SeatOutcome } from '@/types'
 import type {
   ApiClient,
   ChallengeRating,
   ChallengeRequest,
   ChallengeResult,
+  CreateLiveSessionRequest,
   GameInfo,
   HealthStatus,
   LadderRow,
+  LiveSessionInfo,
   Opponent,
   ReadyStatus,
   ReplayMeta,
 } from './types'
 import { MOCK_GAMES_DATA, MOCK_LADDER, MOCK_OPPONENTS, MOCK_REPLAY_META } from '@/mocks/data'
+import { MOCK_REPLAY } from '@/mocks/replay'
 
 export class MockApi implements ApiClient {
   readonly mode = 'mock' as const
@@ -74,5 +77,45 @@ export class MockApi implements ApiClient {
     const r = MOCK_REPLAY_META[matchId]
     if (!r) throw new Error('replay not found')
     return r
+  }
+
+  async getReplayBody(_matchId: string): Promise<ArenaReplay> {
+    return MOCK_REPLAY
+  }
+
+  async createLiveSession(req: CreateLiveSessionRequest): Promise<LiveSessionInfo> {
+    return {
+      session_id: `mock_${Date.now()}`,
+      game_slug: req.game_slug,
+      status: 'pending',
+      seed: 8675309,
+      max_players: 2,
+      tick_rate_ms: req.tick_rate_ms ?? 300,
+      visibility: req.visibility ?? 'public',
+      created_at: new Date().toISOString(),
+      finished_at: null,
+      seats: [
+        { seat_index: 0, bot_name: req.seat_a ?? 'tier1_rule', kind: 'baseline', status: 'ready' },
+        { seat_index: 1, bot_name: req.seat_b ?? 'tier0_random', kind: 'baseline', status: 'ready' },
+      ],
+    }
+  }
+
+  async getLiveSession(sessionId: string): Promise<LiveSessionInfo> {
+    return {
+      session_id: sessionId,
+      game_slug: 'grid-forage',
+      status: 'running',
+      seed: 8675309,
+      max_players: 2,
+      tick_rate_ms: 300,
+      visibility: 'public',
+      created_at: new Date().toISOString(),
+      finished_at: null,
+      seats: [
+        { seat_index: 0, bot_name: 'tier1_rule', kind: 'baseline', status: 'ready' },
+        { seat_index: 1, bot_name: 'tier0_random', kind: 'baseline', status: 'ready' },
+      ],
+    }
   }
 }

@@ -12,7 +12,7 @@ export function createMockLive(
   onFrame: (f: LiveStateFrame) => void,
   opts?: { intervalMs?: number; maxTicks?: number; grid?: number },
 ): MockLiveHandle {
-  const grid = opts?.grid ?? 16
+  const grid = opts?.grid ?? 8
   const interval = opts?.intervalMs ?? 300
   const maxTicks = opts?.maxTicks ?? 80
   let tick = 0
@@ -21,8 +21,8 @@ export function createMockLive(
   const rand = () => Math.floor(Math.random() * grid)
   const food: { x: number; y: number }[] = Array.from({ length: 6 }, () => ({ x: rand(), y: rand() }))
   const players = [
-    { seat: 0, x: 3, y: 4, score: 0 },
-    { seat: 1, x: 12, y: 11, score: 0 },
+    { seat: 0, x: 1, y: 2, score: 0 },
+    { seat: 1, x: 6, y: 5, score: 0 },
   ]
   const dirs = [
     [1, 0],
@@ -36,8 +36,8 @@ export function createMockLive(
       type: 'state',
       tick,
       you: 0,
-      players: players.map((p) => ({ ...p })),
-      food: food.map((f) => ({ ...f })),
+      players: players.map((p) => ({ seat: p.seat, pos: [p.x, p.y] as [number, number], score: p.score })),
+      food: food.map((f) => [f.x, f.y] as [number, number]),
       ts: Date.now(),
     })
   }

@@ -1,37 +1,83 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { GameView } from '@/components/GameView'
 import { getGame } from '@/games/registry'
 import { getApi } from '@/lib/api'
 import type { ReplayMeta } from '@/lib/api'
 import { MOCK_REPLAY } from '@/mocks/replay'
+import type { ArenaReplay } from '@/types'
 
 const SLUG = 'grid-forage'
 
 export function ReplayPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const matchId = searchParams.get('match_id')
+
   const [meta, setMeta] = useState<ReplayMeta | null>(null)
+  const [replay, setReplay] = useState<ArenaReplay>(MOCK_REPLAY)
+  const [source, setSource] = useState<'mock' | 'real'>('mock')
+  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [index, setIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
-  const [error, setError] = useState<string | null>(null)
+  const [input, setInput] = useState(matchId ?? '')
 
-  const replay = MOCK_REPLAY
-  const turns = replay.turns
-  const total = turns.length
+  useEffect(() => {
+    setInput(matchId ?? '')
+    setPlaying(false)
+    setIndex(0)
+    setError(null)
+    setNotice(null)
+    setMeta(null)
+
+    if (!matchId) {
+      setReplay(MOCK_REPLAY)
+      setSource('mock')
+      return
+    }
+
+    let alive = true
+    const api = getApi()
+    api
+      .getReplayMeta(matchId)
+      .then((m) => {
+        if (alive) setMeta(m)
+      })
+      .catch(() => {
+        /* meta 缺失不阻断，body 可能仍可取 */
+      })
+    api
+      .getReplayBody(matchId)
+      .then((body) => {
+        if (!alive) return
+        setReplay(body)
+        setSource('real')
+      })
+      .catch(() => {
+        if (!alive) return
+        setReplay(MOCK_REPLAY)
+        setSource('mock')
+        setNotice(`回放本体端点未就绪（GET /api/replays/${matchId}/content），已回退 demo 数据。`)
+      })
+    return () => {
+      alive = false
+    }
+  }, [matchId])
 
   useEffect(() => {
     if (replay.format !== 'arena-replay') {
       setError(`不支持的格式: ${String(replay.format)}`)
-      return
-    }
-    if (typeof replay.version !== 'number') {
+    } else if (typeof replay.version !== 'number') {
       setError('缺少 version 字段')
-      return
+    } else {
+      setError(null)
     }
-    getApi()
-      .getReplayMeta('m_demo1')
-      .then(setMeta)
-      .catch(() => {})
   }, [replay])
+
+  const turns = replay.turns
+  const total = turns.length
 
   useEffect(() => {
     if (!playing) return
@@ -56,11 +102,47 @@ export function ReplayPage() {
   const clampIndex = (i: number) => Math.min(Math.max(0, i), Math.max(0, total - 1))
   const cur = turns[index]
 
+  function loadById(e: FormEvent) {
+    e.preventDefault()
+    const v = input.trim()
+    setSearchParams(v ? { match_id: v } : {})
+  }
+
   return (
     <section className="mx-auto flex max-w-5xl flex-col gap-4 p-6 sm:p-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">回放</h1>
-        <p className="text-sm text-muted-foreground">自包含 replay JSON 查看器 · gameVersion {replay.gameVersion}</p>
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">回放</h1>
+            <p className="text-sm text-muted-foreground">
+              自包含 replay JSON 查看器 · gameVersion {replay.gameVersion} ·{' '}
+              {source === 'real' ? (
+                <span className="text-emerald-400">真实 {matchId}</span>
+              ) : (
+                <span>demo 数据</span>
+              )}
+            </p>
+          </div>
+          <form onSubmit={loadById} className="flex items-center gap-2">
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="输入 match_id 加载"
+              className="w-44 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded-md border border-border px-2 py-1 text-xs hover:bg-accent"
+            >
+              加载
+            </button>
+          </form>
+        </div>
+        {notice && (
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-300">
+            {notice}
+          </div>
+        )}
       </header>
 
       {error ? (
@@ -133,7 +215,7 @@ export function ReplayPage() {
             </div>
             {meta && (
               <p className="mt-auto font-mono text-xs text-muted-foreground">
-                match {meta.match_id} · seed {meta.seed} · {meta.hash_alg}
+                match {meta.match_id} · seed {meta.seed} · {meta.hash_alg} · {meta.turns} turns
               </p>
             )}
           </div>
