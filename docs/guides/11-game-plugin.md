@@ -88,3 +88,5 @@ manifest 只描述"怎么被介绍、被谁挑战、限时多久"，不替代规
 - `GET /api/games` 下发 slug/name/version/难度星级/限时/主图/players；
   `GET /api/opponents?game=` 下发 builtins（含 level 易中易）；
   `GET /api/agent/capabilities` 同步动作空间与内置对手。
+- 主图不走相对路径，`GET /api/games/{slug}/cover` 静态下发包内文件（防 `../` 越权，缺失 404）；
+  `frontend.viewer`（如 `grid2d@1`）是渲染契约版本号，前端按 `board` 注册渲染器。
