@@ -18,7 +18,15 @@ export interface ChallengeRequest {
   affect_ladder?: boolean
 }
 
-// 目录枚举：游戏（GET /api/games）
+// 目录枚举：游戏（GET /api/games，MS-017 插件清单驱动）
+export interface GameFrontendInfo {
+  cover?: string
+  tagline?: string
+  colors?: Record<string, string>
+  board?: string // 渲染类型：grid2d / linear / ...
+  viewer?: string // 渲染契约版本，如 grid2d@1
+}
+
 export interface GameInfo {
   slug: string
   name: string
@@ -26,6 +34,12 @@ export interface GameInfo {
   min_players: number
   max_players: number
   status: string
+  difficulty_stars?: number
+  time_limit_s?: number
+  default_config?: Record<string, unknown>
+  actions?: string[]
+  kernel?: string
+  frontend?: GameFrontendInfo
 }
 
 // 目录枚举：可挑战对手（GET /api/opponents，本阶段 kind 恒为 baseline）

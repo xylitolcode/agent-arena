@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { GameView } from '@/components/GameView'
-import { getGame } from '@/games/registry'
+import { getBoard } from '@/games/boards/registry'
+import { useGameViewDescriptor } from '@/games/descriptor'
+import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ReplayMeta } from '@/lib/api'
 import { MOCK_REPLAY } from '@/mocks/replay'
@@ -11,6 +13,7 @@ import type { ArenaReplay } from '@/types'
 const SLUG = 'grid-forage'
 
 export function ReplayPage() {
+  const { descriptor, error: descError } = useGameViewDescriptor(SLUG)
   const [searchParams, setSearchParams] = useSearchParams()
   const matchId = searchParams.get('match_id')
 
@@ -92,12 +95,13 @@ export function ReplayPage() {
     if (playing && index >= total - 1) setPlaying(false)
   }, [playing, index, total])
 
-  const plugin = getGame(SLUG)
-  const frame = useMemo(() => {
+  const frame = useMemo<ViewFrame | null>(() => {
     const turn = turns[index]
-    if (!turn || !plugin?.frameFromReplayTurn) return null
-    return plugin.frameFromReplayTurn(turn)
-  }, [index, turns, plugin])
+    if (!turn || !descriptor) return null
+    const board = getBoard(descriptor.board)
+    if (!board) return null
+    return board.frameFromReplayTurn(turn, descriptor.size)
+  }, [index, turns, descriptor])
 
   const clampIndex = (i: number) => Math.min(Math.max(0, i), Math.max(0, total - 1))
   const cur = turns[index]
@@ -108,6 +112,8 @@ export function ReplayPage() {
     setSearchParams(v ? { match_id: v } : {})
   }
 
+  const shownError = error ?? descError
+
   return (
     <section className="mx-auto flex max-w-5xl flex-col gap-4 p-6 sm:p-8">
       <header className="flex flex-col gap-2">
@@ -115,7 +121,7 @@ export function ReplayPage() {
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">回放</h1>
             <p className="text-sm text-muted-foreground">
-              自包含 replay JSON 查看器 · gameVersion {replay.gameVersion} ·{' '}
+              自包含 replay JSON 查看器 · {descriptor?.name ?? SLUG} · gameVersion {replay.gameVersion} ·{' '}
               {source === 'real' ? (
                 <span className="text-emerald-400">真实 {matchId}</span>
               ) : (
@@ -145,13 +151,19 @@ export function ReplayPage() {
         )}
       </header>
 
-      {error ? (
+      {shownError ? (
         <div className="rounded-lg border border-destructive/40 bg-card/40 p-6 text-sm text-destructive">
-          {error}
+          {shownError}
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
-          <GameView slug={SLUG} frame={frame} />
+          {descriptor ? (
+            <GameView descriptor={descriptor} frame={frame} />
+          ) : (
+            <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
+              加载游戏…
+            </div>
+          )}
           <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-4">
             <div className="flex flex-wrap items-center gap-2">
               <button

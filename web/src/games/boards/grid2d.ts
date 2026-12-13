@@ -1,0 +1,131 @@
+import type { LiveStateFrame } from '@/lib/api/types'
+import type { ReplayTurn } from '@/types'
+import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '../types'
+
+const TARGET_PX = 352
+const DEFAULT_SIZE = 16
+
+function hexToInt(hex: string | undefined, fallback: number): number {
+  if (!hex) return fallback
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim())
+  return m ? parseInt(m[1], 16) : fallback
+}
+
+// 通用网格渲染器（board=grid2d）：只认 ViewFrame，尺寸/配色由 manifest 下发。
+class Grid2DRenderer implements BoardRenderer {
+  private app?: import('pixi.js').Application
+  private g?: import('pixi.js').Graphics
+  private ready = false
+  private destroyed = false
+  private lastFrame?: ViewFrame
+  private size = DEFAULT_SIZE
+  private cell = Math.round(TARGET_PX / DEFAULT_SIZE)
+  private bg = 0x0b1220
+  private line = 0x1e293b
+  private food = 0x34d399
+  private palette = [0x60a5fa, 0xf472b6, 0xfbbf24, 0xa78bfa]
+
+  async mount(container: HTMLElement, opts: BoardRenderOptions): Promise<void> {
+    this.size = opts.size > 0 ? opts.size : DEFAULT_SIZE
+    this.cell = Math.max(18, Math.round(TARGET_PX / this.size))
+    this.bg = hexToInt(opts.style.board, 0x0b1220)
+    // 用 manifest 主色点亮 0 号玩家，其余沿用默认色板
+    this.palette = [hexToInt(opts.style.primary, 0x60a5fa), 0xf472b6, 0xfbbf24, 0xa78bfa]
+    const px = this.size * this.cell
+    const PIXI = await import('pixi.js')
+    if (this.destroyed) return
+    const app = new PIXI.Application()
+    await app.init({
+      width: px,
+      height: px,
+      backgroundAlpha: 0,
+      antialias: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+    })
+    if (this.destroyed) {
+      app.destroy(true)
+      return
+    }
+    container.appendChild(app.canvas)
+    const g = new PIXI.Graphics()
+    app.stage.addChild(g)
+    this.app = app
+    this.g = g
+    this.ready = true
+    if (this.lastFrame) this.draw(this.lastFrame)
+  }
+
+  update(frame: ViewFrame): void {
+    this.lastFrame = frame
+    if (this.ready) this.draw(frame)
+  }
+
+  destroy(): void {
+    this.destroyed = true
+    this.ready = false
+    if (this.app) {
+      this.app.destroy(true)
+      this.app = undefined
+      this.g = undefined
+    }
+  }
+
+  private draw(frame: ViewFrame): void {
+    const g = this.g
+    if (!g) return
+    const n = this.size
+    const cell = this.cell
+    g.clear()
+    g.rect(0, 0, n * cell, n * cell).fill(this.bg)
+    for (let c = 0; c <= n; c++) g.moveTo(c * cell, 0).lineTo(c * cell, n * cell)
+    for (let r = 0; r <= n; r++) g.moveTo(0, r * cell).lineTo(n * cell, r * cell)
+    g.stroke({ width: 1, color: this.line, alpha: 0.9 })
+    for (const [fx, fy] of frame.food) {
+      g.circle(fx * cell + cell / 2, fy * cell + cell / 2, cell * 0.26).fill(this.food)
+    }
+    for (const p of frame.players) {
+      const color = this.palette[p.seat % this.palette.length]
+      g.circle(p.pos[0] * cell + cell / 2, p.pos[1] * cell + cell / 2, cell * 0.34).fill(color)
+    }
+  }
+}
+
+type VisiblePlayer = { seat: number; pos: [number, number]; score?: number }
+type VisibleShape = {
+  players?: VisiblePlayer[]
+  food?: [number, number][]
+  pos?: [number, number] // 兼容旧 mock 单座视角
+}
+
+function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
+  const players: ViewFrame['players'] = []
+  let food: [number, number][] = []
+  for (const o of turn.obs ?? []) {
+    const v = o.visible as VisibleShape
+    if (v.players && v.players.length > 0 && players.length === 0) {
+      for (const p of v.players) {
+        players.push({ seat: p.seat, pos: [p.pos[0], p.pos[1]], score: p.score })
+      }
+    } else if (v.pos) {
+      players.push({ seat: o.seat, pos: v.pos })
+    }
+    if (v.food && food.length === 0) food = v.food
+  }
+  return { size, players, food }
+}
+
+function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
+  return {
+    size,
+    players: frame.players.map((p) => ({ seat: p.seat, pos: [p.pos[0], p.pos[1]], score: p.score })),
+    food: frame.food.map((f) => [f[0], f[1]] as [number, number]),
+  }
+}
+
+export const grid2dBoard: BoardType = {
+  board: 'grid2d',
+  createRenderer: () => new Grid2DRenderer(),
+  frameFromLiveState,
+  frameFromReplayTurn,
+}

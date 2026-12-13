@@ -1,5 +1,6 @@
-import { gridForagePlugin } from './grid-forage'
-import { registerGame } from './registry'
+import { grid2dBoard } from './boards/grid2d'
+import { registerBoard } from './boards/registry'
 
-// 注册所有内置游戏插件。新增游戏在此追加一行即可，平台壳不动。
-registerGame(gridForagePlugin)
+// 注册所有内置棋盘渲染类型。新增的是「board 类型」而非「单个游戏」——
+// 同为 grid2d 的新游戏无需改这里；新 board 类型才在此追加一行。
+registerBoard(grid2dBoard)

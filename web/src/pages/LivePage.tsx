@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GameView } from '@/components/GameView'
-import { getGame } from '@/games/registry'
+import { getBoard } from '@/games/boards/registry'
+import { useGameViewDescriptor } from '@/games/descriptor'
+import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { LivePlayerState } from '@/lib/api'
 import { connectLive } from '@/lib/api/live'
@@ -15,7 +17,8 @@ type Status = 'connecting' | 'running' | 'ended' | 'error'
 type Conn = { close(): void }
 
 export function LivePage() {
-  const [frame, setFrame] = useState<unknown>(null)
+  const { descriptor, error: descError } = useGameViewDescriptor(SLUG)
+  const [frame, setFrame] = useState<ViewFrame | null>(null)
   const [tick, setTick] = useState(0)
   const [players, setPlayers] = useState<LivePlayerState[]>([])
   const [seatNames, setSeatNames] = useState<Record<number, string>>({})
@@ -26,14 +29,19 @@ export function LivePage() {
   const connRef = useRef<Conn | null>(null)
   const runIdRef = useRef(0)
 
-  const plugin = getGame(SLUG)
-
   const stopConn = useCallback(() => {
     connRef.current?.close()
     connRef.current = null
   }, [])
 
   const start = useCallback(() => {
+    if (!descriptor) return
+    const board = getBoard(descriptor.board)
+    if (!board) {
+      setStatus('error')
+      setError(`未知渲染类型: ${descriptor.board}`)
+      return
+    }
     const runId = ++runIdRef.current
     stopConn()
     setFrame(null)
@@ -45,12 +53,13 @@ export function LivePage() {
     setStatus('connecting')
 
     const api = getApi()
-    const convert = plugin?.frameFromLiveState
-    const onState = (f: Parameters<NonNullable<typeof convert>>[0]) => {
+    const convert = (f: Parameters<typeof board.frameFromLiveState>[0]) =>
+      board.frameFromLiveState(f, descriptor.size)
+    const onState = (f: Parameters<typeof convert>[0]) => {
       if (runId !== runIdRef.current) return
       setTick(f.tick)
       setPlayers(f.players)
-      if (convert) setFrame(convert(f))
+      setFrame(convert(f))
     }
 
     if (api.mode === 'mock') {
@@ -101,15 +110,16 @@ export function LivePage() {
         setStatus('error')
         setError(e instanceof Error ? e.message : String(e))
       })
-  }, [plugin, stopConn])
+  }, [descriptor, stopConn])
 
   useEffect(() => {
+    if (!descriptor) return
     start()
     return () => {
       runIdRef.current += 1
       stopConn()
     }
-  }, [start, stopConn])
+  }, [descriptor, start, stopConn])
 
   const statusText =
     status === 'connecting'
@@ -129,6 +139,7 @@ export function LivePage() {
           : 'text-amber-400'
 
   const seatLabel = (seat: number) => seatNames[seat] ?? `座位 ${seat}`
+  const shownError = error ?? descError
 
   return (
     <section className="mx-auto flex max-w-5xl flex-col gap-4 p-6 sm:p-8">
@@ -136,7 +147,9 @@ export function LivePage() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">观战</h1>
           <p className="text-sm text-muted-foreground">
-            实时对局 · {getApi().mode === 'mock' ? 'mock 帧循环' : '真实 WS /ws/live'} · {SLUG}
+            实时对局 · {getApi().mode === 'mock' ? 'mock 帧循环' : '真实 WS /ws/live'} ·{' '}
+            {descriptor?.name ?? SLUG}
+            {descriptor?.viewer ? ` · ${descriptor.viewer}` : ''}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -151,14 +164,20 @@ export function LivePage() {
         </div>
       </header>
 
-      {error && (
+      {shownError && (
         <div className="rounded-lg border border-destructive/40 bg-card/40 p-4 text-sm text-destructive">
-          {error}
+          {shownError}
         </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
-        <GameView slug={SLUG} frame={frame} />
+        {descriptor ? (
+          <GameView descriptor={descriptor} frame={frame} />
+        ) : (
+          <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
+            加载游戏…
+          </div>
+        )}
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-4">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">tick</span>

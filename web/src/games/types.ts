@@ -1,35 +1,51 @@
 import type { LiveStateFrame } from '@/lib/api/types'
 import type { ReplayTurn } from '@/types'
 
-// 观战/回放渲染模板类型，按游戏能力选择（见 docs 09）
-export type ViewerType =
-  | 'realtime-grid'
-  | 'turn-based-board'
-  | 'card-table'
-  | 'submit-eval'
-  | 'generic'
-
-export interface GameMeta {
-  slug: string
-  name: string
-  viewerType: ViewerType
-  // 棋盘边长（网格类游戏）；未填渲染器按默认 16 处理
-  gridSize?: number
+/**
+ * 统一可视帧：棋盘类(board=grid2d 等)渲染的唯一输入。
+ * live WS 的 state 与 replay 的 turn 都归一到它（契约与后端 MS-017 对齐）。
+ */
+export interface ViewFrame {
+  size: number
+  players: { seat: number; pos: [number, number]; score?: number }[]
+  food: [number, number][]
 }
 
-// 每个游戏实现的渲染器契约。平台把 live 的 WS 帧或 replay 的 turn 喂进来，
-// 渲染器只理解本游戏的 observation 形状。live 与 replay 共用同一渲染器。
-export interface GameRenderer<TObs = unknown> {
-  mount(container: HTMLElement, meta: GameMeta): void | Promise<void>
-  update(frame: TObs): void
-  seek(turnIndex: number): void
+export interface BoardStyle {
+  primary?: string
+  board?: string
+}
+
+export interface BoardRenderOptions {
+  size: number
+  style: BoardStyle
+}
+
+/** 渲染器契约：平台把 ViewFrame 喂进来，渲染器只理解本 board 类型。 */
+export interface BoardRenderer {
+  mount(container: HTMLElement, opts: BoardRenderOptions): void | Promise<void>
+  update(frame: ViewFrame): void
+  seek?(turnIndex: number): void
   destroy(): void
 }
 
-export interface GamePlugin<TObs = unknown> {
-  meta: GameMeta
-  createRenderer(): GameRenderer<TObs>
-  // 可选：把通用 replay turn / live 状态帧转换成该游戏的渲染帧（游戏特定逻辑收敛在插件内）
-  frameFromReplayTurn?(turn: ReplayTurn): TObs
-  frameFromLiveState?(frame: LiveStateFrame): TObs
+/**
+ * 一种棋盘渲染类型（如 grid2d）。注册在 board registry，
+ * 由 /api/games 的 frontend.board 选择；新增同类游戏零前端代码。
+ */
+export interface BoardType {
+  board: string
+  createRenderer(): BoardRenderer
+  frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame
+  frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame
+}
+
+/** 从 GET /api/games 派生、供 GameView/页面使用的游戏视图描述。 */
+export interface GameViewDescriptor {
+  slug: string
+  name: string
+  board: string
+  viewer?: string
+  size: number
+  style: BoardStyle
 }
