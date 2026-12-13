@@ -20,7 +20,8 @@
 | [07-baseline-bots.md](./07-baseline-bots.md) | 9 基线 Bot | tier0~tierN 内置档位 |
 | [08-match-modes.md](./08-match-modes.md) | 10 三种对局模式 | Ladder / Challenge / Live |
 | [09-game-layer-kernel.md](./09-game-layer-kernel.md) | 11 游戏层设计（重点） | 薄内核 6 方法 + 能力混入 + 两种执行协议 |
-| [10-layout-roadmap-quickstart.md](./10-layout-roadmap-quickstart.md) | 12 目录结构 / 13 开发路线 / 14 本机快速跑通 | 目录约定、M1~M6 里程碑、Compose 起手 |
+| [10-layout-roadmap-quickstart.md](./10-layout-roadmap-quickstart.md) | 12 目录结构 / 13 开发路线 / 14 本机快速跑通 | 目录约定、里程碑、Compose 起手 |
+| [11-game-plugin.md](./11-game-plugin.md) | 新游戏开发规范 | 插件清单协议、内核六方法契约、硬性限制、接入步骤、自检清单 |
 
 ## 贯穿全项目的地基
 

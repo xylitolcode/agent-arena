@@ -1,26 +1,44 @@
-# 11. 游戏插件协议（Plugin Manifest）
+# 11. 新游戏开发指南（插件协议 · 内核契约 · 限制与规范）
 
-> 思想：每个游戏是一个**自包含插件包**，平台不写死任何游戏。引擎本体（六方法内核）
-> 与标准接入元数据打包在一起，元数据分 **backend 声明**（给平台/Agent）与
-> **frontend 声明**（给 web 展示）两段。新增游戏 = 丢一个目录进 `games/`，平台扫描即注册。
+> 面向要新增一个游戏的开发者。每个游戏是一个**自包含插件包**：平台不写死任何游戏，
+> 丢一个目录进 `games/`，扫描器读 `manifest.json` 即注册。引擎本体（六方法内核）与
+> 标准接入元数据打包在一起，元数据分 **backend 声明**（给平台 / Agent）与
+> **frontend 声明**（给 web 展示）两段。
+>
+> 参考样板：`examples/sample-game/`（LinearGrab，纯标准库、不耦合平台，照抄改造）。
+> 内核契约定义见 `engine/src/arena_engine/kernel.py` 与 guide 09。
+
+---
+
+## 11.0 一句话原则
+
+- **游戏只写规则，不改内核**：六个方法签名固定，新增游戏绝不动 `GameKernel`。
+- **插件包自包含、纯标准库**：不 `import control-plane` / `engine` 的服务层，不被平台代码死绑。
+- **一切可复现**：同一个 seed，开局与过程逐拍一致；hash 覆盖全部影响局面的字段。
+- **引擎权威**：Bot 只发动作意图，状态推进、合法性判定、胜负全在引擎算。
+
+---
 
 ## 11.1 目录布局
 
 ```
 games/
-└── grid-forage/                # 目录名即 slug（kebab-case）
-    ├── manifest.json           # 标准接入元数据（本协议核心）
-    ├── engine.py                # 内核类，实现 arena_engine.GameKernel 六方法
-    ├── bots.py                 # 内置 easy/medium/hard 的 handler
+└── grid-forage/                # 目录名即 slug（kebab-case，见 11.2 校验）
+    ├── manifest.json           # 标准接入元数据（本协议核心，必填）
+    ├── engine.py               # 内核类，实现 GameKernel 六方法（位置可由 kernel 引用指向）
+    ├── bots.py                 # 内置 easy/medium/hard 的 handler（可外置，见 builtins.handler）
     └── assets/
-        └── cover.svg           # 前端主图（frontend.cover 相对路径）
+        └── cover.svg           # 前端主图（frontend.cover 相对包内路径）
 ```
 
-- 插件包**不被平台 import 死绑**：平台只读 `manifest.json` 完成目录注册与元数据下发；
-  内核/handler 经 `backend.kernel`、`builtins[].handler` 的 `module:Class/func` 引用延迟绑定。
-- 样板见 `examples/sample-game/`，落正式包时补 manifest.json 即可被扫描。
+- 扫描器只认 `games/<slug>/manifest.json`；**非法 / 缺字段的包跳过并记日志，不拖垮启动**。
+- 内核类与内置 bot 经 `backend.kernel`、`builtins[].handler` 的 `module:Class/func` 引用
+  延迟绑定，平台不 import 死绑。
+- `assets/` 内的主图由 `GET /api/games/{slug}/cover` 静态下发，路径做 `../` 越权拦截，缺失返回 404。
 
-## 11.2 manifest.json 结构
+---
+
+## 11.2 manifest.json 结构与字段规范
 
 ```json
 {
@@ -36,9 +54,9 @@ games/
     "default_config": { "size": 8, "max_ticks": 200, "food": 16 },
     "actions": ["N", "S", "E", "W", "STAY"],
     "builtins": [
-      { "id": "tier0_random", "level": "easy",   "label": "随机（入门）",  "handler": "baseline_bots:tier0_random", "is_default": true },
-      { "id": "tier1_rule",  "level": "medium", "label": "规则（初级）",  "handler": "baseline_bots:tier1_rule" },
-      { "id": "tier2_heuristic","level": "hard","label": "启发（进阶）",  "handler": "baseline_bots:tier2_heuristic" }
+      { "id": "tier0_random", "level": "easy",    "label": "随机（入门）", "handler": "baseline_bots:tier0_random", "desc": "随机走合法动作，用于验证接入", "is_default": true },
+      { "id": "tier1_rule",   "level": "medium",  "label": "规则（初级）", "handler": "baseline_bots:tier1_rule",  "desc": "朝向食物的基础规则策略" },
+      { "id": "tier2_heuristic","level": "hard",  "label": "启发（进阶）", "handler": "baseline_bots:tier2_heuristic","desc": "带回避与贪心的启发式策略" }
     ],
     "observation_schema": { },
     "action_schema": { }
@@ -46,47 +64,167 @@ games/
   "frontend": {
     "cover": "assets/cover.svg",
     "tagline": "8×8 棋盘抢食，比谁吃得多",
-    "colors": { "primary": "#..." },
-    "board": "grid2d"
+    "colors": { "primary": "#4f8ef7", "board": "#1c2333" },
+    "board": "grid2d",
+    "viewer": "grid2d@1"
   }
 }
 ```
 
+### 顶层字段
+
+| 字段 | 类型 | 必填 | 规范 / 校验 |
+|---|---|---|---|
+| `slug` | string | 是 | kebab-case：`^[a-z0-9][a-z0-9-]*$`，与目录名一致；全局唯一 |
+| `name` | string | 是 | 展示名，前端直接显示 |
+| `version` | string | 否 | 语义化版本，默认 `1.0.0` |
+| `status` | enum | 否 | `active` / `draft` / `retired`，默认 `active`；`draft` 不上架，`retired` 不再接受新对局 |
+
 ### backend（给平台 / Agent）
 
-| 字段 | 类型 | 说明 |
+| 字段 | 类型 | 必填 | 规范 / 校验 |
+|---|---|---|---|
+| `players.min` / `max` | int | 否 | 参与人数，默认 2；`min ≤ max` |
+| `difficulty_stars` | int | 是 | **1–5 整数**，自申明难度星级，前端直接展示，平台不做二次打分 |
+| `time_limit_s` | int | 是 | **≥1**，该挑战限定用时（秒），超时收口，是 Agent 开发预算与对局时钟依据 |
+| `kernel` | `module:Class` | 是 | 内核类引用，实现 11.3 六方法契约 |
+| `default_config` | object | 否 | 开局默认参数（棋盘尺寸、回合上限、食物数等），合并进对局 config |
+| `actions` | string[] | 是 | **非空**，合法动作枚举，原样下发给 Agent 的 `legal_actions` 候选空间 |
+| `builtins[]` | list | 否 | 内置基线 bot，三档 `easy / medium / hard`，至少可只挂 `easy` 占位 |
+| `observation_schema` | object? | 否 | Observation 的 JSON Schema；缺省平台给通用说明 |
+| `action_schema` | object? | 否 | Action 的 JSON Schema |
+
+**builtins[] 子字段：**
+
+| 字段 | 类型 | 规范 |
 |---|---|---|
-| `players.min/max` | int | 参与人数 |
-| `difficulty_stars` | 1-5 | 难度星级，自申明，前端直接展示 |
-| `time_limit_s` | int | **该挑战限定用时（秒）**，超时收口 |
-| `kernel` | `module:Class` | 内核类引用，实现 init/observe/step/result/is_terminal/hash 六方法 |
-| `default_config` | object | 开局默认参数（棋盘尺寸、回合上限、食物数等） |
-| `actions` | string[] | 合法动作枚举，下发给 Agent |
-| `builtins[]` | list | 内置 bot：`id` / `level`(easy·medium·hard) / `label` / `handler`(`module:func`) / `is_default` |
-| `observation_schema` | object? | Observation JSON Schema（可缺省，平台给通用） |
-| `action_schema` | object? | Action JSON Schema |
+| `id` | string | 内置 bot 唯一 id，对局用它选对手 |
+| `level` | enum | `easy` / `medium` / `hard`，三档难度 |
+| `label` | string | 前端展示名 |
+| `handler` | `module:function` | 运行时延迟导入的 handler；空串表示占位（未实现） |
+| `desc` | string | 一句话策略说明 |
+| `is_default` | bool | 同一游戏标记一个默认对手 |
 
 ### frontend（给 web，纯展示，不含运行逻辑）
 
-| 字段 | 类型 | 说明 |
+| 字段 | 类型 | 规范 |
 |---|---|---|
-| `cover` | string | 主图相对路径/资源 key |
+| `cover` | string | 包内主图相对路径（`assets/cover.svg`），经 cover 端点下发，防 `../` 越权 |
 | `tagline` | string | 一句话标语 |
-| `colors` | object | 主题配色 |
-| `board` | string | 棋盘渲染类型：`grid2d` / `linear` / ... |
+| `colors` | object | 主题配色（`primary` / `board` 等），前端取色 |
+| `board` | string | 棋盘渲染类型：`grid2d` / `linear` / ...，前端按它注册渲染器 |
+| `viewer` | string | 渲染契约版本号，如 `grid2d@1`，供前端做版本兼容判断 |
 
-## 11.3 与内核契约衔接
+> frontend 段**只描述怎么展示**，不携带任何对局状态或计算逻辑；运行态数据永远走 live WS / replay。
 
-`backend.kernel` 指向的类仍遵守 `arena_engine.GameKernel` 六方法
-（`init / observe / step / result / is_terminal / hash`，见 guide 09）。
-manifest 只描述"怎么被介绍、被谁挑战、限时多久"，不替代规则实现。
+---
 
-## 11.4 注册与下发
+## 11.3 内核六方法契约（必须实现，签名固定）
 
-- 扫描器遍历 `games/*/manifest.json`，pydantic 校验后进入运行目录；
-  非法/缺字段的包跳过并记日志，不拖垮启动。
-- `GET /api/games` 下发 slug/name/version/难度星级/限时/主图/players；
-  `GET /api/opponents?game=` 下发 builtins（含 level 易中易）；
-  `GET /api/agent/capabilities` 同步动作空间与内置对手。
-- 主图不走相对路径，`GET /api/games/{slug}/cover` 静态下发包内文件（防 `../` 越权，缺失 404）；
-  `frontend.viewer`（如 `grid2d@1`）是渲染契约版本号，前端按 `board` 注册渲染器。
+`backend.kernel` 指向的类实现 `arena_engine.GameKernel`（Protocol，鸭子类型即可）。
+`state` 类型由游戏自定义，平台只约束六个方法签名。
+
+```python
+class GameKernel(Protocol):
+    def init(self, seed: int, config: dict, seats: int) -> Any: ...
+    def observe(self, state: Any, seat: int) -> dict: ...
+    def step(self, state: Any, actions: list[dict]) -> Any: ...
+    def result(self, state: Any) -> dict: ...
+    def is_terminal(self, state: Any) -> bool: ...
+    def hash(self, state: Any) -> str: ...
+```
+
+| 方法 | 职责 | 规范要求 |
+|---|---|---|
+| `init(seed, config, seats) -> state` | 开局 | **全部随机只从 `random.Random(seed)` 派生**，不许读系统时间/随机源；同 seed 必同开局 |
+| `observe(state, seat) -> dict` | 按座位裁剪的可见状态 | 隐藏信息游戏在这里做 fog 裁剪，**绝不能把对手私有信息漏进本 seat 的可见区** |
+| `step(state, actions) -> state` | 推进一回合 | `actions` 为各座 `{action}` 字典列表；返回**新状态**，建议用 frozen dataclass |
+| `result(state) -> {scores, outcome}` | 结算 | `scores` 为各座得分列表；`outcome` 给 **seat0 视角**：`win` / `loss` / `draw` |
+| `is_terminal(state) -> bool` | 是否终局 | 回合上限、无人可动、得分封顶等判定写这里 |
+| `hash(state) -> str` | 状态指纹 | **覆盖所有影响局面的字段**，用于回放可复现校验；漏字段会导致重放对不上 |
+
+### observe 返回结构约定（Agent 与前端共用）
+
+```json
+{
+  "tick": 3,
+  "you": { "seat": 0, "pos": [0, 0], "score": 0 },
+  "visible": {
+    "food": [[x, y], ...],
+    "players": [{ "seat": 0, "pos": [x, y], "score": 0 }, { "seat": 1, "pos": [x, y], "score": 0 }]
+  },
+  "legal_actions": ["N", "S", "STAY"]
+}
+```
+
+- `you`：本 seat 视角的自身信息；`visible`：该 seat 可见的公共局面；`legal_actions`：本步合法动作子集。
+- Agent 回的动作格式为 `{"action": "<动作名>"}`；非法动作由引擎兜底为 `STAY` 并记嫌疑，不要假设 Agent 永远合法。
+
+### 动作与结算
+
+- 动作名必须落在 `backend.actions` 枚举内；越界/堵墙等非法性由内核 `step` 前的 `legal_actions` 体现。
+- `result` 的 `outcome` 只描述 seat0；其余座位结果由平台按对称翻转（win↔loss，draw 不变）。
+
+---
+
+## 11.4 硬性限制（Do / Don't）
+
+**必须：**
+
+1. 纯标准库实现内核，不依赖联网、不读系统时间、不访问文件系统外部状态。
+2. 所有随机量派生自 `random.Random(seed)`，保证 seed 可复现。
+3. 状态用不可变（frozen / tuple / frozenset）表示，`step` 返回新状态而非原地改。
+4. `observe` 按座位裁剪，隐藏信息不泄漏。
+5. `hash` 覆盖全部影响局面字段，顺序稳定（集合先 sorted）。
+6. `manifest.json` 字段过 pydantic 校验：slug kebab、星级 1–5、`time_limit_s≥1`、`actions` 非空。
+7. 内置 bot 至少挂 `easy` 占位，便于平台做冒烟与新手入门。
+
+**禁止：**
+
+1. 内核 / 插件包 `import control-plane`、`engine` 服务层或平台状态——插件与平台解耦。
+2. 在 frontend 段写运行逻辑或夹带对局数据。
+3. 用 `../` 之类相对路径让 cover 跳出包目录。
+4. 在 `step` 里改全局变量、持有跨局单例（多局并发会串味）。
+5. 把调试 print / 写文件留在内核里；状态外的副作用一律去掉。
+6. 改 `GameKernel` 六方法签名去迎合某个新游戏——那说明抽象漏了，应回 guide 09 判断该上升成哪种能力（Adversarial / SoloScored / HiddenInfo / Phased / SubmitEval），而不是改内核。
+
+---
+
+## 11.5 两种执行协议
+
+- **交互协议（棋 / 牌 / 实时，本包 grid-forage 属此类）**：引擎权威推进 tick 循环，Bot 每步 `act(obs)` 回 `{action}`，见 guide 06 `/bot/act`。
+- **提交评测协议（算法题 / 改 bug）**：Bot 不进 tick 循环，`POST /submit` 交制品 → 评测沙箱跑隐藏用例 → 产出 `(pass_rate, time_ms, mem_mb)`，榜单字典序排序（先正确率、再耗时、再内存）。
+
+两者共用 Match / BotVersion / 榜单 / 回放结构，新增游戏先按 guide 09 决策表判断走哪种。
+
+---
+
+## 11.6 接入步骤（从样板到上架）
+
+1. 复制 `examples/sample-game/`，改名（如 `games/<your-slug>/`），目录名即 slug。
+2. 实现内核类，填满六方法；先在目录内跑自带 `selftest_*.py` 冒烟，校验 seed 复现与终局结算。
+3. 写 `manifest.json`：填 backend（星级、限时、kernel 引用、actions、builtins）与 frontend（cover/tagline/colors/board/viewer）。
+4. 放主图到 `assets/`，路径写进 `frontend.cover`。
+5. 丢进 `games/` 后由扫描器自动注册，无需手改注册表；启动时看日志确认未被跳过。
+6. 用 `GET /api/games` 确认清单出现，`GET /api/opponents?game=<slug>` 确认 builtins，`GET /api/games/<slug>/cover` 确认主图 200。
+
+## 11.7 自检清单（上架前逐项过）
+
+- [ ] 同 seed 跑两局，开局与逐拍局面完全一致，hash 序列相同。
+- [ ] 非法动作被引擎兜底，不抛异常、不卡死。
+- [ ] `is_terminal` 能正常收口，`result` 输出合法 scores 与 win/loss/draw。
+- [ ] manifest 过校验，slug 与目录名一致，星级 1–5，`time_limit_s≥1`，actions 非空。
+- [ ] builtins 至少有 easy，`is_default` 仅一个。
+- [ ] cover 文件存在且 200，无 `../` 越权。
+- [ ] 内核无网络/文件/全局副作用，纯标准库，不 import 平台层。
+
+## 11.8 平台下发端点（Agent / 前端对接）
+
+| 端点 | 用途 |
+|---|---|
+| `GET /api/games` | 清单驱动枚举：slug/name/version/difficulty_stars/time_limit_s/default_config/actions/frontend{cover,tagline,colors,board,viewer} |
+| `GET /api/opponents?game=<slug>` | 该游戏 builtins（含 level easy/medium/hard） |
+| `GET /api/games/<slug>/cover` | 包内主图静态下发，防越权，缺失 404 |
+| `GET /api/agent/capabilities` | 同步动作空间与内置对手 |
+| live WS `/ws/live/{session_id}` | state / event / end 三帧观战 |
+| `GET /api/agent/matches/{id}/replay` | 自包含回放（format/version/seed/config/bots/turns/results） |

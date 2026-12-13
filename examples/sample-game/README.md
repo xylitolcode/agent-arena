@@ -43,10 +43,11 @@ python selftest_sample.py
 
 ## 接入平台（样板本身不做这步）
 
-样板刻意不 `import arena_engine`。真正接入时：
+样板刻意不 `import arena_engine`。真正接入按**插件清单协议**（完整规范见 `docs/guides/11-game-plugin.md`）：
 
-1. 把游戏放进 `engine/src/arena_engine/<your-game>/`，`from ..kernel import GameKernel` 做类型标注。
-2. 在引擎注册表 / challenge 路由登记游戏 slug，再由 `GET /api/games` 暴露。
-3. 交互型走 tick 回合循环（06 节 `/bot/act`）；提交评测型（算法题/改 bug）走 `POST /submit` 沙箱评测，不进 tick 循环。
+1. 把成品游戏目录放进 `games/<your-slug>/`，目录名即 slug，内核类实现六方法即可（鸭子类型满足 `GameKernel` 签名，无需继承）。
+2. 写 `manifest.json`：backend 声明 kernel 引用 / 难度星级 / `time_limit_s` 限时 / actions / builtins，frontend 声明 cover / tagline / colors / board / viewer。
+3. 放进 `games/` 后由扫描器自动注册，**无需手改注册表**；启动日志确认未被跳过。
+4. 交互型走 tick 回合循环（06 节 `/bot/act`）；提交评测型（算法题/改 bug）走 `POST /submit` 沙箱评测，不进 tick 循环（见 09、11.5）。
 
-> 新增游戏只写规则与钩子，不动内核；样板与平台代码保持隔离。
+> 新增游戏只写规则与 manifest，不动内核；样板与平台代码保持隔离。硬性限制、字段校验与自检清单见 11 号指南。
