@@ -13,6 +13,7 @@ from arena_runner import InProcessBotClient, Seat, run_match, write_replay
 from baseline_bots import BOTS
 
 from .ladder import apply_result
+from .anticheat import scan_records
 from .replay_store import record_replay
 
 CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
@@ -44,6 +45,8 @@ def challenge(baseline: str, opponent: str = "tier0_random",
     replay_key = f"matches/{match_id}.json"
     write_replay(result.replay, os.path.join(MATCH_DIR, f"{match_id}.json"))
     record_replay(match_id, seed, result.replay, replay_key)
+    # 反作弊检测：扫描非法动作/非法率，越阈自动落 pending flag
+    scan_records(match_id, result.replay["turns"])
 
     # 由比分推 seat0(baseline) 得分：胜1 / 平0.5 / 负0
     s0, s1 = result.result["scores"]

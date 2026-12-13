@@ -13,6 +13,40 @@ from ..models.anticheat import AnticheatFlag
 from ..models.db import SessionLocal
 
 VALID_STATUS = {"pending", "confirmed", "cleared"}
+ILLEGAL_RATE_THRESHOLD = 0.2  # 单座非法动作率越阈标 suspect（单机基线阈值）
+
+
+def scan_records(match_id: str, turns: list[dict]) -> list[dict]:
+    """从对局回放 turns[].actions（含 seat/status）统计非法动作，越阈落 flag。
+
+    status=illegal 记 illegal_action；非法率 >= 阈值记 illegal_rate。返回新 flag。
+    """
+    stats: dict[int, dict] = {}
+    for t in turns:
+        for r in t.get("actions", []):
+            seat = r["seat"]
+            s = stats.setdefault(seat, {"illegal": 0, "total": 0})
+            s["total"] += 1
+            if r.get("status") == "illegal":
+                s["illegal"] += 1
+
+    flags = []
+    for seat, s in sorted(stats.items()):
+        total, illegal = s["total"], s["illegal"]
+        rate = round(illegal / total, 3) if total else 0.0
+        if illegal >= 1:
+            flags.append(raise_flag(
+                match_id, seat, "illegal_action",
+                f"seat{seat} 出现 {illegal} 次非法动作",
+                {"illegal": illegal, "total": total, "rate": rate},
+            ))
+        if rate >= ILLEGAL_RATE_THRESHOLD:
+            flags.append(raise_flag(
+                match_id, seat, "illegal_rate",
+                f"seat{seat} 非法动作率 {rate} 越阈 {ILLEGAL_RATE_THRESHOLD}",
+                {"illegal": illegal, "total": total, "rate": rate},
+            ))
+    return flags
 
 
 def raise_flag(match_id: str, seat: int, reason: str, detail: str = "",

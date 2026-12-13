@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from . import clients
+from .api.anticheat import router as anticheat_router
 from .api.catalog import router as catalog_router
 from .api.challenge import router as challenge_router
 from .api.health import router as health_router
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.include_router(health_router)
     app.include_router(catalog_router)
+    app.include_router(anticheat_router)
     app.include_router(challenge_router)
     app.include_router(ladder_router)
     app.include_router(live_router)

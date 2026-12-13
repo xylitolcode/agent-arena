@@ -251,7 +251,41 @@
 
 ---
 
-## 7. 对接说明
+## 7. 反作弊复核（M6）
+
+对局后自动扫描非法动作/非法率，越阈落 `pending` flag，人工复核处置。单机基线版，系统调用/流量检测后置。
+
+### GET /api/anticheat/flags?status=pending
+`status` 可选过滤（pending/confirmed/cleared），按创建时间倒序。
+
+**200**
+```json
+{
+  "flags": [
+    {
+      "id": 1,
+      "match_id": "af_api_01",
+      "seat": 1,
+      "reason": "illegal_rate",
+      "detail": "seat1 非法动作率 0.667 越阈 0.2",
+      "evidence": {"illegal": 2, "total": 3, "rate": 0.667},
+      "status": "pending",
+      "created_at": "2026-12-14T10:00:00+00:00",
+      "resolved_at": null
+    }
+  ]
+}
+```
+
+### POST /api/anticheat/flags/{flag_id}/resolve
+```json
+{ "status": "confirmed" }
+```
+`status`：`confirmed`（确认作弊）/ `cleared`（排除）。**400** 非法状态，**404** flag 不存在。
+
+---
+
+## 8. 对接说明
 
 - 前端可先按本文档 + `docs/guides/03/04/06` 建类型与 mock，`mock/real` 一键切换。
 - M3/M4/M5 接口均已实现可联调；M5 为单机基线版，用户 Bot 入房后置。
