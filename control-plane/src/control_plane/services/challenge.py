@@ -12,6 +12,9 @@ from arena_engine import GridFood
 from arena_runner import InProcessBotClient, Seat, run_match, write_replay
 from baseline_bots import BOTS
 
+from .ladder import apply_result
+from .replay_store import record_replay
+
 CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
 # 项目根/control-plane/matches（services -> control_plane -> src -> 根）
 MATCH_DIR = Path(__file__).resolve().parents[3] / "matches"
@@ -40,6 +43,15 @@ def challenge(baseline: str, opponent: str = "tier0_random",
     os.makedirs(MATCH_DIR, exist_ok=True)
     replay_key = f"matches/{match_id}.json"
     write_replay(result.replay, os.path.join(MATCH_DIR, f"{match_id}.json"))
+    record_replay(match_id, seed, result.replay, replay_key)
+
+    # 由比分推 seat0(baseline) 得分：胜1 / 平0.5 / 负0
+    s0, s1 = result.result["scores"]
+    score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
+
+    rating = None
+    if affect_ladder:
+        rating = apply_result(baseline, opponent, score_a)
 
     return {
         "match_id": match_id,
@@ -49,4 +61,5 @@ def challenge(baseline: str, opponent: str = "tier0_random",
         "outcomes": result.outcomes,
         "replay_key": replay_key,
         "turns": len(result.replay["turns"]),
+        "rating": rating,
     }

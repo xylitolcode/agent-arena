@@ -6,11 +6,14 @@ from fastapi import FastAPI
 from . import clients
 from .api.challenge import router as challenge_router
 from .api.health import router as health_router
+from .api.ladder import router as ladder_router
 from .config import settings
+from .models.db import init_db
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    init_db()
     clients.init_clients()
     yield
     clients.close_clients()
@@ -20,6 +23,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.include_router(health_router)
     app.include_router(challenge_router)
+    app.include_router(ladder_router)
     return app
 
 

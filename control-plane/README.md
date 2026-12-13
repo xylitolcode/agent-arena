@@ -22,6 +22,9 @@ uv run control-plane         # uvicorn 0.0.0.0:8000
 
 ## 榜单（M4）
 
+- `GET /api/ladder` —— 按 rating 降序返回名次/bot名/rating/战绩/场次
+- `POST /api/challenge` 带 `affect_ladder=true` 时走 ELO 更新并落回放索引，false 不影响榜单
+
 - `models/elo.py` —— 标准 ELO（起始 1600，K=16）
 - `models/ladder.py` —— Ladder / LadderEntry 表
 - `services/ladder.py` —— 对局后更新 rating 与战绩、`leaderboard` 排名
