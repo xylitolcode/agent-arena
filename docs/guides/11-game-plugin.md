@@ -312,7 +312,8 @@ class GameKernel(Protocol):
 ### 排名与可见性
 
 - 字典序：`pass_rate desc → time_ms asc → mem_mb asc → created_at asc`；`status != ok` 不进榜。
-- 同一 `(owner, name)` 只取最好一次。
+- 每个 owner 只占一行（取他最好那一版），字段 `attempts` 是有效提交次数；换 name 刷版本不会多占榜位，历史去 `GET /submissions` 看。
+- 提交节流：同一 owner 两次提交至少隔 `ARENA_EVAL_MIN_INTERVAL_S`（默认 5s），每 60s 最多 `ARENA_EVAL_WINDOW_LIMIT`（默认 12）次，超限回 429。
 - 题面接口只给 `statement_md` 与 `hidden_tests` 数量；`cases` 只回用例名、状态、耗时。
 
 ### 端点

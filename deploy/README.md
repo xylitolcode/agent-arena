@@ -52,6 +52,8 @@ WEB_PORT=8081 docker compose -f docker-compose.yml up -d web
 | `ARENA_MATCH_DIR` | `/app/control-plane/matches` | 回放落盘根，挂命名卷 `matches_data` 持久化 |
 | `ARENA_EVAL_MODE` | `auto` | 评测沙箱模式：`auto / docker / local`；`docker-compose.eval.yml` 里固定为 `docker` |
 | `ARENA_PUBLIC_BASE_URL` | `http://127.0.0.1:8000` | 挑战者提示词里下发的对外地址。反代把 Host 改写成不带端口时靠它兜底；agent 跑在别的机器就改成可访问的地址 |
+| `ARENA_EVAL_MIN_INTERVAL_S` | `5` | 同一 owner 两次提交的最小间隔秒数，`0` 关闭节流 |
+| `ARENA_EVAL_WINDOW_LIMIT` | `12` | 同一 owner 每 60s 的提交次数上限；超限接口回 429 |
 | `DOCKER_HOST` | 空 | 仅 opt-in 评测覆盖编排注入，指向 socket-proxy |
 | `HOST_PORT` | `8000` | 宿主发布端口（仅 compose 端口映射用） |
 
