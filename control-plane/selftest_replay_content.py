@@ -25,6 +25,13 @@ def main() -> None:
     assert "turns" in body and "results" in body and "seed" in body
     assert isinstance(body["turns"], list) and len(body["turns"]) >= 1
 
+    # 终局帧：否则回放停在最后一手之前
+    assert "final" in body and body["final"]["obs"], "缺终局帧 final"
+    last_turn_visible = body["turns"][-1]["obs"][0]["visible"]
+    final_visible = body["final"]["obs"][0]["visible"]
+    assert final_visible != last_turn_visible, "终局帧应与最后一手前的局面不同"
+    assert body["final"]["t"] >= body["turns"][-1]["t"]
+
     # 元数据端点仍在
     m = client.get(f"/api/replays/{mid}")
     assert m.status_code == 200

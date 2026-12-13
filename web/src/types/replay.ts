@@ -29,6 +29,11 @@ export interface ReplayResults {
   stop: { rule: string; turn: number }
 }
 
+export interface ReplayFinalFrame {
+  t: number
+  obs?: ReplayObservation[]
+}
+
 export interface ArenaReplay {
   format: 'arena-replay'
   version: number
@@ -37,5 +42,7 @@ export interface ArenaReplay {
   config: Record<string, unknown>
   bots: ReplayBot[]
   turns: ReplayTurn[]
+  // 终局帧：最后一手走完后的局面。老回放没有这个字段
+  final?: ReplayFinalFrame
   results: ReplayResults
 }

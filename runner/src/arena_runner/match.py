@@ -61,8 +61,7 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
         state = game.step(state, actions)
 
     result = game.result(state)
-    scores = result["scores"]
-    # 汇总每个 seat 最后一条动作记录的状态，映射成终局 outcome
+    scores = result["scores"]    # 汇总每个 seat 最后一条动作记录的状态，映射成终局 outcome
     last_status: dict[int, str] = {}
     for t in turns:
         for r in t["actions"]:
@@ -92,6 +91,15 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
             "scores": scores,
             "stop": {"rule": "full_time", "turn": state.tick},
         },
+    }
+    # 终局帧：turns 里每条记的是「动作前」的观测，最后一手走完后的局面没人存，
+    # 前端回放就会停在倒数第二帧。补一帧终局观测。
+    replay["final"] = {
+        "t": state.tick,
+        "obs": [
+            {"seat": i, "visible": game.observe(state, i).get("visible", {})}
+            for i in range(n)
+        ],
     }
     return MatchResult(replay=replay, result=result, outcomes=outcomes)
 

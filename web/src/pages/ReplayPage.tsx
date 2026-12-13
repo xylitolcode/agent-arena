@@ -8,7 +8,7 @@ import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ReplayMeta } from '@/lib/api'
 import { friendlyBotName } from '@/lib/labels'
-import type { ArenaReplay } from '@/types'
+import type { ArenaReplay, ReplayTurn } from '@/types'
 
 export function ReplayPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -84,8 +84,16 @@ export function ReplayPage() {
     }
   }, [replay])
 
-  const turns = replay?.turns ?? []
-  const total = turns.length
+  // turns 每条是「动作前」的局面，最后一手走完后的终局单独放在 replay.final。
+  // 拼成 frames 一起放，否则回放会停在倒数第二帧。
+  const frames = useMemo<ReplayTurn[]>(() => {
+    const list = replay?.turns ?? []
+    if (replay?.final) {
+      return [...list, { t: replay.final.t, obs: replay.final.obs, hash: '' }]
+    }
+    return list
+  }, [replay])
+  const total = frames.length
 
   useEffect(() => {
     if (!playing) return
@@ -101,15 +109,15 @@ export function ReplayPage() {
   }, [playing, index, total])
 
   const frame = useMemo<ViewFrame | null>(() => {
-    const turn = turns[index]
+    const turn = frames[index]
     if (!turn || !descriptor) return null
     const board = getBoard(descriptor.board)
     if (!board) return null
     return board.frameFromReplayTurn(turn, descriptor.size)
-  }, [index, turns, descriptor])
+  }, [index, frames, descriptor])
 
   const clampIndex = (i: number) => Math.min(Math.max(0, i), Math.max(0, total - 1))
-  const cur = turns[index]
+  const cur = frames[index]
 
   function loadById(e: FormEvent) {
     e.preventDefault()
