@@ -10,11 +10,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from arena_engine import GridFood
 from arena_runner import InProcessBotClient, Seat, run_match, write_replay
 from baseline_bots import BOTS
 from sqlalchemy import select
 
+from ..plugins.kernel_loader import load_game
 from ..models.agent_match import AgentMatch
 from ..models.db import SessionLocal
 from .agent_bot import get_bot, get_handler
@@ -24,7 +24,6 @@ from .ladder import apply_result
 from .anticheat import scan_records
 from .replay_store import record_replay
 
-CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
 MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches"))
 
 
@@ -54,7 +53,8 @@ def _play_one(seat_a: dict, seat_b: dict, seed: int, game_slug: str,
         raise ValueError(f"未知游戏: {game_slug}")
 
     seats = [_resolve_seat(seat_a, owner), _resolve_seat(seat_b, owner)]
-    result = run_match(GridFood(), seed, CONFIG, seats, deadline_ms=50)
+    game, cfg = load_game(game_slug)
+    result = run_match(game, seed, cfg, seats, deadline_ms=50)
 
     os.makedirs(MATCH_DIR, exist_ok=True)
     match_id = uuid.uuid4().hex[:12]
@@ -160,7 +160,8 @@ def create_match(seat_a: dict, seat_b: dict, game_slug: str = "grid-forage",
     match_id = uuid.uuid4().hex[:12]
 
     seats = [_resolve_seat(seat_a, owner_id), _resolve_seat(seat_b, owner_id)]
-    result = run_match(GridFood(), seed, CONFIG, seats, deadline_ms=50)
+    game, cfg = load_game(game_slug)
+    result = run_match(game, seed, cfg, seats, deadline_ms=50)
 
     os.makedirs(MATCH_DIR, exist_ok=True)
     replay_key = f"matches/{match_id}.json"

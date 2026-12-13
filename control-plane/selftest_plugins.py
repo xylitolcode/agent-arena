@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from control_plane.main import app
 from control_plane.models.db import init_db
-from control_plane.plugins import registry
+from control_plane.plugins import registry, kernel_loader
 
 init_db()
 client = TestClient(app)
@@ -61,6 +61,18 @@ def main() -> None:
     assert cg["actions"]["values"] == ["N", "S", "E", "W", "STAY"]
     assert cg["baseline_opponents"] == ["tier0_random", "tier1_rule", "tier2_heuristic"]
     assert cg["difficulty_stars"] == 3
+
+    # K1：内核 manifest 驱动——反射加载 grid-forage，config 来自 manifest，未知 slug 回退
+    game, cfg = kernel_loader.load_game("grid-forage")
+    assert type(game).__name__ == "GridFood", type(game).__name__
+    assert cfg["size"] == 8 and cfg["max_ticks"] == 200 and cfg["food"] == 16
+    assert cfg["game_version"] == "1.0.0"
+    m = registry.get_manifest("grid-forage")
+    direct = kernel_loader.load_kernel(m.backend.kernel)
+    assert type(direct).__name__ == "GridFood"
+    fb, fcfg = kernel_loader.load_game("no-such-game")
+    assert type(fb).__name__ == "GridFood", "未知 slug 应回退 GridFood"
+    assert fcfg["size"] == 8
 
     # 容错：塞一个非法清单，扫描跳过不崩，合法包仍在；
     # 缺必填 challenger_prompt 的合法 JSON 包同样被校验跳过

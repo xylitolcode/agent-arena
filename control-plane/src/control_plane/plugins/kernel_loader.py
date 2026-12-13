@@ -1,0 +1,62 @@
+"""按 manifest.backend.kernel（module:Class）反射实例化游戏内核。
+
+MS-017 只做了元数据注册，对战此前硬编码 GridFood；本模块把内核加载改为
+manifest 驱动：从 games/<slug>/manifest.json 取 kernel 引用动态装载，
+default_config 作为开局参数。解析失败或清单缺失时回退 GridFood 与默认配置，
+保证已有对局不崩。
+
+注意：builtins.handler 的动态绑定不在本模块范围（仍走 baseline_bots 注册表）。
+"""
+from __future__ import annotations
+
+import importlib
+
+from arena_engine import GridFood
+
+from . import registry
+
+# 回退默认配置（与 grid-forage default_config 对齐）
+_FALLBACK_CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
+
+
+def _split_ref(kernel_ref: str) -> tuple[str, str]:
+    """'module:Class' -> (module, Class)。非法格式抛 ValueError。"""
+    if ":" not in kernel_ref:
+        raise ValueError(f"kernel 引用格式应为 module:Class，收到: {kernel_ref!r}")
+    module, cls = kernel_ref.split(":", 1)
+    if not module or not cls:
+        raise ValueError(f"kernel 引用为空: {kernel_ref!r}")
+    return module.strip(), cls.strip()
+
+
+def load_kernel(kernel_ref: str):
+    """反射实例化内核类（无参构造）。失败抛异常，由调用方决定回退。"""
+    module_name, cls_name = _split_ref(kernel_ref)
+    module = importlib.import_module(module_name)
+    klass = getattr(module, cls_name)
+    return klass()
+
+
+def build_config(slug: str) -> dict:
+    """合并 manifest.default_config 与 game_version；无清单回退默认。"""
+    m = registry.get_manifest(slug)
+    config = dict(_FALLBACK_CONFIG)
+    if m is not None:
+        config.update(m.backend.default_config or {})
+        config["game_version"] = m.version
+    return config
+
+
+def load_game(slug: str):
+    """按 slug 装载 (kernel, config)。清单/kernel 异常时回退 GridFood + 默认配置。"""
+    m = registry.get_manifest(slug)
+    config = build_config(slug)
+    if m is not None and m.backend.kernel:
+        try:
+            return load_kernel(m.backend.kernel), config
+        except Exception as e:  # 反射失败不拖垮对局，记日志后回退
+            import logging
+            logging.getLogger(__name__).warning(
+                "kernel 反射失败 %s (%s)，回退 GridFood: %s", slug, m.backend.kernel, e
+            )
+    return GridFood(), config
