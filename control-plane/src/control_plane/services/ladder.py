@@ -6,9 +6,31 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from ..models import elo as elo_mod
 from ..models.db import SessionLocal
+from ..models.agent_bot import AgentBot
+from ..models.agent_identity import AgentIdentity
 from ..models.ladder import Ladder, LadderEntry
 
 DEFAULT_LADDER = "default"
+
+
+def display_names(session, names: list[str]) -> dict[str, str]:
+    """bot_id -> 「handle/bot 名」。榜单内部仍按 bot_id 计分，展示用这个。"""
+    ids = [n for n in names if n and n.startswith("b_")]
+    if not ids:
+        return {}
+    bots = session.execute(select(AgentBot).where(AgentBot.bot_id.in_(ids))).scalars().all()
+    handles = {}
+    owners = {b.owner_id for b in bots}
+    if owners:
+        rows = session.execute(
+            select(AgentIdentity).where(AgentIdentity.owner_id.in_(owners))
+        ).scalars().all()
+        handles = {r.owner_id: r.handle for r in rows}
+    out = {}
+    for b in bots:
+        h = handles.get(b.owner_id)
+        out[b.bot_id] = f"{h}/{b.name}" if h else b.name
+    return out
 
 
 def _get_ladder(session, name: str = DEFAULT_LADDER) -> Ladder:
@@ -72,10 +94,12 @@ def leaderboard(ladder_name: str = DEFAULT_LADDER) -> list[dict]:
         entries = session.execute(
             select(LadderEntry).where(LadderEntry.ladder_id == ladder.id).order_by(LadderEntry.rating.desc())
         ).scalars().all()
+        shown = display_names(session, [e.bot_name for e in entries])
         return [
             {
                 "rank": i + 1,
-                "bot_name": e.bot_name,
+                "bot_name": shown.get(e.bot_name, e.bot_name),
+                "bot_id": e.bot_name,
                 "rating": float(e.rating),
                 "wins": e.wins,
                 "losses": e.losses,
