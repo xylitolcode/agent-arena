@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
+from collections import defaultdict, deque
 from pathlib import Path
 
 from ..plugins import registry
@@ -19,6 +21,33 @@ MAX_SOURCE_BYTES = 200_000
 EVAL_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches")) / "eval"
 
 _RANK_ORDER = "pass_rate desc, time_ms asc, mem_mb asc, created_at asc"
+
+# 提交节流：同一 owner 两次提交至少间隔 N 秒，窗口内总次数也设上限。
+# 评测是同步跑沙箱，不限流就是给刷榜开闸。0 表示关闭（自检用）。
+_MIN_INTERVAL_S = float(os.environ.get("ARENA_EVAL_MIN_INTERVAL_S", "5"))
+_WINDOW_S = 60.0
+_WINDOW_LIMIT = int(os.environ.get("ARENA_EVAL_WINDOW_LIMIT", "12"))
+_last_submit_at: dict[str, float] = {}
+_submit_hits: dict[str, deque] = defaultdict(deque)
+
+
+class EvalRateLimited(Exception):
+    """提交过频，路由映射 429。"""
+
+
+def _throttle(owner_id: str) -> None:
+    now = time.monotonic()
+    if _MIN_INTERVAL_S > 0:
+        last = _last_submit_at.get(owner_id)
+        if last is not None and now - last < _MIN_INTERVAL_S:
+            raise EvalRateLimited(f"提交过于频繁，两次提交至少间隔 {_MIN_INTERVAL_S:g}s")
+    q = _submit_hits[owner_id]
+    while q and now - q[0] > _WINDOW_S:
+        q.popleft()
+    if len(q) >= _WINDOW_LIMIT:
+        raise EvalRateLimited(f"提交过频，{_WINDOW_S:g}s 内上限 {_WINDOW_LIMIT} 次")
+    _last_submit_at[owner_id] = now
+    q.append(now)
 
 
 def _manifest(game_slug: str):
@@ -65,6 +94,7 @@ def submit(game_slug: str, owner_id: str, name: str, source: str) -> dict:
     if pkg is None:
         raise ValueError(f"找不到游戏包目录: {game_slug}")
 
+    _throttle(owner_id)
     out = run_eval(pkg, m.backend.eval, m.backend.judge, source)
 
     submission_id = "e_" + uuid.uuid4().hex[:12]
@@ -122,7 +152,9 @@ def list_submissions(game_slug: str, owner_id: str, limit: int = 50) -> list[dic
 def leaderboard(game_slug: str, limit: int = 100) -> list[dict]:
     """字典序排名：pass_rate 降序 → time_ms 升序 → mem_mb 升序 → 先提交。
 
-    同一 (owner, name) 只取最好的一次，避免自己刷榜把榜单灌满。
+    每个 owner 只占一行（取最好成绩），name 是他最好那一版的提交名，attempts 是
+    有效提交次数。这样 agent 换多少版本刷都不会把榜单灌乱；版本细节去自己的
+    /submissions 里看。
     """
     with SessionLocal() as db:
         rows = (
@@ -134,14 +166,16 @@ def leaderboard(game_slug: str, limit: int = 100) -> list[dict]:
                       EvalSubmission.created_at.asc())
             .all()
         )
-        best: dict[tuple[str, str], EvalSubmission] = {}
+        best: dict[str, EvalSubmission] = {}
+        attempts: dict[str, int] = defaultdict(int)
         for r in rows:
-            best.setdefault((r.owner_id, r.name), r)
+            attempts[r.owner_id] += 1
+            best.setdefault(r.owner_id, r)
         ordered = list(best.values())[:limit]
         out = []
         for i, r in enumerate(ordered, start=1):
             item = _view(r)
-            item.update({"rank": i, "owner": r.owner_id})
+            item.update({"rank": i, "owner": r.owner_id, "attempts": attempts[r.owner_id]})
             out.append(item)
         return out
 

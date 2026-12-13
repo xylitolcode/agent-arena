@@ -7,12 +7,17 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+# 自检会连续提交，先关掉节流；节流本身另有专项用例
+os.environ.setdefault("ARENA_EVAL_MIN_INTERVAL_S", "0")
+os.environ.setdefault("ARENA_EVAL_WINDOW_LIMIT", "1000")
+
 from fastapi.testclient import TestClient
 
 from control_plane.main import app
 from control_plane.models.db import SessionLocal, init_db
 from control_plane.models.eval_submission import EvalSubmission
 from control_plane.plugins import registry
+from control_plane.services import eval_service
 
 SLUG = "shortest-path"
 PKG = Path(__file__).resolve().parents[1] / "games" / SLUG
@@ -69,7 +74,7 @@ def test_submit_and_ranking() -> None:
 
     buggy = client.post(f"/api/eval/games/{SLUG}/submissions",
                         json={"name": "selftest-buggy", "source": WRONG}).json()
-    assert buggy["pass_rate"] == 0.2, "返回 -1 只应通过 2 个不可达用例"
+    assert buggy["pass_rate"] == 0.2, f"返回 -1 只应通过 2 个不可达用例: {buggy}"
 
     other = client.post(f"/api/eval/games/{SLUG}/submissions",
                         json={"name": "selftest-broken", "source": "def nope(): pass"}).json()
@@ -79,24 +84,63 @@ def test_submit_and_ranking() -> None:
     assert detail.status_code == 200 and "source" not in detail.text and detail.json()["cases"]
 
     board = client.get(f"/api/eval/games/{SLUG}/leaderboard").json()["entries"]
-    names = [e["name"] for e in board]
-    assert "selftest-ref" in names and "selftest-buggy" in names and "selftest-broken" not in names
-    assert names.index("selftest-ref") < names.index("selftest-buggy")
     assert [e["rank"] for e in board] == list(range(1, len(board) + 1))
+    assert len({e["owner"] for e in board}) == len(board), "同一 owner 应只占一行"
+
+    # 公开通道固定 owner=local：ref/buggy/broken 都算一个 owner，只留最好那次
+    local = [e for e in board if e["owner"] == "local"]
+    assert len(local) == 1 and local[0]["name"] == "selftest-ref"
+    assert local[0]["pass_rate"] == 1.0 and local[0]["attempts"] >= 2
+
     keys = [(e["pass_rate"], -e["time_ms"], -e["mem_mb"]) for e in board]
     assert keys == sorted(keys, reverse=True), "榜单未按字典序"
 
-    # 同一 owner+name 只保留最好一次
-    client.post(f"/api/eval/games/{SLUG}/submissions",
-                json={"name": "selftest-ref", "source": WRONG})
-    again = [e for e in client.get(f"/api/eval/games/{SLUG}/leaderboard").json()["entries"]
-             if e["name"] == "selftest-ref"]
-    assert len(again) == 1 and again[0]["pass_rate"] == 1.0
+    # 两个不同 owner 比排名：好的在前
+    reg1 = client.post("/api/agent/register", json={"handle": "selftest-rank-a"}).json()
+    reg2 = client.post("/api/agent/register", json={"handle": "selftest-rank-b"}).json()
+    r1 = client.post(f"/api/agent/games/{SLUG}/submissions",
+                     json={"name": "v9", "source": SOURCE},
+                     headers={"Authorization": f"Bearer {reg1['token']}"}).json()
+    client.post(f"/api/agent/games/{SLUG}/submissions",
+                json={"name": "v7", "source": WRONG},
+                headers={"Authorization": f"Bearer {reg2['token']}"})
+    board = client.get(f"/api/eval/games/{SLUG}/leaderboard").json()["entries"]
+    owners = [e["owner"] for e in board]
+    assert owners.index(reg1["owner_id"]) < owners.index(reg2["owner_id"])
+
+    # 换名字刷版本不会多占一行
+    client.post(f"/api/agent/games/{SLUG}/submissions",
+                json={"name": "v10", "source": WRONG},
+                headers={"Authorization": f"Bearer {reg1['token']}"})
+    board = client.get(f"/api/eval/games/{SLUG}/leaderboard").json()["entries"]
+    assert len({e["owner"] for e in board}) == len(board)
+    a = next(e for e in board if e["owner"] == reg1["owner_id"])
+    assert a["attempts"] >= 2 and a["name"] == "v9" and a["pass_rate"] == r1["pass_rate"]
 
     assert client.post(f"/api/eval/games/gomoku/submissions",
                        json={"name": "selftest-x", "source": SOURCE}).status_code == 400
     assert client.post(f"/api/eval/games/{SLUG}/submissions",
                        json={"name": "", "source": SOURCE}).status_code == 400
+
+
+def test_throttle() -> None:
+    old_interval, old_limit = eval_service._MIN_INTERVAL_S, eval_service._WINDOW_LIMIT
+    eval_service._MIN_INTERVAL_S, eval_service._WINDOW_LIMIT = 5.0, 1000
+    eval_service._last_submit_at.clear()
+    eval_service._submit_hits.clear()
+    try:
+        tok = client.post("/api/agent/register", json={"handle": "selftest-throttle"}).json()["token"]
+        h = {"Authorization": f"Bearer {tok}"}
+        first = client.post(f"/api/agent/games/{SLUG}/submissions",
+                            json={"name": "t1", "source": SOURCE}, headers=h)
+        assert first.status_code == 201, first.text
+        second = client.post(f"/api/agent/games/{SLUG}/submissions",
+                             json={"name": "t2", "source": SOURCE}, headers=h)
+        assert second.status_code == 429, second.text
+    finally:
+        eval_service._MIN_INTERVAL_S, eval_service._WINDOW_LIMIT = old_interval, old_limit
+        eval_service._last_submit_at.clear()
+        eval_service._submit_hits.clear()
 
 
 def test_agent_channel() -> None:
@@ -162,6 +206,7 @@ def main() -> None:
     test_manifest()
     test_problem_has_no_hidden_tests()
     test_submit_and_ranking()
+    test_throttle()
     test_agent_channel()
     test_sandbox_guards()
     _cleanup()
