@@ -26,8 +26,9 @@
 
 `services/eval_sandbox.py`：
 
-- 主路径 Docker：`--network none --read-only --memory/--memory-swap 256m --cpus 1 --pids-limit 64 --tmpfs /tmp`，job 目录只读挂载，镜像 `python:3.12-slim`。
-- 回退本地：独立临时 cwd + `python -I`，`sys.addaudithook` 拦 `socket.__new__/connect/bind/getaddrinfo/sendto`、`subprocess.Popen/os.system/os.exec`、越界写。
+- 主路径 Docker：`--network none --cap-drop ALL --no-new-privileges --memory/--memory-swap 256m --cpus 1 --pids-limit 64`，job 打 tar 拷进容器、解到 tmpfs 跑，跑完即焚，不绑宿主目录。
+- 回退本地：独立临时 cwd + `python -I -B`，`sys.addaudithook` 拦 `socket.__new__/connect/bind/getaddrinfo/sendto`、`subprocess.Popen/os.system/os.exec`、越界写，外加 rlimit。
+- 两种模式都只拿 `inputs.json` + `solution.py`；**隐藏用例期望值与 `judge.py` 不进沙箱**，判题回 control-plane 做。
 - 逐用例 `SIGALRM` 计时（Windows 本地回退无 `setitimer`，超时由整轮预算兜底，判 `sandbox_error`）。
 - 结果由 harness 输出单行 `ARENA_EVAL_RESULT {json}`。
 

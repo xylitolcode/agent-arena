@@ -133,6 +133,14 @@ def test_sandbox_guards() -> None:
                    "import socket\ndef solve(data):\n    socket.socket()\n    return '-1'\n")
     assert out.pass_rate == 0.0 and out.cases and out.cases[0]["status"] == "error"
 
+    # 隐藏用例与 judge 不进沙箱：读用例、导入 judge 都必须失败
+    peeker = run_eval(PKG, m.backend.eval, m.backend.judge,
+                      "def solve(data):\n    return open('tests/case-01-small.json').read()\n")
+    assert peeker.pass_rate == 0.0 and peeker.cases[0]["status"] == "error"
+    patcher = run_eval(PKG, m.backend.eval, m.backend.judge,
+                       "import judge\ndef solve(data):\n    return ''\n")
+    assert patcher.status == "build_failed"
+
     if os.environ.get("ARENA_EVAL_SKIP_DOCKER") != "1":
         import tempfile
         import shutil

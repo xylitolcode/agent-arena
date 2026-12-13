@@ -1,22 +1,29 @@
 """提交评测沙箱（SubmitEval）：制品进沙箱跑隐藏用例，产出 (pass_rate, time_ms, mem_mb)。
 
+沙箱只负责「跑」：拿 inputs.json、调 solve、回输出。隐藏用例的期望值和 judge.py
+**从不进沙箱**，判题在 control-plane 进程里做（见 _score）。
+
 两条执行路径：
-  1) docker（主路径）：`--network none --read-only --memory --cpus --pids-limit`，
-     job 目录只读挂载，python:3.12-slim 里跑 harness；容器即焚。
-  2) 本地受限子进程（fallback，开发机没有 docker 时）：`python -I` + 独立 cwd +
-     audit hook 禁网络/子进程/越界文件；仅作本机开发兜底，不当作正式隔离。
+  1) docker（主路径）：`--network none --cap-drop ALL --no-new-privileges --memory --cpus --pids-limit`，
+     job 打成 tar 拷进容器解到 tmpfs，跑完即焚。不绑宿主目录：控制面自己跑在容器里时
+     宿主 daemon 解析不到容器内路径。
+  2) 本地受限子进程（fallback，开发机没有 docker 时）：`python -I -B` + 独立 cwd +
+     audit hook 禁网络/子进程/越界写 + rlimit（POSIX）；仅作兜底，不当作正式隔离。
 
 提交源码只写进临时 job 目录、只交给沙箱子进程/容器，绝不进 control-plane 进程。
-`judge.py`（包内，可信）与隐藏用例一起拷进 job；harness 只回一行 JSON。
 """
 from __future__ import annotations
 
+import io
+import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -91,8 +98,11 @@ def _run_case(solve, case, limit_ms):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             out = solve(case["input"])
         dt = (time.perf_counter() - t0) * 1000.0
-        ok = bool(__import__("judge").is_correct(out, case["expected"]))
-        return {"name": case["name"], "status": "pass" if ok else "wrong", "time_ms": round(dt, 1)}
+        text = out if isinstance(out, str) else str(out)
+        if len(text) > 65536:
+            return {"name": case["name"], "status": "error", "time_ms": round(dt, 1),
+                    "message": "output exceeds 64KB"}
+        return {"name": case["name"], "status": "ok", "output": text, "time_ms": round(dt, 1)}
     except TimeoutError:
         return {"name": case["name"], "status": "timeout", "time_ms": limit_ms}
     except Exception as e:
@@ -106,12 +116,12 @@ def _run_case(solve, case, limit_ms):
 
 def main():
     _install_guard(HERE)
-    import judge
     try:
-        cases = judge.load_tests(os.path.join(HERE, "tests"))
+        with open(os.path.join(HERE, "inputs.json"), encoding="utf-8") as f:
+            cases = json.load(f)
     except Exception as e:
         print(RESULT_MARKER + json.dumps({"status": "harness_error",
-              "message": f"load_tests: {type(e).__name__}: {e}", "cases": []}))
+              "message": f"load inputs: {type(e).__name__}: {e}", "cases": []}))
         return
     try:
         import solution
@@ -122,18 +132,14 @@ def main():
         print(RESULT_MARKER + json.dumps({"status": "build_failed",
               "message": f"{type(e).__name__}: {str(e)[:200]}",
               "cases": [{"name": c["name"], "status": "error", "time_ms": 0} for c in cases],
-              "pass_rate": 0.0, "time_ms": 0, "mem_mb": 0.0}))
+              "time_ms": 0, "mem_mb": 0.0}))
         return
 
     results = [_run_case(solve, c, LIMITS["time_limit_ms"]) for c in cases]
-    passed = sum(1 for r in results if r["status"] == "pass")
-    total = max(1, len(results))
     payload = {
         "status": "ok",
         "cases": results,
-        "passed": passed,
         "total": len(results),
-        "pass_rate": round(passed / total, 4),
         "time_ms": int(round(sum(r["time_ms"] for r in results))),
         "mem_mb": round(_peak_mb(), 1),
     }
@@ -190,30 +196,71 @@ def _parse(stdout: str) -> dict | None:
     return None
 
 
+def _load_judge(package_dir: Path, judge_ref: str):
+    """从题目包加载可信 judge（只跑在 control-plane 进程里，绝不进沙箱）。"""
+    module = judge_ref.split(":", 1)[0]
+    spec = importlib.util.spec_from_file_location(f"arena_judge_{module}", package_dir / f"{module}.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"judge 模块不可加载: {module}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _score(outcome: EvalOutcome, expected: dict[str, str], judge) -> EvalOutcome:
+    """沙箱只回输出，判题在这里做：隐藏期望值不进容器/子进程。"""
+    if outcome.status != "ok":
+        return outcome
+    passed = 0
+    cases: list[dict] = []
+    for case in outcome.cases:
+        item = dict(case)
+        answer = item.pop("output", None)
+        if item.get("status") == "ok":
+            try:
+                ok = bool(judge.is_correct(answer, expected.get(item["name"], "")))
+            except Exception as e:  # noqa: BLE001
+                item.update({"status": "error", "message": f"judge: {type(e).__name__}: {e}"})
+            else:
+                item["status"] = "pass" if ok else "wrong"
+        cases.append(item)
+        passed += item.get("status") == "pass"
+    outcome.cases = cases
+    outcome.passed = passed
+    outcome.total = len(cases)
+    outcome.pass_rate = round(passed / max(1, len(cases)), 4)
+    return outcome
+
+
 def run_eval(package_dir: Path, eval_decl, judge_ref: str, source: str) -> EvalOutcome:
-    """在沙箱里跑一遍隐藏用例。judge_ref 形如 "judge:evaluate_dummy"，只取模块名。"""
+    """在沙箱里跑一遍隐藏用例。judge_ref 形如 "judge:is_correct"，只取模块名。"""
     job = tempfile.mkdtemp(prefix="arena_eval_")
     try:
+        judge = _load_judge(package_dir, judge_ref)
+        tests = judge.load_tests(str(package_dir / eval_decl.tests))
+        expected = {c["name"]: c["expected"] for c in tests}
+
         jobp = Path(job)
         (jobp / "harness.py").write_text(HARNESS, encoding="utf-8")
-        module = judge_ref.split(":", 1)[0]
-        shutil.copy2(package_dir / f"{module}.py", jobp / "judge.py")
-        shutil.copytree(package_dir / eval_decl.tests, jobp / "tests")
+        (jobp / "inputs.json").write_text(
+            json.dumps([{"name": c["name"], "input": c["input"]} for c in tests], ensure_ascii=False),
+            encoding="utf-8",
+        )
         (jobp / "solution.py").write_text(source, encoding="utf-8")
         (jobp / "limits.json").write_text(
             json.dumps({"time_limit_ms": eval_decl.time_limit_ms}), encoding="utf-8"
         )
         mode = os.environ.get("ARENA_EVAL_MODE", "auto").lower()
-        n_cases = len(list((jobp / "tests").glob("*.json")))
+        n_cases = len(tests)
         budget = max(20, int(n_cases * eval_decl.time_limit_ms / 1000) + 10)
 
         if mode in ("auto", "docker") and _docker_available():
             out = _run_docker(jobp, eval_decl, budget)
             if out is not None:
-                return out
+                return _score(out, expected, judge)
             if mode == "docker":
                 return EvalOutcome(status="sandbox_error", mode="docker", log="docker 执行失败")
-        return _run_local(jobp, eval_decl, budget)
+        return _score(_run_local(jobp, eval_decl, budget, n_cases), expected, judge)
     except Exception as e:  # noqa: BLE001
         return EvalOutcome(status="sandbox_error", mode="error",
                            log=f"{type(e).__name__}: {e}")
@@ -222,37 +269,110 @@ def run_eval(package_dir: Path, eval_decl, judge_ref: str, source: str) -> EvalO
 
 
 def _run_docker(job: Path, eval_decl, budget_s: int) -> EvalOutcome | None:
-    mount = job.as_posix()
-    cmd = [
-        "docker", "run", "--rm", "--network", "none", "--read-only",
-        "--memory", f"{eval_decl.memory_limit_mb}m",
-        "--memory-swap", f"{eval_decl.memory_limit_mb}m",
-        "--cpus", "1", "--pids-limit", "64",
-        "--tmpfs", "/tmp:rw,size=32m",
-        "-v", f"{mount}:/job:ro", "-w", "/job",
-        DEFAULT_IMAGE, "python", "-I", "/job/harness.py",
-    ]
+    """create → start → cp → wait → logs。
+
+    不用 `docker run -i`：socket-proxy 之后 attach 的 hijack 连接会挂住；
+    也不用 `-v` 绑 job 目录：控制面自己跑在容器里时宿主 daemon 解析不到容器内路径。
+    job 打成 tar 拷到根目录（不是 /tmp——/tmp 是 tmpfs，启动后会盖住拷进镜像层的内容），
+    容器内启动脚本等文件到了再解到 /tmp 跑。宿主进程和「容器 + docker.sock」两种部署都成立。
+    """
+    name = f"arena_eval_{uuid.uuid4().hex[:12]}"
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:gz") as tar:
+        tar.add(job, arcname=".")
+    fd, tmp = tempfile.mkstemp(prefix="arena_job_", suffix=".tar.gz")
+    os.close(fd)
+    tar_path = Path(tmp)
+    tar_path.write_bytes(archive.getvalue())
+
+    def _docker(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
+        return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
+
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=budget_s)
-    except (subprocess.TimeoutExpired, OSError) as e:
-        return EvalOutcome(status="sandbox_error", mode="docker", log=f"{type(e).__name__}: {e}")
-    payload = _parse(r.stdout)
-    if payload is None:
-        log = (r.stdout + "\n" + r.stderr).strip()[-1200:]
-        return None if r.returncode != 0 and "docker" in log.lower() else EvalOutcome(
-            status="sandbox_error", mode="docker", log=log or "empty harness output"
+        create = _docker(
+            "create", "--name", name, "--network", "none",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+            "--memory", f"{eval_decl.memory_limit_mb}m",
+            "--memory-swap", f"{eval_decl.memory_limit_mb}m",
+            "--cpus", "1", "--pids-limit", "64",
+            "--tmpfs", "/tmp:rw,size=64m",
+            DEFAULT_IMAGE, "sh", "-c",
+            # 根文件系统是只读的，只能等启动后把 tar 拷进 tmpfs；先起容器再 cp。
+            'i=0; while [ ! -f /job.tar ] && [ "$i" -lt 300 ]; do i=$((i+1)); sleep 0.05; done; '
+            "mkdir -p /tmp/job && tar -xzf /job.tar -C /tmp/job && cd /tmp/job && exec python -I harness.py",
         )
-    return _outcome(payload, "docker", r.stderr.strip()[-400:])
+        if create.returncode != 0:
+            return EvalOutcome(status="sandbox_error", mode="docker",
+                               log=(create.stderr or create.stdout).strip()[-800:])
+        _docker("start", name)
+        cp = _docker("cp", str(tar_path), f"{name}:/job.tar")
+        if cp.returncode != 0:
+            return EvalOutcome(status="sandbox_error", mode="docker",
+                               log=(cp.stderr or cp.stdout).strip()[-800:])
+        try:
+            _docker("wait", name, timeout=budget_s)
+        except subprocess.TimeoutExpired:
+            _docker("kill", name)
+            return EvalOutcome(status="sandbox_error", mode="docker",
+                               log=f"eval container exceeded {budget_s}s budget")
+        logs = _docker("logs", name, timeout=30)
+        stdout, stderr = logs.stdout, logs.stderr
+    except OSError as e:
+        return EvalOutcome(status="sandbox_error", mode="docker", log=f"{type(e).__name__}: {e}")
+    finally:
+        try:
+            _docker("rm", "-f", name, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        tar_path.unlink(missing_ok=True)
+
+    payload = _parse(stdout)
+    if payload is None:
+        log = (stdout + "\n" + stderr).strip()[-1200:]
+        return EvalOutcome(status="sandbox_error", mode="docker", log=log or "empty harness output")
+    return _outcome(payload, "docker", stderr.strip()[-400:])
 
 
-def _run_local(job: Path, eval_decl, budget_s: int) -> EvalOutcome:
-    env = {"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8"}
+def _rlimit_preexec(eval_decl, n_cases: int):
+    """POSIX 兜底：即使没有容器，也把内存/CPU/文件大小/句柄数压住。
+
+    注意这只是资源约束，不是安全边界——同容器内的进程仍共享网络与文件系统，
+    所以 local 模式的成绩只在本机开发/单租户场景可信。
+    """
+    if os.name == "nt":
+        return None
+
+    def _apply():
+        import resource
+
+        cpu_s = int(n_cases * eval_decl.time_limit_ms / 1000) + 5
+        limits = [
+            (resource.RLIMIT_AS, eval_decl.memory_limit_mb * 1024 * 1024),
+            (resource.RLIMIT_CPU, cpu_s),
+            (resource.RLIMIT_FSIZE, 8 * 1024 * 1024),
+            (resource.RLIMIT_NOFILE, 128),
+        ]
+        for name, value in limits:
+            try:
+                resource.setrlimit(name, (value, value))
+            except (ValueError, OSError):
+                pass
+
+    return _apply
+
+
+def _run_local(job: Path, eval_decl, budget_s: int, n_cases: int) -> EvalOutcome:
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
     if os.name == "nt":
         env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "C:\\Windows")
-    cmd = [sys.executable, "-I", str(job / "harness.py")]
+    cmd = [sys.executable, "-I", "-B", str(job / "harness.py")]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=budget_s,
-                           cwd=str(job), env=env)
+                           cwd=str(job), env=env, preexec_fn=_rlimit_preexec(eval_decl, n_cases))
     except (subprocess.TimeoutExpired, OSError) as e:
         return EvalOutcome(status="sandbox_error", mode="local", log=f"{type(e).__name__}: {e}")
     payload = _parse(r.stdout)

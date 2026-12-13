@@ -50,6 +50,8 @@ WEB_PORT=8081 docker compose -f docker-compose.yml up -d web
 | `REDIS_URL` | `redis://host.docker.internal:6379/0` | 本机 Redis |
 | `ARENA_GAMES_ROOT` | `/app/games` | 游戏插件包扫描目录（包装在 site-packages，必须显式指定） |
 | `ARENA_MATCH_DIR` | `/app/control-plane/matches` | 回放落盘根，挂命名卷 `matches_data` 持久化 |
+| `ARENA_EVAL_MODE` | `auto` | 评测沙箱模式：`auto / docker / local`；`docker-compose.eval.yml` 里固定为 `docker` |
+| `DOCKER_HOST` | 空 | 仅 opt-in 评测覆盖编排注入，指向 socket-proxy |
 | `HOST_PORT` | `8000` | 宿主发布端口（仅 compose 端口映射用） |
 
 ## 镜像说明（`control-plane.Dockerfile`）
@@ -76,6 +78,76 @@ curl http://127.0.0.1:8080/api/games      # 200，反代到 control-plane
 端到端：`POST /api/agent/register` 拿 token → `POST /api/agent/bots` 提交 built →
 `POST /api/agent/matches` 对基线试玩 finished → `GET /api/agent/matches/{id}/replay`，
 回放 JSON 落进 `matches_data` 卷。
+
+## 提交评测（submit_eval）的沙箱模式
+
+评测有两条执行路径，`ARENA_EVAL_MODE` 控制（默认 `auto`：有 docker 就走容器，没有就兜底）：
+
+| 模式 | 条件 | 隔离 | 建议场景 |
+|---|---|---|---|
+| `docker` | 进程内能调 `docker` 且 daemon 可用 | 一次性容器：`--network none --cap-drop ALL --no-new-privileges --memory 256m --cpus 1 --pids-limit 64`，rootfs 只挂 tmpfs，跑完即焚 | 要跑别人提交的代码 |
+| `local` | 无 docker CLI / daemon | `python -I -B` 独立 cwd + audit hook（禁 socket/子进程/越界写）+ rlimit（POSIX） | 本机开发、单租户演示 |
+| `auto` | 默认 | 先探测 docker，失败降级 local | 通用 |
+
+两条路径都只拿 `inputs.json` 和 `solution.py`：**隐藏用例的期望值与 `judge.py` 不进沙箱**，
+判题在 control-plane 进程里做，所以提交读不到答案、也改不了判题函数。
+
+### 当前镜像的默认行为
+
+control-plane 镜像**默认不带 docker CLI、不挂 docker.sock**，容器内 `auto` 会落到 `local`：
+功能正确、结果一致，但**不是安全边界**——子进程与 control-plane 同容器、共享网络和文件系统，
+audit hook 只能挡纯 Python 层的越界，挡不住 `ctypes` 直接系统调用。所以：
+
+- `local` 的成绩适合自己调试，不适合当「防作弊评测」对外承诺。
+- 需要跑不受信任的提交时，用下面的 opt-in 覆盖编排。
+
+### 启用 docker 主路径（opt-in）
+
+```bash
+cd deploy
+docker compose -f docker-compose.yml -f docker-compose.eval.yml up -d --build control-plane
+```
+
+`docker-compose.eval.yml` 做了三件事：
+
+1. 起 `tecnativa/docker-socket-proxy`，只放 `containers / post / images / info / version`，
+   `exec`、`volumes`、`networks`、`build` 全关；socket 只读挂载。
+2. 给 control-plane 注入 `DOCKER_HOST=tcp://docker-socket-proxy:2375`、`ARENA_EVAL_MODE=docker`。
+3. 用 `WITH_DOCKER_CLI=1` 重建镜像，安装静态 docker CLI（约 60MB）。
+
+回退：`docker compose -f docker-compose.yml up -d --build control-plane`。
+
+**风险要讲清楚**：能创建容器 ≈ 宿主 root（创建容器时可以绑定宿主任意目录）。socket-proxy
+只是把口子收窄，不是隔离。共享机器、多租户、给别人开账号的环境别开；自己的开发机/单机演示，
+用它换隔离强度是划算的。
+
+### 为什么不用 `-v` 挂 job 目录
+
+控制面自己跑在容器里时，`docker run -v /tmp/arena_eval_xxx:/job` 的源路径由**宿主** daemon 解析，
+宿主上根本没有这个目录，结果就是挂一个空目录进去、harness 找不到文件。所以走
+`create → start → docker cp → wait → logs`，job 打成 tar 拷到容器根目录再解到 `/tmp/job`：
+「宿主进程直跑」和「容器内 + docker.sock」两种部署都成立，也不要求宿主与容器共享路径。
+
+两个容易踩的点（都已经过实测）：
+
+- **不能用 `docker run -i`**：socket-proxy 不代理 attach 的 hijack 连接，会一直挂到预算超时。
+- **不能 cp 到 `/tmp`**：`--tmpfs /tmp` 在启动后挂载，会盖住拷进镜像层的内容；tar 要放根目录。
+
+### 还没解决的边界
+
+沙箱挡住网络、越权文件、资源超限，但提交代码仍与 harness 跑在**同一个 Python 进程**里。
+理论上能通过 `os.write(1, ...)` 伪造结果行之类的做法钻空子，这不是容器能拦的。
+真要跑对抗性提交，下一步是把 `solve` 拆到独立 worker 进程（父进程只收管道、负责判题与收口），
+这一步还没做，别把当前 `pass_rate` 当成防作弊成绩对外承诺。
+
+### 自检
+
+```bash
+curl http://127.0.0.1:8000/api/eval/games/shortest-path/problem
+# 默认部署：提交参考解返回 status=ok、passed=10、mode=local
+# 启用 eval 覆盖后：mode=docker
+```
+
 
 ## 不做的事
 

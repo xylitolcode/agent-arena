@@ -301,10 +301,12 @@ class GameKernel(Protocol):
 
 1. `POST /api/eval/games/{slug}/submissions`（公开）或 `/api/agent/games/{slug}/submissions`（Bearer）。
 2. job 目录：`harness.py` + `judge.py` + `tests/` + `solution.py` + `limits.json`。
-3. Docker：`--network none --read-only --memory/swap 256m --cpus 1 --pids-limit 64`，`/job:ro`；
-   无 Docker 时回退 `python -I` + audit hook（禁 socket/子进程/越界写）。
-4. harness 逐用例计时（`SIGALRM`）、跑 `judge.is_correct`、测峰值 RSS，最后输出
-   `ARENA_EVAL_RESULT {status,cases,passed,total,pass_rate,time_ms,mem_mb}`。
+3. Docker：`--network none --cap-drop ALL --no-new-privileges --memory/swap 256m --cpus 1 --pids-limit 64`，
+   job 打 tar → 拷进容器根目录 → 解到 tmpfs（不绑宿主路径，控制面容器内也能用）；
+   无 Docker 时回退 `python -I -B` + audit hook（禁 socket/子进程/越界写）+ rlimit。
+4. 沙箱只拿 `inputs.json` + `solution.py`，跑 `solve` 回输出；harness 逐用例计时（`SIGALRM`）、
+   测峰值 RSS，输出 `ARENA_EVAL_RESULT {status,cases,total,time_ms,mem_mb}`。
+   **隐藏用例期望值与 `judge.py` 不进沙箱**，判题在 control-plane 侧完成（`_score`）。
 5. 落 `eval_submissions`，日志写 `matches/eval/<id>.json`；源码只库内留存，公开响应不回传。
 
 ### 排名与可见性

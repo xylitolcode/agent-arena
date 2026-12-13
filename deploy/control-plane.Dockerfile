@@ -7,6 +7,12 @@
 
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
+# 默认不带 docker CLI：镜像瘦、不带宿主 root 能力。
+# 需要提交评测走容器主路径时，用 deploy/docker-compose.eval.yml 以 WITH_DOCKER_CLI=1 重建。
+ARG WITH_DOCKER_CLI=0
+ARG DOCKER_CLI_VERSION=27.5.1
+ARG DOCKER_CLI_ARCH=x86_64
+
 ENV UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
     UV_NO_DEV=1 \
@@ -28,6 +34,14 @@ WORKDIR /app/control-plane
 
 # 仅装运行依赖（--no-dev），本地路径包一并解析
 RUN uv sync --no-dev
+
+# 可选：静态 docker CLI（只有 opt-in 评测覆盖编排才需要）
+RUN if [ "$WITH_DOCKER_CLI" = "1" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && \
+      curl -fsSL "https://download.docker.com/linux/static/stable/${DOCKER_CLI_ARCH}/docker-${DOCKER_CLI_VERSION}.tgz" \
+        | tar -xz -C /tmp && mv /tmp/docker/docker /usr/local/bin/docker && \
+      apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* /tmp/docker; \
+    fi
 
 EXPOSE 8000
 
