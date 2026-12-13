@@ -12,6 +12,7 @@ os.environ.setdefault("ARENA_EVAL_MIN_INTERVAL_S", "0")
 os.environ.setdefault("ARENA_EVAL_WINDOW_LIMIT", "1000")
 
 from fastapi.testclient import TestClient
+from sqlalchemy import or_
 
 from control_plane.main import app
 from control_plane.models.db import SessionLocal, init_db
@@ -30,9 +31,9 @@ client = TestClient(app)
 
 def _cleanup() -> None:
     with SessionLocal() as db:
-        db.query(EvalSubmission).filter(EvalSubmission.name.like("selftest-%")).delete(
-            synchronize_session=False
-        )
+        db.query(EvalSubmission).filter(
+            or_(EvalSubmission.name.like("selftest-%"), EvalSubmission.name == "trial")
+        ).delete(synchronize_session=False)
         db.commit()
 
 
@@ -123,6 +124,31 @@ def test_submit_and_ranking() -> None:
                        json={"name": "", "source": SOURCE}).status_code == 400
 
 
+def test_trial() -> None:
+    """试跑：回指标与 cases，但不落库、不上榜、不加 attempts。"""
+    with SessionLocal() as db:
+        before = db.query(EvalSubmission).count()
+    r = client.post(f"/api/eval/games/{SLUG}/trials", json={"source": SOURCE}).json()
+    assert r["dry_run"] is True and r["pass_rate"] == 1.0
+    assert len(r["cases"]) == 10 and r["time_ms"] > 0
+    assert client.post(f"/api/eval/games/{SLUG}/trials",
+                       json={"source": "def nope(): pass"}).json()["status"] == "build_failed"
+
+    tok = client.post("/api/agent/register", json={"handle": "selftest-trial"}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    t = client.post(f"/api/agent/games/{SLUG}/trials",
+                    json={"name": "trial-1", "source": WRONG}, headers=h).json()
+    assert t["dry_run"] is True and t["pass_rate"] == 0.2
+    assert client.post(f"/api/agent/games/{SLUG}/trials",
+                       json={"source": SOURCE}).status_code == 401
+
+    with SessionLocal() as db:
+        assert db.query(EvalSubmission).count() == before, "试跑不应写库"
+    cap = next(x for x in client.get("/api/agent/capabilities").json()["games"]
+               if x["slug"] == SLUG)
+    assert cap["submit"]["trial_url"].endswith("/trials")
+
+
 def test_throttle() -> None:
     old_interval, old_limit = eval_service._MIN_INTERVAL_S, eval_service._WINDOW_LIMIT
     eval_service._MIN_INTERVAL_S, eval_service._WINDOW_LIMIT = 5.0, 1000
@@ -206,6 +232,7 @@ def main() -> None:
     test_manifest()
     test_problem_has_no_hidden_tests()
     test_submit_and_ranking()
+    test_trial()
     test_throttle()
     test_agent_channel()
     test_sandbox_guards()

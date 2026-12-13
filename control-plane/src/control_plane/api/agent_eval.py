@@ -14,11 +14,30 @@ class AgentEvalSubmitRequest(BaseModel):
     source: str
 
 
+class AgentEvalTrialRequest(BaseModel):
+    name: str = "trial"
+    source: str
+
+
 @router.post("/games/{slug}/submissions", status_code=201)
 def submit(slug: str, req: AgentEvalSubmitRequest, owner: str = Depends(current_owner)) -> dict:
     try:
         agent_budget.check_time(owner)
         return eval_service.submit(slug, owner, req.name, req.source)
+    except BudgetExhausted as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except eval_service.EvalRateLimited as e:
+        raise HTTPException(status_code=429, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/games/{slug}/trials")
+def trial(slug: str, req: AgentEvalTrialRequest, owner: str = Depends(current_owner)) -> dict:
+    """试跑：跑隐藏用例回指标与 cases，但不落库、不上榜、不计 attempts。"""
+    try:
+        agent_budget.check_time(owner)
+        return eval_service.submit(slug, owner, req.name, req.source, dry_run=True)
     except BudgetExhausted as e:
         raise HTTPException(status_code=409, detail=str(e))
     except eval_service.EvalRateLimited as e:

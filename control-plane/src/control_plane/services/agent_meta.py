@@ -58,6 +58,7 @@ def capabilities() -> dict:
             submit = {
                 "method": "POST",
                 "url": f"/api/agent/games/{g['slug']}/submissions",
+                "trial_url": f"/api/agent/games/{g['slug']}/trials",
                 "language": m.backend.eval.language,
                 "entrypoint": m.backend.eval.entrypoint,
                 "time_limit_ms": m.backend.eval.time_limit_ms,

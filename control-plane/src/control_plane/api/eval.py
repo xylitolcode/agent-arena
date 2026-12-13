@@ -14,6 +14,11 @@ class EvalSubmitRequest(BaseModel):
     source: str
 
 
+class EvalTrialRequest(BaseModel):
+    name: str = "trial"
+    source: str
+
+
 @router.get("/games/{slug}/problem")
 def get_problem(slug: str) -> dict:
     try:
@@ -27,6 +32,17 @@ def submit(slug: str, req: EvalSubmitRequest) -> dict:
     """Web 端提交：owner 固定 local；Agent 走 /api/agent/... 带 token 的通道。"""
     try:
         return eval_service.submit(slug, OWNER, req.name, req.source)
+    except eval_service.EvalRateLimited as e:
+        raise HTTPException(status_code=429, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/games/{slug}/trials")
+def trial(slug: str, req: EvalTrialRequest) -> dict:
+    """试跑：跑隐藏用例但不落库、不上榜。调参阶段用这个。"""
+    try:
+        return eval_service.submit(slug, OWNER, req.name, req.source, dry_run=True)
     except eval_service.EvalRateLimited as e:
         raise HTTPException(status_code=429, detail=str(e))
     except ValueError as e:

@@ -79,10 +79,16 @@ def _view(row: EvalSubmission, include_cases: bool = False) -> dict:
     return data
 
 
-def submit(game_slug: str, owner_id: str, name: str, source: str) -> dict:
-    """同步评测一次提交。异常只抛 ValueError（参数/题目问题），沙箱错误落 status。"""
+def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool = False) -> dict:
+    """同步评测一次提交。异常只抛 ValueError（参数/题目问题），沙箱错误落 status。
+
+    dry_run=True 是试跑：照跑隐藏用例，回同样的指标与 cases，但不落库、不上榜。
+    调参阶段用它，别拿正式提交当试错。
+    """
     m = _manifest(game_slug)
     name = (name or "").strip()
+    if dry_run and not name:
+        name = "trial"
     if not 1 <= len(name) <= 64:
         raise ValueError("name 长度需在 1..64")
     if not source or not source.strip():
@@ -94,8 +100,23 @@ def submit(game_slug: str, owner_id: str, name: str, source: str) -> dict:
     if pkg is None:
         raise ValueError(f"找不到游戏包目录: {game_slug}")
 
-    _throttle(owner_id)
+    _throttle(f"{owner_id}:dry" if dry_run else owner_id)
     out = run_eval(pkg, m.backend.eval, m.backend.judge, source)
+
+    if dry_run:
+        return {
+            "dry_run": True,
+            "game_slug": game_slug,
+            "name": name,
+            "status": out.status,
+            "passed": out.passed,
+            "total": out.total,
+            "pass_rate": out.pass_rate,
+            "time_ms": out.time_ms,
+            "mem_mb": out.mem_mb,
+            "mode": out.mode,
+            "cases": out.cases,
+        }
 
     submission_id = "e_" + uuid.uuid4().hex[:12]
     cases = out.cases

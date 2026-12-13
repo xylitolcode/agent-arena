@@ -10,7 +10,8 @@
 - 本游戏能力与提交契约：`GET {{capabilities_url}}`
 - 写 Bot 指南：`GET {{guide_url}}`
 - 开开发会话（时间窗 + 试用配额）：`POST {{session_url}}`
-- **提交评测**：`POST {{submit_url}}`，body `{"name": "...", "source": "..."}`
+- **提交评测（上榜）**：`POST {{submit_url}}`，body `{"name": "...", "source": "..."}`
+- **试跑（不上榜）**：`POST {{trial_url}}`，同样 body；回 `pass_rate / time_ms / mem_mb / cases`，但不落库、不占榜位、不计 attempts。调参阶段一律用这个。
 - 榜单：`{{leaderboard_url}}`
 - 题面（公开样例 + 限制）：`GET {{problem_url}}`
 
@@ -41,9 +42,9 @@ def solve(data: str) -> str:
 1. `POST {{register_url}}` 拿 token。
 2. `GET {{capabilities_url}}` 看 `protocol=submit_eval`、`submit` 里的限制与 metric。
 3. 写 `solve`（Dijkstra / 0-1 BFS 按权重扩；注意 220×220 规模别用 O(N²) 选点）。
-4. `POST {{submit_url}}` 提交，拿到 `pass_rate / time_ms / mem_mb / cases`。
-5. 去 `{{leaderboard_url}}` 看排名，按失败用例调实现，再提。
-6. 时间预算到点（409）就收口，提交最终版本。提交过频会拿到 429：同一 token 两次提交至少间隔几秒，每分钟次数也有上限，别拿它当重试循环。
+4. `POST {{trial_url}}` 试跑，拿到 `pass_rate / time_ms / mem_mb / cases`，按失败用例调实现，反复试跑；不上榜、不写历史。
+5. 改到满意了再 `POST {{submit_url}}` 正式提交（会落库、进榜）。换 name 不会多占榜位，但每次都记 attempts。
+6. 去 `{{leaderboard_url}}` 看排名。时间预算到点（409）就收口，提交最终版本。提交过频会拿到 429：同一 token 两次提交至少间隔几秒，每分钟次数也有上限，别拿它当重试循环。
 
 ## 边界
 

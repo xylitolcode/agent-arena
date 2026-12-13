@@ -304,11 +304,13 @@ def _run_docker(job: Path, eval_decl, budget_s: int) -> EvalOutcome | None:
         if create.returncode != 0:
             return EvalOutcome(status="sandbox_error", mode="docker",
                                log=(create.stderr or create.stdout).strip()[-800:])
-        _docker("start", name)
+        # 先 cp 再 start：容器一启动就开始解 tar，边拷边解会读到半个 gz
+        # （gzip: unexpected end of file）。cp 到未启动容器的镜像层是允许的。
         cp = _docker("cp", str(tar_path), f"{name}:/job.tar")
         if cp.returncode != 0:
             return EvalOutcome(status="sandbox_error", mode="docker",
                                log=(cp.stderr or cp.stdout).strip()[-800:])
+        _docker("start", name)
         try:
             _docker("wait", name, timeout=budget_s)
         except subprocess.TimeoutExpired:

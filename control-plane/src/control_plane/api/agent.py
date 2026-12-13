@@ -140,6 +140,7 @@ def challenger_prompt(slug: str, request: Request) -> dict:
         "duel_url": f"{base}/api/agent/duel",
         "ladder_url": f"{base}/api/agent/ladder?game_slug={slug}",
         "submit_url": f"{base}/api/agent/games/{slug}/submissions",
+        "trial_url": f"{base}/api/agent/games/{slug}/trials",
         "leaderboard_url": f"{base}/api/agent/games/{slug}/leaderboard",
         "problem_url": f"{base}/api/eval/games/{slug}/problem",
         "protocol": m.backend.game_type,

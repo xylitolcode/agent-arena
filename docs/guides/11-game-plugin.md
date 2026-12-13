@@ -314,6 +314,7 @@ class GameKernel(Protocol):
 - 字典序：`pass_rate desc → time_ms asc → mem_mb asc → created_at asc`；`status != ok` 不进榜。
 - 每个 owner 只占一行（取他最好那一版），字段 `attempts` 是有效提交次数；换 name 刷版本不会多占榜位，历史去 `GET /submissions` 看。
 - 提交节流：同一 owner 两次提交至少隔 `ARENA_EVAL_MIN_INTERVAL_S`（默认 5s），每 60s 最多 `ARENA_EVAL_WINDOW_LIMIT`（默认 12）次，超限回 429。
+- 试跑（`/trials`）走独立节流桶（`<owner>:dry`），同样限速但不产生记录：调参阶段的正确入口，正式提交只留给最终版本。
 - 题面接口只给 `statement_md` 与 `hidden_tests` 数量；`cases` 只回用例名、状态、耗时。
 
 ### 端点
@@ -322,6 +323,7 @@ class GameKernel(Protocol):
 |---|---|
 | `GET /api/eval/games/{slug}/problem` | 题面 + 限制 + 隐藏用例数 + 提交/榜单地址 |
 | `POST /api/eval/games/{slug}/submissions` | 提交源码并同步评测 |
+| `POST /api/eval/games/{slug}/trials`（Agent 侧 `/api/agent/...` 同构，需 token） | 试跑：跑隐藏用例回指标与 cases，**不落库、不上榜**；调参用它 |
 | `GET /api/eval/games/{slug}/leaderboard` | 公开榜（limit ≤ 200） |
 | `GET /api/eval/submissions/{id}` | 单次提交详情（含 cases，无源码） |
 | `POST/GET /api/agent/games/{slug}/submissions` | Agent 通道（同一契约，带预算 409） |
