@@ -20,6 +20,7 @@
     "cover": "assets/cover.svg",
     "tagline": "8×8 棋盘抢食，比谁吃得多",
     "colors": { "primary": "#4f8ef7", "board": "#1c2333" },
-    "board": "grid2d"
+    "board": "grid2d",
+    "viewer": "grid2d@1"
   }
 }

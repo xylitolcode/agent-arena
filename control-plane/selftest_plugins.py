@@ -40,6 +40,12 @@ def main() -> None:
     ro = client.get("/api/opponents?game=grid-forage").json()["opponents"]
     assert {o["name"]: o["difficulty"] for o in ro} == opp
 
+    # cover 静态下发 200，viewer 版本号随 frontend 下发
+    cv = client.get("/api/games/grid-forage/cover")
+    assert cv.status_code == 200, cv.status_code
+    assert gf["frontend"]["viewer"] == "grid2d@1"
+    assert client.get("/api/games/nope/cover").status_code == 404
+
     # capabilities 同步动作空间与内置对手
     cap = client.get("/api/agent/capabilities").json()["games"]
     cg = next(x for x in cap if x["slug"] == "grid-forage")

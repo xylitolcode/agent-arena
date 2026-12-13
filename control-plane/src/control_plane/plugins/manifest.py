@@ -48,6 +48,7 @@ class FrontendDecl(BaseModel):
     tagline: str = ""
     colors: dict = Field(default_factory=dict)
     board: str = ""  # 棋盘渲染类型：grid2d / linear / ...
+    viewer: str = ""  # 渲染器契约版本，如 "grid2d@1"，供前端兼容判断
 
 
 class GameManifest(BaseModel):

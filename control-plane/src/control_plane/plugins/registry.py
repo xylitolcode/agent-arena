@@ -87,6 +87,22 @@ def get_manifest(slug: str) -> GameManifest | None:
     return _registry().get(slug)
 
 
+def get_cover_path(slug: str) -> Path | None:
+    """定位包内 cover 文件的绝对路径；缺失返回 None。"""
+    m = _registry().get(slug)
+    if m is None or not m.frontend.cover:
+        return None
+    root = _games_root()
+    if root is None:
+        return None
+    cand = (root / slug / m.frontend.cover).resolve()
+    try:
+        cand.relative_to(root.resolve())  # 防越权 ../
+    except ValueError:
+        return None
+    return cand if cand.is_file() else None
+
+
 def _game_view(m: GameManifest) -> dict:
     return {
         "slug": m.slug,
@@ -105,5 +121,6 @@ def _game_view(m: GameManifest) -> dict:
             "tagline": m.frontend.tagline,
             "colors": m.frontend.colors,
             "board": m.frontend.board,
+            "viewer": m.frontend.viewer,
         },
     }
