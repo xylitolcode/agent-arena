@@ -7,6 +7,16 @@
 - `src/arena_runner/schema.py` —— Observation / Action Pydantic 模型（对齐 docs/guides/06）
 - `src/arena_runner/bot_client.py` —— `HTTPBotClient`（/bot/health /bot/reset /bot/act）、`InProcessBotClient`（本地 handler，注入播种 RNG）、`is_legal` 校验
 - `src/arena_runner/match.py` —— `run_match` 按 tick 循环编排，汇总 outcome，`write_replay` 落盘自包含 replay
+- `src/arena_runner/isolation.py` —— `MatchSandbox`：每局 internal 网络，bot 容器只读 + cap-drop ALL + 限额，无敏感挂载
+
+## 隔离自检
+
+```bash
+cd runner
+uv run python selftest_isolation.py
+```
+
+校验 internal 网络、只读根fs、cap-drop ALL、memory/pids 限额、无 docker.sock 挂载。
 
 ## 异常分类
 
