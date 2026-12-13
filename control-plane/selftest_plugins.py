@@ -1,0 +1,71 @@
+"""T14-1/2/3 自检：插件清单扫描注册、元数据下发、容错。
+
+`uv run python selftest_plugins.py`（在 control-plane/ 下）
+"""
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from control_plane.main import app
+from control_plane.models.db import init_db
+from control_plane.plugins import registry
+
+init_db()
+client = TestClient(app)
+
+
+def main() -> None:
+    registry.reload()
+
+    # grid-forage 被扫描注册，带难度星级/限时/前端主图/动作
+    g = registry.get_game("grid-forage")
+    assert g is not None, "grid-forage 未被扫描"
+    assert g["difficulty_stars"] == 3
+    assert g["time_limit_s"] == 200
+    assert g["actions"] == ["N", "S", "E", "W", "STAY"]
+    assert g["frontend"]["cover"] == "assets/cover.svg"
+    assert g["frontend"]["board"] == "grid2d"
+
+    # 内置 bot 按 easy/medium/hard
+    opp = {o["name"]: o["difficulty"] for o in registry.list_opponents("grid-forage")}
+    assert opp == {"tier0_random": "easy", "tier1_rule": "medium", "tier2_heuristic": "hard"}, opp
+    assert registry.get_game("no-such-game") is None
+
+    # HTTP：/api/games 带星级/限时/主图，/api/opponents 带 level
+    rg = client.get("/api/games").json()["games"]
+    gf = next(x for x in rg if x["slug"] == "grid-forage")
+    assert gf["difficulty_stars"] == 3 and gf["time_limit_s"] == 200
+    assert gf["frontend"]["cover"] == "assets/cover.svg"
+    ro = client.get("/api/opponents?game=grid-forage").json()["opponents"]
+    assert {o["name"]: o["difficulty"] for o in ro} == opp
+
+    # capabilities 同步动作空间与内置对手
+    cap = client.get("/api/agent/capabilities").json()["games"]
+    cg = next(x for x in cap if x["slug"] == "grid-forage")
+    assert cg["actions"]["values"] == ["N", "S", "E", "W", "STAY"]
+    assert cg["baseline_opponents"] == ["tier0_random", "tier1_rule", "tier2_heuristic"]
+    assert cg["difficulty_stars"] == 3
+
+    # 容错：塞一个非法清单，扫描跳过不崩，合法包仍在
+    root = Path(__file__).resolve().parents[1] / "games"
+    bad = root / "_badpkg" / "manifest.json"
+    bad.parent.mkdir(exist_ok=True)
+    bad.write_text("{ broken json", encoding="utf-8")
+    try:
+        registry.reload()
+        assert registry.get_game("grid-forage") is not None
+        assert registry.get_game("_badpkg") is None
+    finally:
+        bad.parent.rmdir() if not list(bad.parent.iterdir()) else None
+        if bad.exists():
+            bad.unlink()
+        if bad.parent.exists():
+            bad.parent.rmdir()
+
+    print("games:", [x["slug"] for x in rg])
+    print("OK: 清单扫描注册，星级/限时/主图/内置bot下发，非法包容错跳过")
+
+
+if __name__ == "__main__":
+    main()
