@@ -37,6 +37,22 @@ def load_kernel(kernel_ref: str):
     return klass()
 
 
+def load_builtin_handler(handler_ref: str):
+    """反射装载内置 bot 的动作函数（module:function），返回可调用 callable。
+
+    契约：handler(obs, rng) -> {"action": ...}，与 InProcessBotClient 一致。
+    格式错误/导入失败抛异常，由调用方回退。
+    """
+    if ":" not in handler_ref:
+        raise ValueError(f"handler 引用格式应为 module:function，收到: {handler_ref!r}")
+    module_name, fn_name = handler_ref.split(":", 1)
+    module_name, fn_name = module_name.strip(), fn_name.strip()
+    if not module_name or not fn_name:
+        raise ValueError(f"handler 引用为空: {handler_ref!r}")
+    module = importlib.import_module(module_name)
+    return getattr(module, fn_name)
+
+
 def build_config(slug: str) -> dict:
     """合并 manifest.default_config 与 game_version；无清单回退默认。"""
     m = registry.get_manifest(slug)

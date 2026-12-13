@@ -14,7 +14,8 @@ from arena_runner import InProcessBotClient, Seat, run_match, write_replay
 from baseline_bots import BOTS
 from sqlalchemy import select
 
-from ..plugins.kernel_loader import load_game
+from ..plugins import registry
+from ..plugins.kernel_loader import load_game, load_builtin_handler
 from ..models.agent_match import AgentMatch
 from ..models.db import SessionLocal
 from .agent_bot import get_bot, get_handler
@@ -27,12 +28,26 @@ from .replay_store import record_replay
 MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches"))
 
 
-def _resolve_seat(spec: dict, owner: str) -> Seat:
+def _resolve_builtin(sid: str, game_slug: str | None):
+    """按 game_slug 从 manifest builtins 按 id 反射 handler；找不到/无 handler 返回 None。"""
+    m = registry.get_manifest(game_slug) if game_slug else None
+    if m is None:
+        return None
+    for b in m.backend.builtins:
+        if b.id == sid and b.handler:
+            return load_builtin_handler(b.handler)
+    return None
+
+
+def _resolve_seat(spec: dict, owner: str, game_slug: str | None = None) -> Seat:
     stype, sid = spec.get("type"), spec.get("id")
     if stype == "baseline":
-        if sid not in BOTS:
-            raise ValueError(f"未知基线档位: {sid}")
-        return Seat(InProcessBotClient(BOTS[sid]), name=sid, kind="baseline")
+        handler = _resolve_builtin(sid, game_slug)
+        if handler is None:
+            if sid not in BOTS:
+                raise ValueError(f"未知基线档位: {sid}")
+            handler = BOTS[sid]
+        return Seat(InProcessBotClient(handler), name=sid, kind="baseline")
     if stype == "bot":
         bot = get_bot(sid, owner)
         if bot is None:
@@ -52,7 +67,7 @@ def _play_one(seat_a: dict, seat_b: dict, seed: int, game_slug: str,
     if get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
 
-    seats = [_resolve_seat(seat_a, owner), _resolve_seat(seat_b, owner)]
+    seats = [_resolve_seat(seat_a, owner, game_slug), _resolve_seat(seat_b, owner, game_slug)]
     game, cfg = load_game(game_slug)
     result = run_match(game, seed, cfg, seats, deadline_ms=50)
 
@@ -159,7 +174,7 @@ def create_match(seat_a: dict, seat_b: dict, game_slug: str = "grid-forage",
     seed = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
     match_id = uuid.uuid4().hex[:12]
 
-    seats = [_resolve_seat(seat_a, owner_id), _resolve_seat(seat_b, owner_id)]
+    seats = [_resolve_seat(seat_a, owner_id, game_slug), _resolve_seat(seat_b, owner_id, game_slug)]
     game, cfg = load_game(game_slug)
     result = run_match(game, seed, cfg, seats, deadline_ms=50)
 

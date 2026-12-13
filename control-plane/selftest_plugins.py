@@ -74,6 +74,20 @@ def main() -> None:
     assert type(fb).__name__ == "GridFood", "未知 slug 应回退 GridFood"
     assert fcfg["size"] == 8
 
+    # K2：builtins.handler（module:function）反射绑定，对象与 BOTS 同一；回退路径保留
+    from baseline_bots import BOTS
+    from control_plane.services.agent_match import _resolve_builtin
+    for b in m.backend.builtins:
+        assert kernel_loader.load_builtin_handler(b.handler) is BOTS[b.id], b.id
+    assert _resolve_builtin("tier1_rule", "grid-forage") is BOTS["tier1_rule"]
+    assert _resolve_builtin("ghost", "grid-forage") is None, "未知 id 应回退"
+    assert _resolve_builtin("tier0_random", None) is None, "无 slug 走 BOTS 回退"
+    try:
+        kernel_loader.load_builtin_handler("badref")
+        raise AssertionError("非法 handler 格式应抛 ValueError")
+    except ValueError:
+        pass
+
     # 容错：塞一个非法清单，扫描跳过不崩，合法包仍在；
     # 缺必填 challenger_prompt 的合法 JSON 包同样被校验跳过
     root = Path(__file__).resolve().parents[1] / "games"
