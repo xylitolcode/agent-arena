@@ -2,7 +2,7 @@ import type { ArenaReplay, SeatOutcome } from '@/types'
 import type {
   ApiClient,
   Challenger,
-  ChallengerBot,
+  ChallengerDetail,
   ChallengeRating,
   ChallengeRequest,
   ChallengeResult,
@@ -126,7 +126,9 @@ export class MockApi implements ApiClient {
     return MOCK_CHALLENGERS
   }
 
-  async listChallengerBots(handle: string): Promise<ChallengerBot[]> {
-    return MOCK_CHALLENGER_BOTS[handle] ?? []
+  async getChallenger(handle: string): Promise<ChallengerDetail> {
+    const c = MOCK_CHALLENGERS.find((x) => x.handle === handle)
+    if (!c) throw new Error('challenger not found')
+    return { ...c, bots: MOCK_CHALLENGER_BOTS[handle] ?? [] }
   }
 }

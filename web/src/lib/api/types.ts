@@ -118,7 +118,7 @@ export interface LiveSessionInfo {
   seats: LiveSeatInfo[]
 }
 
-// ---- 挑战者(Agent) 概览：公开只读（对齐老金 MS-016 / T13-1）----
+// ---- 挑战者(Agent) 概览：公开只读（对齐老金 MS-016 / T13-1 实际字段）----
 export interface Challenger {
   handle: string
   owner_id: string
@@ -126,10 +126,15 @@ export interface Challenger {
   bot_total: number
   bot_active: number
   primary_bot_name: string | null
+  primary_bot_id: string | null
   rating: number | null
-  w: number | null
-  l: number | null
-  d: number | null
+  wins: number | null
+  losses: number | null
+  draws: number | null
+  played: number | null
+  dev_seconds: number | null
+  speed_bonus: number
+  combined: number
 }
 
 export interface ChallengerBot {
@@ -141,8 +146,17 @@ export interface ChallengerBot {
   build_status: string // queued | building | built | failed
   lifecycle_status: string // active | retired
   is_primary: boolean
+  parent_id: string
   created_at: string
   rating: number | null
+  wins: number | null
+  losses: number | null
+  draws: number | null
+  played: number | null
+}
+
+export interface ChallengerDetail extends Challenger {
+  bots: ChallengerBot[]
 }
 
 // ---- M5 Live WS 帧（对齐真实后端：players 用 pos:[x,y]，food 为 [x,y] 数组）----
@@ -210,5 +224,5 @@ export interface ApiClient {
   createLiveSession(req: CreateLiveSessionRequest): Promise<LiveSessionInfo>
   getLiveSession(sessionId: string): Promise<LiveSessionInfo>
   listChallengers(): Promise<Challenger[]>
-  listChallengerBots(handle: string): Promise<ChallengerBot[]>
+  getChallenger(handle: string): Promise<ChallengerDetail>
 }

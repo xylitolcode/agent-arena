@@ -1,7 +1,7 @@
 import type {
   ApiClient,
   Challenger,
-  ChallengerBot,
+  ChallengerDetail,
   ChallengeRequest,
   ChallengeResult,
   CreateLiveSessionRequest,
@@ -94,11 +94,7 @@ export class HttpApi implements ApiClient {
     return res.items ?? res.challengers ?? []
   }
 
-  async listChallengerBots(handle: string): Promise<ChallengerBot[]> {
-    const res = await request<
-      ChallengerBot[] | { items?: ChallengerBot[]; bots?: ChallengerBot[] }
-    >(`/api/challengers/${encodeURIComponent(handle)}/bots`)
-    if (Array.isArray(res)) return res
-    return res.items ?? res.bots ?? []
+  getChallenger(handle: string): Promise<ChallengerDetail> {
+    return request<ChallengerDetail>(`/api/challengers/${encodeURIComponent(handle)}`)
   }
 }
