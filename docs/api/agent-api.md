@@ -12,6 +12,7 @@
 > **P3 已落地（MS-011）**：`POST /api/agent/duel` 两 built bot 互打 N 局（1..20），奇数局互换先手，聚合到 bot_a 视角 wins/draws/losses 并回传各局明细；affect_ladder=true 时逐局写 ELO。真实 token 鉴权与频控后置（P4）。
 > **预算已落地（MS-012）**：`POST /api/agent/session` 开开发会话（time_budget_s 时间窗 + trial_budget 内置试玩局数），`GET /api/agent/session` 查剩余；到点拒绝新构建/试玩（409），对基线试玩占配额、bot-vs-bot duel 豁免；无会话记录视为 legacy 开放。真实 token 鉴权与按 key 频控后置（P4）。
 > **P4 已落地（MS-013）**：`POST /api/agent/register` 颁发 Bearer token（明文仅返回一次，库存 sha256）；除 register/capabilities 外全路由 Bearer 鉴权，owner 由 token 解析替换 local 占位，bot/对局/回放按 owner 隔离；按 owner 60s 滑动窗口 60 次频控超限 429。
+> **身份与生命周期已落地（MS-014）**：handle（挑战者平台名，用户指定）为唯一标识，register 同 handle 幂等复用同一 owner、可轮换 token；bot 支持 `DELETE /bots/{id}` 软退役（不可参战 409）、提交带 `parent_id` 生成版本链（version+1）、`PATCH /bots/{id}` 改名/设主用（同 owner 唯一主用）。
 
 - **自描述优先**：Agent 不读文档也能跑——规则、动作空间、Observation/Action schema 由接口下发，不靠人转述。
 - **异步 + 轮询**：不要求 Agent 提供 webhook；构建/对战都是提交后轮询状态，状态机明确。
