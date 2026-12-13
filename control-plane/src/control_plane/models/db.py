@@ -20,6 +20,7 @@ class Base(DeclarativeBase):
 def init_db() -> None:
     from . import ladder  # noqa: F401  注册模型
     from . import agent_bot  # noqa: F401
+    from . import agent_match  # noqa: F401
     from . import anticheat  # noqa: F401
     from . import live  # noqa: F401
     from . import replay  # noqa: F401

@@ -5,11 +5,18 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..services import agent_bot, agent_meta
+from ..services import agent_bot, agent_meta, agent_match
+from ..services.replay_store import get_replay_content
+from ..services.ladder import leaderboard
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
 OWNER = "local"
+
+
+class SeatSpec(BaseModel):
+    type: str  # baseline | bot
+    id: str
 
 
 class SubmitBotRequest(BaseModel):
@@ -18,6 +25,14 @@ class SubmitBotRequest(BaseModel):
     source: str
     language: str = "python"
     entrypoint: str = "bot.py"
+
+
+class CreateMatchRequest(BaseModel):
+    game_slug: str = "grid-forage"
+    seat_a: SeatSpec
+    seat_b: SeatSpec
+    seed: int | None = None
+    affect_ladder: bool = False
 
 
 @router.get("/capabilities")
@@ -47,3 +62,51 @@ def get_bot(bot_id: str) -> dict:
     if bot is None:
         raise HTTPException(status_code=404, detail="bot not found")
     return bot
+
+
+@router.post("/matches", status_code=201)
+def create_match(req: CreateMatchRequest) -> dict:
+    try:
+        return agent_match.create_match(
+            seat_a=req.seat_a.model_dump(),
+            seat_b=req.seat_b.model_dump(),
+            game_slug=req.game_slug,
+            seed=req.seed,
+            affect_ladder=req.affect_ladder,
+            owner_id=OWNER,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        msg = str(e)
+        code = 409 if "未构建" in msg else 404
+        raise HTTPException(status_code=code, detail=msg)
+
+
+@router.get("/matches")
+def list_matches(status: str | None = None) -> dict:
+    return {"items": agent_match.list_matches(owner_id=OWNER, status=status)}
+
+
+@router.get("/matches/{match_id}")
+def get_match(match_id: str) -> dict:
+    m = agent_match.get_match(match_id, owner_id=OWNER)
+    if m is None:
+        raise HTTPException(status_code=404, detail="match not found")
+    return m
+
+
+@router.get("/matches/{match_id}/replay")
+def get_match_replay(match_id: str) -> dict:
+    if agent_match.get_match(match_id, owner_id=OWNER) is None:
+        raise HTTPException(status_code=404, detail="match not found")
+    body = get_replay_content(match_id)
+    if body is None:
+        raise HTTPException(status_code=404, detail="replay not found")
+    return body
+
+
+@router.get("/ladder")
+def agent_ladder(game_slug: str | None = None) -> dict:
+    return {"entries": leaderboard()}
+

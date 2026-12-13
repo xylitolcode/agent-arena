@@ -1,0 +1,127 @@
+"""Agent 对局服务：bot vs 基线（P1），同步跑完落记录与回放。
+
+seat 规格：{type:"baseline", id:"tier1_rule"} 或 {type:"bot", id:"b_..."}。
+"""
+from __future__ import annotations
+
+import json
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from arena_engine import GridFood
+from arena_runner import InProcessBotClient, Seat, run_match, write_replay
+from baseline_bots import BOTS
+from sqlalchemy import select
+
+from ..models.agent_match import AgentMatch
+from ..models.db import SessionLocal
+from .agent_bot import get_bot, get_handler
+from .catalog import get_game
+from .ladder import apply_result
+from .anticheat import scan_records
+from .replay_store import record_replay
+
+CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
+MATCH_DIR = Path(__file__).resolve().parents[3] / "matches"
+
+
+def _resolve_seat(spec: dict, owner: str) -> Seat:
+    stype, sid = spec.get("type"), spec.get("id")
+    if stype == "baseline":
+        if sid not in BOTS:
+            raise ValueError(f"未知基线档位: {sid}")
+        return Seat(InProcessBotClient(BOTS[sid]), name=sid, kind="baseline")
+    if stype == "bot":
+        bot = get_bot(sid, owner)
+        if bot is None:
+            raise LookupError(f"bot 不存在: {sid}")
+        if bot["build_status"] != "built":
+            raise LookupError(f"bot 未构建完成: {sid}")
+        handler = get_handler(sid)
+        return Seat(InProcessBotClient(handler), name=sid, kind="user")
+    raise ValueError(f"非法对手类型: {stype}")
+
+
+def create_match(seat_a: dict, seat_b: dict, game_slug: str = "grid-forage",
+                 seed: int | None = None, affect_ladder: bool = False,
+                 owner_id: str = "local") -> dict:
+    if get_game(game_slug) is None:
+        raise ValueError(f"未知游戏: {game_slug}")
+
+    seed = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
+    match_id = uuid.uuid4().hex[:12]
+
+    seats = [_resolve_seat(seat_a, owner_id), _resolve_seat(seat_b, owner_id)]
+    result = run_match(GridFood(), seed, CONFIG, seats, deadline_ms=50)
+
+    os.makedirs(MATCH_DIR, exist_ok=True)
+    replay_key = f"matches/{match_id}.json"
+    write_replay(result.replay, os.path.join(MATCH_DIR, f"{match_id}.json"))
+    record_replay(match_id, seed, result.replay, replay_key)
+    scan_records(match_id, result.replay["turns"])
+
+    s0, s1 = result.result["scores"]
+    score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
+
+    rating = None
+    if affect_ladder:
+        rating = apply_result(seats[0].name, seats[1].name, score_a)
+
+    with SessionLocal() as session:
+        row = AgentMatch(
+            match_id=match_id,
+            owner_id=owner_id,
+            game_slug=game_slug,
+            seat_a=json.dumps(seat_a),
+            seat_b=json.dumps(seat_b),
+            status="finished",
+            seed=seed,
+            scores=json.dumps(result.result["scores"]),
+            outcomes=json.dumps(result.outcomes),
+            turns=len(result.replay["turns"]),
+            rating=json.dumps(rating) if rating else None,
+            finished_at=datetime.now(timezone.utc),
+        )
+        session.add(row)
+        session.commit()
+        return _dump(row)
+
+
+def get_match(match_id: str, owner_id: str = "local") -> dict | None:
+    with SessionLocal() as session:
+        row = session.execute(
+            select(AgentMatch).where(
+                AgentMatch.match_id == match_id, AgentMatch.owner_id == owner_id
+            )
+        ).scalar_one_or_none()
+        return _dump(row) if row else None
+
+
+def list_matches(owner_id: str = "local", status: str | None = None) -> list[dict]:
+    with SessionLocal() as session:
+        stmt = select(AgentMatch).where(AgentMatch.owner_id == owner_id)\
+            .order_by(AgentMatch.created_at.desc())
+        if status:
+            stmt = stmt.where(AgentMatch.status == status)
+        rows = session.execute(stmt).scalars().all()
+        return [_dump(r) for r in rows]
+
+
+def _dump(row: AgentMatch) -> dict:
+    return {
+        "match_id": row.match_id,
+        "game_slug": row.game_slug,
+        "status": row.status,
+        "seed": row.seed,
+        "seat_a": json.loads(row.seat_a),
+        "seat_b": json.loads(row.seat_b),
+        "scores": json.loads(row.scores),
+        "outcomes": json.loads(row.outcomes),
+        "turns": row.turns,
+        "rating": json.loads(row.rating) if row.rating else None,
+        "error": row.error,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "finished_at": row.finished_at.isoformat() if row.finished_at else None,
+    }
