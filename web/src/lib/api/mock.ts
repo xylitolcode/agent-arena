@@ -1,6 +1,8 @@
 import type { ArenaReplay, SeatOutcome } from '@/types'
 import type {
   ApiClient,
+  Challenger,
+  ChallengerBot,
   ChallengeRating,
   ChallengeRequest,
   ChallengeResult,
@@ -15,6 +17,7 @@ import type {
 } from './types'
 import { MOCK_GAMES_DATA, MOCK_LADDER, MOCK_OPPONENTS, MOCK_REPLAY_META } from '@/mocks/data'
 import { MOCK_REPLAY } from '@/mocks/replay'
+import { MOCK_CHALLENGERS, MOCK_CHALLENGER_BOTS } from '@/mocks/challengers'
 
 export class MockApi implements ApiClient {
   readonly mode = 'mock' as const
@@ -117,5 +120,13 @@ export class MockApi implements ApiClient {
         { seat_index: 1, bot_name: 'tier0_random', kind: 'baseline', status: 'ready' },
       ],
     }
+  }
+
+  async listChallengers(): Promise<Challenger[]> {
+    return MOCK_CHALLENGERS
+  }
+
+  async listChallengerBots(handle: string): Promise<ChallengerBot[]> {
+    return MOCK_CHALLENGER_BOTS[handle] ?? []
   }
 }
