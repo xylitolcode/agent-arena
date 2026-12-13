@@ -10,11 +10,13 @@ import os
 import time
 import uuid
 from collections import defaultdict, deque
+from datetime import datetime, timezone
 from pathlib import Path
 
 from ..plugins import registry
 from ..models.db import SessionLocal
 from ..models.eval_submission import EvalSubmission
+from ..models.eval_trial_usage import EvalTrialUsage
 from .eval_sandbox import run_eval
 
 MAX_SOURCE_BYTES = 200_000
@@ -33,6 +35,72 @@ _submit_hits: dict[str, deque] = defaultdict(deque)
 
 class EvalRateLimited(Exception):
     """提交过频，路由映射 429。"""
+
+
+# 正式提交后的冷却：同一 owner 在冷却期内既不能试跑也不能再提交。
+# 默认 600s（10 分钟），自检/联调可用 ARENA_EVAL_COOLDOWN_S=0 关掉。
+_COOLDOWN_S = int(os.environ.get("ARENA_EVAL_COOLDOWN_S", "600"))
+
+
+class EvalLocked(Exception):
+    """冷却中或试跑额度用尽，路由映射 429。"""
+
+
+def _last_submission_at(owner_id: str, game_slug: str):
+    with SessionLocal() as db:
+        return (
+            db.query(EvalSubmission.created_at)
+            .filter_by(owner_id=owner_id, game_slug=game_slug)
+            .order_by(EvalSubmission.created_at.desc())
+            .limit(1)
+            .scalar()
+        )
+
+
+def cooldown_left(owner_id: str, game_slug: str) -> int:
+    """距离下次可试跑/可提交还剩几秒，0 表示已解锁。"""
+    if _COOLDOWN_S <= 0:
+        return 0
+    last = _last_submission_at(owner_id, game_slug)
+    if last is None:
+        return 0
+    elapsed = (datetime.now(timezone.utc).replace(tzinfo=None) - last).total_seconds()
+    return max(0, int(_COOLDOWN_S - elapsed + 0.999))
+
+
+def trial_state(owner_id: str, game_slug: str, quota: int) -> tuple[int, int]:
+    """返回 (已用, 剩余)。"""
+    with SessionLocal() as db:
+        row = db.query(EvalTrialUsage).filter_by(
+            owner_id=owner_id, game_slug=game_slug
+        ).one_or_none()
+        used = row.used if row else 0
+    return used, max(0, quota - used)
+
+
+def _consume_trial(owner_id: str, game_slug: str, quota: int) -> int:
+    """扣一次试跑额度，返回扣完后的已用次数；额度用尽抛 EvalLocked。"""
+    with SessionLocal() as db:
+        row = db.query(EvalTrialUsage).filter_by(
+            owner_id=owner_id, game_slug=game_slug
+        ).one_or_none()
+        if row is None:
+            row = EvalTrialUsage(owner_id=owner_id, game_slug=game_slug, used=0)
+            db.add(row)
+        if row.used >= quota:
+            raise EvalLocked(f"试跑额度已用尽（上限 {quota} 次），正式提交后才能重新获得")
+        row.used += 1
+        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.commit()
+        return row.used
+
+
+def _reset_trial(owner_id: str, game_slug: str) -> None:
+    with SessionLocal() as db:
+        db.query(EvalTrialUsage).filter_by(
+            owner_id=owner_id, game_slug=game_slug
+        ).delete(synchronize_session=False)
+        db.commit()
 
 
 def _throttle(owner_id: str) -> None:
@@ -100,6 +168,19 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
     if pkg is None:
         raise ValueError(f"找不到游戏包目录: {game_slug}")
 
+    left = cooldown_left(owner_id, game_slug)
+    if left > 0:
+        raise EvalLocked(
+            f"提交后 {_COOLDOWN_S}s 内不能试跑或再提交，还剩 {left}s"
+        )
+
+    quota = m.backend.eval.trial_quota
+    used = None
+    if dry_run:
+        if quota <= 0:
+            raise EvalLocked("本游戏不开放试跑，请直接提交")
+        used = _consume_trial(owner_id, game_slug, quota)
+
     _throttle(f"{owner_id}:dry" if dry_run else owner_id)
     out = run_eval(pkg, m.backend.eval, m.backend.judge, source)
 
@@ -116,6 +197,9 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
             "mem_mb": out.mem_mb,
             "mode": out.mode,
             "cases": out.cases,
+            "trial_quota": quota,
+            "trial_used": used,
+            "trial_remaining": max(0, quota - used),
         }
 
     submission_id = "e_" + uuid.uuid4().hex[:12]
@@ -149,7 +233,10 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
         db.add(row)
         db.commit()
         db.refresh(row)
-        return _view(row, include_cases=True)
+        _reset_trial(owner_id, game_slug)
+        data = _view(row, include_cases=True)
+        data["cooldown_s"] = _COOLDOWN_S
+        return data
 
 
 def get_submission(submission_id: str) -> dict | None:

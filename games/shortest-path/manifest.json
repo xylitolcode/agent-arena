@@ -20,7 +20,8 @@
       "statement": "problem.md",
       "time_limit_ms": 2000,
       "memory_limit_mb": 256,
-      "metric": "pass_rate_desc,time_ms_asc,mem_mb_asc"
+      "metric": "pass_rate_desc,time_ms_asc,mem_mb_asc",
+      "trial_quota": 12
     },
     "default_config": {
       "time_limit_ms": 2000,

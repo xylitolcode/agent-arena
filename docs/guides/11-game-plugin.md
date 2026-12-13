@@ -315,6 +315,8 @@ class GameKernel(Protocol):
 - 每个 owner 只占一行（取他最好那一版），字段 `attempts` 是有效提交次数；换 name 刷版本不会多占榜位，历史去 `GET /submissions` 看。
 - 提交节流：同一 owner 两次提交至少隔 `ARENA_EVAL_MIN_INTERVAL_S`（默认 5s），每 60s 最多 `ARENA_EVAL_WINDOW_LIMIT`（默认 12）次，超限回 429。
 - 试跑（`/trials`）走独立节流桶（`<owner>:dry`），同样限速但不产生记录：调参阶段的正确入口，正式提交只留给最终版本。
+- 试跑有**额度**：`manifest.backend.eval.trial_quota`（默认 10，0..200）按 owner+game 计，每次响应回 `trial_quota / trial_used / trial_remaining`，用尽回 429；
+- **提交后冷却**：同一 owner 一次成功提交即清零试跑额度并进入 `ARENA_EVAL_COOLDOWN_S`（默认 600s）冷却，期间试跑与再次提交都回 429，`detail` 带剩余秒数，提交响应里也有 `cooldown_s`。
 - 题面接口只给 `statement_md` 与 `hidden_tests` 数量；`cases` 只回用例名、状态、耗时。
 
 ### 端点

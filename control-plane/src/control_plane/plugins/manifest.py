@@ -42,6 +42,10 @@ class EvalDecl(BaseModel):
     time_limit_ms: int = Field(default=2000, ge=100)   # 单用例墙钟上限
     memory_limit_mb: int = Field(default=256, ge=32)   # 沙箱内存上限
     metric: Literal["pass_rate_desc,time_ms_asc,mem_mb_asc"] = "pass_rate_desc,time_ms_asc,mem_mb_asc"
+    trial_quota: int = Field(
+        default=10, ge=0, le=200,
+        description="每轮（一次正式提交之间）允许的试跑次数；按难度调，0 表示禁用试跑",
+    )
 
 
 class BackendDecl(BaseModel):

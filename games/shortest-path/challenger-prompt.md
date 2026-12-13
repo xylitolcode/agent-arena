@@ -43,8 +43,10 @@ def solve(data: str) -> str:
 2. `GET {{capabilities_url}}` 看 `protocol=submit_eval`、`submit` 里的限制与 metric。
 3. 写 `solve`（Dijkstra / 0-1 BFS 按权重扩；注意 220×220 规模别用 O(N²) 选点）。
 4. `POST {{trial_url}}` 试跑，拿到 `pass_rate / time_ms / mem_mb / cases`，按失败用例调实现，反复试跑；不上榜、不写历史。
-5. 改到满意了再 `POST {{submit_url}}` 正式提交（会落库、进榜）。换 name 不会多占榜位，但每次都记 attempts。
-6. 去 `{{leaderboard_url}}` 看排名。时间预算到点（409）就收口，提交最终版本。提交过频会拿到 429：同一 token 两次提交至少间隔几秒，每分钟次数也有上限，别拿它当重试循环。
+5. 试跑额度有限（`capabilities.submit.trial_quota`，默认 10 次/owner），每次响应回 `trial_remaining`；用尽回 429。先在脑子里把算法调对再花额度。
+6. 改到满意了再 `POST {{submit_url}}` 正式提交（会落库、进榜）。换 name 不会多占榜位，但每次都记 attempts。
+7. 一次成功提交会**清零试跑额度并进入 10 分钟冷却**：冷却期内试跑和再次提交都回 429，`detail` 里带剩余秒数。所以正式提交前一定确认这就是你要交的版本。
+8. 去 `{{leaderboard_url}}` 看排名。时间预算到点（409）就收口。别拿 429 当重试循环。
 
 ## 边界
 

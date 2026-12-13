@@ -28,6 +28,7 @@ def init_db() -> None:
     from . import live  # noqa: F401
     from . import replay  # noqa: F401
     from . import eval_submission  # noqa: F401
+    from . import eval_trial_usage  # noqa: F401
     Base.metadata.create_all(engine)
     _ensure_columns()
 

@@ -10,6 +10,7 @@ from pathlib import Path
 # 自检会连续提交，先关掉节流；节流本身另有专项用例
 os.environ.setdefault("ARENA_EVAL_MIN_INTERVAL_S", "0")
 os.environ.setdefault("ARENA_EVAL_WINDOW_LIMIT", "1000")
+os.environ.setdefault("ARENA_EVAL_COOLDOWN_S", "0")
 
 from fastapi.testclient import TestClient
 from sqlalchemy import or_
@@ -152,6 +153,53 @@ def test_trial() -> None:
     assert cap["submit"]["trial_url"].endswith("/trials")
 
 
+def test_limits() -> None:
+    """试跑额度（manifest 定义）+ 提交后冷却：既锁试跑也锁提交。"""
+    cap = next(x for x in client.get("/api/agent/capabilities").json()["games"]
+               if x["slug"] == SLUG)
+    quota = cap["submit"]["trial_quota"]
+    assert quota >= 1
+
+    tok = client.post("/api/agent/register", json={"handle": "selftest-quota"}).json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    # 额度每用一个减一，用尽后 429
+    for i in range(quota):
+        r = client.post(f"/api/agent/games/{SLUG}/trials",
+                        json={"source": WRONG}, headers=h)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["trial_quota"] == quota and body["trial_used"] == i + 1
+        assert body["trial_remaining"] == quota - i - 1
+    assert client.post(f"/api/agent/games/{SLUG}/trials",
+                       json={"source": WRONG}, headers=h).status_code == 429
+
+    # 正式提交拿到记录，并重置额度
+    sub = client.post(f"/api/agent/games/{SLUG}/submissions",
+                      json={"name": "after-quota", "source": SOURCE}, headers=h)
+    assert sub.status_code == 201, sub.text
+    assert sub.json()["cooldown_s"] == eval_service._COOLDOWN_S
+    back = client.post(f"/api/agent/games/{SLUG}/trials",
+                       json={"source": SOURCE}, headers=h).json()
+    assert back["trial_used"] == 1 and back["trial_remaining"] == quota - 1
+
+    # 冷却期：试跑和提交都锁，同一个 token 也拦
+    old = eval_service._COOLDOWN_S
+    eval_service._COOLDOWN_S = 600
+    try:
+        tok2 = client.post("/api/agent/register", json={"handle": "selftest-cooldown"}).json()["token"]
+        h2 = {"Authorization": f"Bearer {tok2}"}
+        assert client.post(f"/api/agent/games/{SLUG}/submissions",
+                           json={"name": "cd", "source": SOURCE}, headers=h2).status_code == 201
+        t = client.post(f"/api/agent/games/{SLUG}/trials",
+                        json={"source": SOURCE}, headers=h2)
+        assert t.status_code == 429 and "还剩" in t.json()["detail"], t.text
+        s = client.post(f"/api/agent/games/{SLUG}/submissions",
+                        json={"name": "cd2", "source": SOURCE}, headers=h2)
+        assert s.status_code == 429 and "还剩" in s.json()["detail"], s.text
+    finally:
+        eval_service._COOLDOWN_S = old
+
+
 def test_throttle() -> None:
     old_interval, old_limit = eval_service._MIN_INTERVAL_S, eval_service._WINDOW_LIMIT
     eval_service._MIN_INTERVAL_S, eval_service._WINDOW_LIMIT = 5.0, 1000
@@ -236,6 +284,7 @@ def main() -> None:
     test_problem_has_no_hidden_tests()
     test_submit_and_ranking()
     test_trial()
+    test_limits()
     test_throttle()
     test_agent_channel()
     test_sandbox_guards()

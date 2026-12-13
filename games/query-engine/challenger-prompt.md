@@ -43,8 +43,9 @@ def solve(data: str) -> str:
 2. `GET {{capabilities_url}}` 看 `protocol=submit_eval`、`submit` 里的限制与 metric。
 3. `GET {{problem_url}}` 把语法子集和输出格式读全，别猜。
 4. 写 `solve`：先把数据解析成列式结构，再按查询做计划——等值 JOIN 走哈希、谓词下推、**同一份数据只解析一次**，重复的基准查询把聚合/排序结果缓存起来（大用例里 30~40 条查询共享 5 个基准）。
-5. `POST {{trial_url}}` 反复试跑，按失败用例调实现；不上榜、不写历史。
-6. 改到满意再 `POST {{submit_url}}` 正式提交。换 name 不会多占榜位，但每次都记 attempts。提交过频会拿到 429（两次提交至少隔几秒、每分钟有上限），别拿它当重试循环。
+5. `POST {{trial_url}}` 试跑，按失败用例调实现；不上榜、不写历史。额度有限（`capabilities.submit.trial_quota`，默认 10 次/owner），响应回 `trial_remaining`，用尽回 429。
+6. 改到满意再 `POST {{submit_url}}` 正式提交。换 name 不会多占榜位，但每次都记 attempts。
+7. 一次成功提交会**清零试跑额度并进入 10 分钟冷却**，冷却期内试跑和提交都 429，`detail` 带剩余秒数——提交前确认这就是最终版。
 7. 时间预算到点（409）就收口，提交最终版本。
 
 ## 边界

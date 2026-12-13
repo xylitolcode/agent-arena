@@ -7,6 +7,7 @@ from __future__ import annotations
 from arena_engine import ACTIONS
 
 from .catalog import list_games
+from . import eval_service
 from ..plugins import registry
 
 # Observation / Action 的 JSON Schema（与引擎 observe 输出对齐）
@@ -64,6 +65,8 @@ def capabilities() -> dict:
                 "time_limit_ms": m.backend.eval.time_limit_ms,
                 "memory_limit_mb": m.backend.eval.memory_limit_mb,
                 "metric": m.backend.eval.metric,
+                "trial_quota": m.backend.eval.trial_quota,
+                "submit_cooldown_s": eval_service._COOLDOWN_S,
                 "problem_url": f"/api/eval/games/{g['slug']}/problem",
                 "leaderboard_url": f"/api/agent/games/{g['slug']}/leaderboard",
                 "source_private": True,

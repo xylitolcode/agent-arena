@@ -26,6 +26,8 @@ def submit(slug: str, req: AgentEvalSubmitRequest, owner: str = Depends(current_
         return eval_service.submit(slug, owner, req.name, req.source)
     except BudgetExhausted as e:
         raise HTTPException(status_code=409, detail=str(e))
+    except eval_service.EvalLocked as e:
+        raise HTTPException(status_code=429, detail=str(e))
     except eval_service.EvalRateLimited as e:
         raise HTTPException(status_code=429, detail=str(e))
     except ValueError as e:
@@ -40,6 +42,8 @@ def trial(slug: str, req: AgentEvalTrialRequest, owner: str = Depends(current_ow
         return eval_service.submit(slug, owner, req.name, req.source, dry_run=True)
     except BudgetExhausted as e:
         raise HTTPException(status_code=409, detail=str(e))
+    except eval_service.EvalLocked as e:
+        raise HTTPException(status_code=429, detail=str(e))
     except eval_service.EvalRateLimited as e:
         raise HTTPException(status_code=429, detail=str(e))
     except ValueError as e:

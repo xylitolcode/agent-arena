@@ -54,6 +54,8 @@ WEB_PORT=8081 docker compose -f docker-compose.yml up -d web
 | `ARENA_PUBLIC_BASE_URL` | `http://127.0.0.1:8000` | 挑战者提示词里下发的对外地址。反代把 Host 改写成不带端口时靠它兜底；agent 跑在别的机器就改成可访问的地址 |
 | `ARENA_EVAL_MIN_INTERVAL_S` | `5` | 同一 owner 两次提交的最小间隔秒数，`0` 关闭节流 |
 | `ARENA_EVAL_WINDOW_LIMIT` | `12` | 同一 owner 每 60s 的提交次数上限；超限接口回 429 |
+| `ARENA_EVAL_COOLDOWN_S` | `600` | 同一 owner 成功提交后，试跑与再次提交的冷却秒数；冷却内回 429 并带剩余秒数 |
+| `ARENA_EVAL_PUBLIC_SOURCE` | `1` | 是否开放 `GET /api/eval/submissions/{id}/source` 给网页看提交源码；`0` 关闭 |
 | `DOCKER_HOST` | 空 | 仅 opt-in 评测覆盖编排注入，指向 socket-proxy |
 | `HOST_PORT` | `8000` | 宿主发布端口（仅 compose 端口映射用） |
 
@@ -118,7 +120,12 @@ docker compose -f docker-compose.yml -f docker-compose.eval.yml up -d --build co
 2. 给 control-plane 注入 `DOCKER_HOST=tcp://docker-socket-proxy:2375`、`ARENA_EVAL_MODE=docker`。
 3. 用 `WITH_DOCKER_CLI=1` 重建镜像，安装静态 docker CLI（约 60MB）。
 
-回退：`docker compose -f docker-compose.yml up -d --build control-plane`。
+**之后所有重建 control-plane 的命令都要带上 `-f docker-compose.eval.yml`**，包括只改代码的
+`up -d --build control-plane`。漏掉覆盖文件会按默认镜像重建（无 docker CLI、无 `DOCKER_HOST`），
+`ARENA_EVAL_MODE=docker` 也随之失效，评测静默退回 `local`——接口照常返回结果，只是没了隔离。
+
+回退到 `local`：`docker compose -f docker-compose.yml up -d --build control-plane`（同样需要重建镜像，
+否则旧镜像里仍装着 docker CLI）。
 
 **风险要讲清楚**：能创建容器 ≈ 宿主 root（创建容器时可以绑定宿主任意目录）。socket-proxy
 只是把口子收窄，不是隔离。共享机器、多租户、给别人开账号的环境别开；自己的开发机/单机演示，
