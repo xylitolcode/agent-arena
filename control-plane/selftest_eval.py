@@ -84,6 +84,9 @@ def test_submit_and_ranking() -> None:
     detail = client.get(f"/api/eval/submissions/{g['submission_id']}")
     assert detail.status_code == 200 and "source" not in detail.text and detail.json()["cases"]
 
+    src = client.get(f"/api/eval/submissions/{g['submission_id']}/source").json()
+    assert "def solve" in src["source"] and src["time_ms"] > 0
+
     board = client.get(f"/api/eval/games/{SLUG}/leaderboard").json()["entries"]
     assert [e["rank"] for e in board] == list(range(1, len(board) + 1))
     assert len({e["owner"] for e in board}) == len(board), "同一 owner 应只占一行"

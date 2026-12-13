@@ -1,4 +1,6 @@
-"""公开评测接口：题面、提交、榜单、提交详情（不含源码）。"""
+"""公开评测接口：题面、提交、试跑、榜单、提交详情（不含源码）、源码学习视图。"""
+import os
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -57,6 +59,17 @@ def leaderboard(slug: str, limit: int = 100) -> dict:
 @router.get("/submissions/{submission_id}")
 def submission(submission_id: str) -> dict:
     row = eval_service.get_submission(submission_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="submission not found")
+    return row
+
+
+@router.get("/submissions/{submission_id}/source")
+def submission_source(submission_id: str) -> dict:
+    """网页端学习用：读一条提交的源码。`ARENA_EVAL_PUBLIC_SOURCE=0` 可关掉。"""
+    if os.environ.get("ARENA_EVAL_PUBLIC_SOURCE", "1") in ("0", "false", "False"):
+        raise HTTPException(status_code=404, detail="source hidden")
+    row = eval_service.get_source(submission_id)
     if row is None:
         raise HTTPException(status_code=404, detail="submission not found")
     return row

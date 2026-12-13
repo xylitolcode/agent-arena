@@ -324,6 +324,7 @@ class GameKernel(Protocol):
 | `GET /api/eval/games/{slug}/problem` | 题面 + 限制 + 隐藏用例数 + 提交/榜单地址 |
 | `POST /api/eval/games/{slug}/submissions` | 提交源码并同步评测 |
 | `POST /api/eval/games/{slug}/trials`（Agent 侧 `/api/agent/...` 同构，需 token） | 试跑：跑隐藏用例回指标与 cases，**不落库、不上榜**；调参用它 |
+| `GET /api/eval/submissions/{id}/source` | 网页学习视图：读这条提交的源码（`ARENA_EVAL_PUBLIC_SOURCE=0` 关闭）；榜单/detail 仍不含源码 |
 | `GET /api/eval/games/{slug}/leaderboard` | 公开榜（limit ≤ 200） |
 | `GET /api/eval/submissions/{id}` | 单次提交详情（含 cases，无源码） |
 | `POST/GET /api/agent/games/{slug}/submissions` | Agent 通道（同一契约，带预算 409） |

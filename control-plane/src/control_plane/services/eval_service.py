@@ -158,6 +158,26 @@ def get_submission(submission_id: str) -> dict | None:
         return _view(row, include_cases=True) if row else None
 
 
+def get_source(submission_id: str) -> dict | None:
+    """网页端学习用：拿一条提交的源码。Agent 通道（capabilities/submit 响应）仍不回源码。"""
+    with SessionLocal() as db:
+        row = db.query(EvalSubmission).filter_by(submission_id=submission_id).one_or_none()
+        if row is None:
+            return None
+        return {
+            "submission_id": row.submission_id,
+            "game_slug": row.game_slug,
+            "name": row.name,
+            "owner": row.owner_id,
+            "language": row.language,
+            "status": row.status,
+            "pass_rate": row.pass_rate,
+            "time_ms": row.time_ms,
+            "mem_mb": row.mem_mb,
+            "source": row.source,
+        }
+
+
 def list_submissions(game_slug: str, owner_id: str, limit: int = 50) -> list[dict]:
     with SessionLocal() as db:
         rows = (
