@@ -20,6 +20,12 @@ uv run control-plane         # uvicorn 0.0.0.0:8000
 
 - `POST /api/challenge` —— body `{baseline, opponent?, affect_ladder?}`，发起一局基线对局，返回 match_id / scores / outcomes / replay_key。M3 不落 ELO。
 
+## 榜单（M4）
+
+- `models/elo.py` —— 标准 ELO（起始 1600，K=16）
+- `models/ladder.py` —— Ladder / LadderEntry 表
+- `services/ladder.py` —— 对局后更新 rating 与战绩、`leaderboard` 排名
+
 ## 探针
 
 - `GET /health` —— 进程存活，200。
