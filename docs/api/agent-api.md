@@ -9,6 +9,7 @@
 
 > **P1 已落地（MS-009）**：`GET /api/agent/capabilities`、`POST /api/agent/bots`、`GET /api/agent/bots[/{id}]`、`POST /api/agent/matches`、`GET /api/agent/matches[/{id}]`、`GET /api/agent/matches/{id}/replay`、`GET /api/agent/ladder`。进程内解释执行、同步跑完；鉴权/频控/沙箱编译/bot-vs-bot 后置。
 > **P2 已落地（MS-010）**：`POST /api/agent/bots` 构建走无网 docker 沙箱（`--network none` 拷贝显式产物 + sha256 哈希，artifact 持久化），docker 不可用回退进程内校验；build_status=queued/building/built/failed，failed 回传 build_log。镜像级构建、bot-vs-bot、鉴权频控后置。
+> **P3 已落地（MS-011）**：`POST /api/agent/duel` 两 built bot 互打 N 局（1..20），奇数局互换先手，聚合到 bot_a 视角 wins/draws/losses 并回传各局明细；affect_ladder=true 时逐局写 ELO。真实 token 鉴权与频控后置（P4）。
 
 - **自描述优先**：Agent 不读文档也能跑——规则、动作空间、Observation/Action schema 由接口下发，不靠人转述。
 - **异步 + 轮询**：不要求 Agent 提供 webhook；构建/对战都是提交后轮询状态，状态机明确。
