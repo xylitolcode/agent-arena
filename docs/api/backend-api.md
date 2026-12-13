@@ -243,29 +243,43 @@
   ]
 }
 ```
-**400**：`{ "detail": "未知游戏: xxx" / "未知对手档位: xxx" }`。
+**seats（可选，2..9 个）**：直接给席位列表，元素是 builtin 档位 id 或 `"human"`（人类/agent 通过 WS 出招）。给了 `seats` 就忽略 `seat_a`/`seat_b`，`max_players` 等于席位数：
+
+```json
+{ "game_slug": "gomoku", "seats": ["human", "gomoku_greedy"], "tick_rate_ms": 50 }
+```
+
+**400**：`{ "detail": "未知游戏: xxx" / "未知对手档位: xxx" / "席位数要在 2..9 之间" }`。
 
 **GET /api/live/sessions/{session_id}** → 同上结构；**404** `{ "detail": "session not found" }`。
 
 ### 6.2 WebSocket 订阅
 
 - **连接**：`ws://127.0.0.1:8000/ws/live/{session_id}`，未知 session_id 直接关闭（code 1008）。
-- 连接后服务端按 `tick_rate_ms` 节奏推送 `state`，间或 `event`，终局推 `end` 后关闭。
-
-**服务端 → 客户端 帧**
-```json
-{ "type": "joined", "session_id": "5c206347d254", "seat": 0 }
-{ "type": "state", "tick": 12, "you": 0, "players": [...], "food": [...], "ts": 1734177600 }
-{ "type": "event", "tick": 12, "events": ["seat0 ate food"] }
-{ "type": "end", "scores": [14, 2], "outcomes": ["win", "loss"], "stop": "full_time" }
-```
+- 一个 session 只有一份对局状态，所有连接共享：第一个连上的人把对局跑起来，后面的只订阅，不会重置对局；中途加入从当前 tick 续看，终局只广播一次 `end`。
+- **帧按座位生成**：`you` 是这条连接的座位号，帧内容是该座位的可见信息。观战者看默认视角（seat 0）；隐藏信息游戏（扑克底牌）靠这个只把私有信息发给本人。
 
 **客户端 → 服务端 帧**
 ```json
-{ "type": "join", "seat": 0 }
+{ "type": "join", "seat": 0, "role": "player" }   // 第一条帧决定身份，可省略（默认 viewer/seat0）
+{ "type": "action", "action": "H8" }             // 仅 human 席位，且必须轮到它
 { "type": "leave" }
 ```
-- `join` 收到后回 `joined`；`leave` 中断订阅。
+- `role="player"` 认领该会话里第一个空闲的 `kind=human` 席位；认领结果以 `joined.claimed` 为准（`false` 表示席位已被人占了，只能看）。
+- `action` 不是自己回合或动作不在 `legal_actions` 里会被拒（`action_ack.accepted=false`）。
+
+**服务端 → 客户端 帧**
+```json
+{ "type": "joined", "session_id": "5c206347d254", "seat": 0, "role": "player", "claimed": true }
+{ "type": "state", "tick": 12, "you": 0, "players": [...], "food": [...], "ts": 1734177600 }
+{ "type": "event", "tick": 12, "events": ["seat0 ate food"] }
+{ "type": "your_turn", "seat": 0, "tick": 13, "legal_actions": ["A1", "..."] }
+{ "type": "action_ack", "action": "H8", "accepted": true }
+{ "type": "end", "scores": [14, 2], "outcomes": ["win", "loss"], "stop": "full_time" }
+```
+- `your_turn` 只发给认领了该席位的连接，带该座位的盘面 + `legal_actions`；**服务端此时停表等出招，不会空转刷 tick**。
+- `end` 帧每座位一份（各自视角），终局后整局落成回放，`GET /api/replays/{session_id}/content` 可取。
+- `GET /api/live/sessions/{id}` 的 `turns` 在终局后回填（取自回放表）。
 
 ---
 
