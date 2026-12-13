@@ -16,6 +16,10 @@ uv sync
 uv run control-plane         # uvicorn 0.0.0.0:8000
 ```
 
+## 挑战接口
+
+- `POST /api/challenge` —— body `{baseline, opponent?, affect_ladder?}`，发起一局基线对局，返回 match_id / scores / outcomes / replay_key。M3 不落 ELO。
+
 ## 探针
 
 - `GET /health` —— 进程存活，200。

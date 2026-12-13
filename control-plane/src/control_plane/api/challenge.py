@@ -1,0 +1,21 @@
+"""挑战接口：POST /api/challenge 发起一局基线对局。"""
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..services.challenge import challenge
+
+router = APIRouter(prefix="/api", tags=["challenge"])
+
+
+class ChallengeRequest(BaseModel):
+    baseline: str
+    opponent: str = "tier0_random"
+    affect_ladder: bool = False
+
+
+@router.post("/challenge")
+def post_challenge(req: ChallengeRequest) -> dict:
+    try:
+        return challenge(req.baseline, req.opponent, req.affect_ladder)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
