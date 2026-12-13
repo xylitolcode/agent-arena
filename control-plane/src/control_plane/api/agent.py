@@ -35,6 +35,15 @@ class CreateMatchRequest(BaseModel):
     affect_ladder: bool = False
 
 
+class DuelRequest(BaseModel):
+    game_slug: str = "grid-forage"
+    bot_a: str
+    bot_b: str
+    rounds: int = 2
+    seed: int | None = None
+    affect_ladder: bool = False
+
+
 @router.get("/capabilities")
 def get_capabilities() -> dict:
     return agent_meta.capabilities()
@@ -74,6 +83,22 @@ def create_match(req: CreateMatchRequest) -> dict:
             seed=req.seed,
             affect_ladder=req.affect_ladder,
             owner_id=OWNER,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        msg = str(e)
+        code = 409 if "未构建" in msg else 404
+        raise HTTPException(status_code=code, detail=msg)
+
+
+@router.post("/duel", status_code=201)
+def post_duel(req: DuelRequest) -> dict:
+    try:
+        return agent_match.duel(
+            bot_a=req.bot_a, bot_b=req.bot_b, rounds=req.rounds,
+            game_slug=req.game_slug, seed=req.seed,
+            affect_ladder=req.affect_ladder, owner_id=OWNER,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

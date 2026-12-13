@@ -44,6 +44,103 @@ def _resolve_seat(spec: dict, owner: str) -> Seat:
     raise ValueError(f"非法对手类型: {stype}")
 
 
+def _play_one(seat_a: dict, seat_b: dict, seed: int, game_slug: str,
+              owner: str, affect_ladder: bool) -> dict:
+    """跑一局并落库，返回归一化到 seat_a 视角的结果（含 winner: a|b|draw）。"""
+    if get_game(game_slug) is None:
+        raise ValueError(f"未知游戏: {game_slug}")
+
+    seats = [_resolve_seat(seat_a, owner), _resolve_seat(seat_b, owner)]
+    result = run_match(GridFood(), seed, CONFIG, seats, deadline_ms=50)
+
+    os.makedirs(MATCH_DIR, exist_ok=True)
+    match_id = uuid.uuid4().hex[:12]
+    replay_key = f"matches/{match_id}.json"
+    write_replay(result.replay, os.path.join(MATCH_DIR, f"{match_id}.json"))
+    record_replay(match_id, seed, result.replay, replay_key)
+    scan_records(match_id, result.replay["turns"])
+
+    s0, s1 = result.result["scores"]
+    score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
+    winner = "a" if s0 > s1 else ("b" if s1 > s0 else "draw")
+
+    rating = None
+    if affect_ladder:
+        rating = apply_result(seats[0].name, seats[1].name, score_a)
+
+    with SessionLocal() as session:
+        row = AgentMatch(
+            match_id=match_id,
+            owner_id=owner,
+            game_slug=game_slug,
+            seat_a=json.dumps(seat_a),
+            seat_b=json.dumps(seat_b),
+            status="finished",
+            seed=seed,
+            scores=json.dumps(result.result["scores"]),
+            outcomes=json.dumps(result.outcomes),
+            turns=len(result.replay["turns"]),
+            rating=json.dumps(rating) if rating else None,
+            finished_at=datetime.now(timezone.utc),
+        )
+        session.add(row)
+        session.commit()
+
+    return {
+        "match_id": match_id,
+        "seed": seed,
+        "scores": result.result["scores"],
+        "outcomes": result.outcomes,
+        "winner": winner,
+        "rating": rating,
+    }
+
+
+def duel(bot_a: str, bot_b: str, rounds: int = 2, game_slug: str = "grid-forage",
+         seed: int | None = None, affect_ladder: bool = False,
+         owner_id: str = "local") -> dict:
+    """两 built bot 互打 N 局，奇数局互换先手，聚合到 bot_a 视角 w/d/l。"""
+    if rounds < 1 or rounds > 20:
+        raise ValueError("rounds 需在 1..20")
+    base = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
+
+    games = []
+    w = d = l = 0
+    for i in range(rounds):
+        sa = {"type": "bot", "id": bot_a}
+        sb = {"type": "bot", "id": bot_b}
+        swapped = i % 2 == 1
+        if swapped:
+            sa, sb = sb, sa  # 互换先手
+        r = _play_one(sa, sb, base + i, game_slug, owner_id, affect_ladder)
+        # 归一到原始 bot_a 视角：互换局 seat_a 实为 bot_b
+        norm = {"a": "b", "b": "a", "draw": "draw"}[r["winner"]] if swapped else r["winner"]
+        if norm == "a":
+            w += 1
+        elif norm == "draw":
+            d += 1
+        else:
+            l += 1
+        games.append({
+            "match_id": r["match_id"],
+            "seed": r["seed"],
+            "first": "bot_b" if swapped else "bot_a",
+            "winner": norm,
+            "scores": r["scores"],
+        })
+
+    return {
+        "bot_a": bot_a,
+        "bot_b": bot_b,
+        "game_slug": game_slug,
+        "rounds": rounds,
+        "wins": w,
+        "draws": d,
+        "losses": l,
+        "games": games,
+    }
+
+
 def create_match(seat_a: dict, seat_b: dict, game_slug: str = "grid-forage",
                  seed: int | None = None, affect_ladder: bool = False,
                  owner_id: str = "local") -> dict:
