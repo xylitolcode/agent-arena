@@ -11,6 +11,9 @@ from control_plane.services.agent_budget import BudgetExhausted
 
 init_db()
 client = TestClient(app)
+# P4：register 取 token 挂默认头
+_tok = client.post("/api/agent/register", json={"handle": "budget"}).json()["token"]
+client.headers.update({"Authorization": f"Bearer {_tok}"})
 
 OWNER = "selftest_budget"
 A_SRC = "def handler(obs, rng=None):\n    return {'action': obs['legal_actions'][0]}\n"

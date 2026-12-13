@@ -10,6 +10,9 @@ from control_plane.main import app
 
 init_db()
 client = TestClient(app)
+# P4：register 取 token 挂默认头
+_tok = client.post("/api/agent/register", json={"handle": "duel"}).json()["token"]
+client.headers.update({"Authorization": f"Bearer {_tok}"})
 
 A_SRC = (
     "def handler(obs, rng=None):\n"
@@ -64,9 +67,12 @@ def main() -> None:
     except ValueError:
         pass
 
-    # HTTP 层：POST /duel 201 聚合，错误码 409/404/400
+    # HTTP 层：用 token owner 自提两个 bot，POST /duel 201 聚合，错误码 409/404/400
+    ha = client.post("/api/agent/bots", json={"name": "h_a", "source": A_SRC}).json()["bot_id"]
+    hb = client.post("/api/agent/bots", json={"name": "h_b", "source": B_SRC}).json()["bot_id"]
+    hf = client.post("/api/agent/bots", json={"name": "h_f", "source": BAD_SRC}).json()["bot_id"]
     r = client.post("/api/agent/duel", json={
-        "bot_a": a["bot_id"], "bot_b": b["bot_id"], "rounds": 2,
+        "bot_a": ha, "bot_b": hb, "rounds": 2,
         "seed": 7, "affect_ladder": False,
     })
     assert r.status_code == 201, r.text
@@ -75,13 +81,13 @@ def main() -> None:
     assert body["wins"] + body["draws"] + body["losses"] == 2
 
     assert client.post("/api/agent/duel", json={
-        "bot_a": bad["bot_id"], "bot_b": b["bot_id"],
+        "bot_a": hf, "bot_b": hb,
     }).status_code == 409
     assert client.post("/api/agent/duel", json={
-        "bot_a": "b_nope", "bot_b": b["bot_id"],
+        "bot_a": "b_nope", "bot_b": hb,
     }).status_code == 404
     assert client.post("/api/agent/duel", json={
-        "bot_a": a["bot_id"], "bot_b": b["bot_id"], "rounds": 0,
+        "bot_a": ha, "bot_b": hb, "rounds": 0,
     }).status_code == 400
 
     print(f"duel {a['bot_id']} vs {b['bot_id']} -> {d['wins']}W/{d['draws']}D/{d['losses']}L")

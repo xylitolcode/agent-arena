@@ -12,6 +12,10 @@ client = TestClient(app)
 
 GOOD = "def handler(obs, rng=None):\n    return {'action': obs['legal_actions'][0]}\n"
 
+# P4：先 register 取 Bearer token，受保护端点统一带
+_tok = client.post("/api/agent/register", json={"handle": "api"}).json()["token"]
+H = {"Authorization": f"Bearer {_tok}"}
+
 
 def main() -> None:
     cap = client.get("/api/agent/capabilities")
@@ -23,25 +27,25 @@ def main() -> None:
 
     r = client.post("/api/agent/bots", json={
         "game_slug": "grid-forage", "name": "greedy", "source": GOOD,
-    })
+    }, headers=H)
     assert r.status_code == 201, r.text
     bid = r.json()["bot_id"]
     assert r.json()["build_status"] == "built"
 
-    lst = client.get("/api/agent/bots")
+    lst = client.get("/api/agent/bots", headers=H)
     assert lst.status_code == 200
     assert any(b["bot_id"] == bid for b in lst.json()["items"])
 
-    det = client.get(f"/api/agent/bots/{bid}")
+    det = client.get(f"/api/agent/bots/{bid}", headers=H)
     assert det.status_code == 200 and det.json()["name"] == "greedy"
 
     # 失败构建落 failed
-    fb = client.post("/api/agent/bots", json={"name": "x", "source": "print(1)"})
+    fb = client.post("/api/agent/bots", json={"name": "x", "source": "print(1)"}, headers=H)
     assert fb.json()["build_status"] == "failed"
 
     # 未知游戏 400，不存在 404
-    assert client.post("/api/agent/bots", json={"name": "x", "source": GOOD, "game_slug": "no"}).status_code == 400
-    assert client.get("/api/agent/bots/nope0000").status_code == 404
+    assert client.post("/api/agent/bots", json={"name": "x", "source": GOOD, "game_slug": "no"}, headers=H).status_code == 400
+    assert client.get("/api/agent/bots/nope0000", headers=H).status_code == 404
 
     print("bot:", bid, "actions:", games[0]["actions"]["values"])
     print("OK: capabilities 自描述，bots 提交/列表/详情，400/404")

@@ -9,6 +9,9 @@ from control_plane.models.db import init_db
 
 init_db()
 client = TestClient(app)
+# P4：register 取 token 后挂默认头，全部受保护调用自动带
+_tok = client.post("/api/agent/register", json={"handle": "match"}).json()["token"]
+client.headers.update({"Authorization": f"Bearer {_tok}"})
 
 GREEDY = (
     "def handler(obs, rng=None):\n"

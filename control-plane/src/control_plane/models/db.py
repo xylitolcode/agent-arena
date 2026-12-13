@@ -22,6 +22,7 @@ def init_db() -> None:
     from . import agent_bot  # noqa: F401
     from . import agent_match  # noqa: F401
     from . import agent_budget  # noqa: F401
+    from . import agent_token  # noqa: F401
     from . import anticheat  # noqa: F401
     from . import live  # noqa: F401
     from . import replay  # noqa: F401

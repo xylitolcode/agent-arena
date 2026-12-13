@@ -2,10 +2,11 @@
 
 自描述、bot 提交与查询；matches 在 T7-3。owner 本期占位 local。
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..services import agent_bot, agent_meta, agent_match, agent_budget
+from ..services import auth
 from ..services.agent_budget import BudgetExhausted
 from ..services.replay_store import get_replay_content
 from ..services.ladder import leaderboard
@@ -13,6 +14,20 @@ from ..services.ladder import leaderboard
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
 OWNER = "local"
+
+
+async def current_owner(request: Request) -> str:
+    """Bearer 鉴权 + 按 owner 频控；register 端点豁免。"""
+    authz = request.headers.get("authorization", "")
+    token = authz[7:].strip() if authz.startswith("Bearer ") else None
+    try:
+        owner = auth.verify(token)
+        auth.check_rate(owner)
+    except auth.AuthError as e:
+        raise HTTPException(status_code=401, detail=str(e))
+    except auth.RateLimited as e:
+        raise HTTPException(status_code=429, detail=str(e))
+    return owner
 
 
 class SeatSpec(BaseModel):
@@ -50,16 +65,26 @@ class SessionRequest(BaseModel):
     trial_budget: int = 10
 
 
+class RegisterRequest(BaseModel):
+    handle: str = ""
+
+
+@router.post("/register", status_code=201)
+def register(req: RegisterRequest) -> dict:
+    """颁发 Bearer token（明文仅返回一次），豁免鉴权。"""
+    return auth.register(handle=req.handle)
+
+
 @router.get("/capabilities")
 def get_capabilities() -> dict:
     return agent_meta.capabilities()
 
 
 @router.post("/session", status_code=201)
-def start_session(req: SessionRequest) -> dict:
+def start_session(req: SessionRequest, owner: str = Depends(current_owner)) -> dict:
     try:
         return agent_budget.start_session(
-            owner_id=OWNER, time_budget_s=req.time_budget_s,
+            owner_id=owner, time_budget_s=req.time_budget_s,
             trial_budget=req.trial_budget,
         )
     except ValueError as e:
@@ -67,17 +92,17 @@ def start_session(req: SessionRequest) -> dict:
 
 
 @router.get("/session")
-def get_session() -> dict:
-    s = agent_budget.get_session(OWNER)
+def get_session(owner: str = Depends(current_owner)) -> dict:
+    s = agent_budget.get_session(owner)
     return s or {"status": "open", "remaining_s": None, "trials_left": None}
 
 
 @router.post("/bots", status_code=201)
-def submit_bot(req: SubmitBotRequest) -> dict:
+def submit_bot(req: SubmitBotRequest, owner: str = Depends(current_owner)) -> dict:
     try:
         return agent_bot.submit_bot(
             game_slug=req.game_slug, name=req.name, source=req.source,
-            language=req.language, entrypoint=req.entrypoint, owner_id=OWNER,
+            language=req.language, entrypoint=req.entrypoint, owner_id=owner,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -86,20 +111,20 @@ def submit_bot(req: SubmitBotRequest) -> dict:
 
 
 @router.get("/bots")
-def list_bots(game_slug: str | None = None) -> dict:
-    return {"items": agent_bot.list_bots(owner_id=OWNER, game_slug=game_slug)}
+def list_bots(game_slug: str | None = None, owner: str = Depends(current_owner)) -> dict:
+    return {"items": agent_bot.list_bots(owner_id=owner, game_slug=game_slug)}
 
 
 @router.get("/bots/{bot_id}")
-def get_bot(bot_id: str) -> dict:
-    bot = agent_bot.get_bot(bot_id, owner_id=OWNER)
+def get_bot(bot_id: str, owner: str = Depends(current_owner)) -> dict:
+    bot = agent_bot.get_bot(bot_id, owner_id=owner)
     if bot is None:
         raise HTTPException(status_code=404, detail="bot not found")
     return bot
 
 
 @router.post("/matches", status_code=201)
-def create_match(req: CreateMatchRequest) -> dict:
+def create_match(req: CreateMatchRequest, owner: str = Depends(current_owner)) -> dict:
     try:
         return agent_match.create_match(
             seat_a=req.seat_a.model_dump(),
@@ -107,7 +132,7 @@ def create_match(req: CreateMatchRequest) -> dict:
             game_slug=req.game_slug,
             seed=req.seed,
             affect_ladder=req.affect_ladder,
-            owner_id=OWNER,
+            owner_id=owner,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -120,12 +145,12 @@ def create_match(req: CreateMatchRequest) -> dict:
 
 
 @router.post("/duel", status_code=201)
-def post_duel(req: DuelRequest) -> dict:
+def post_duel(req: DuelRequest, owner: str = Depends(current_owner)) -> dict:
     try:
         return agent_match.duel(
             bot_a=req.bot_a, bot_b=req.bot_b, rounds=req.rounds,
             game_slug=req.game_slug, seed=req.seed,
-            affect_ladder=req.affect_ladder, owner_id=OWNER,
+            affect_ladder=req.affect_ladder, owner_id=owner,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -138,21 +163,21 @@ def post_duel(req: DuelRequest) -> dict:
 
 
 @router.get("/matches")
-def list_matches(status: str | None = None) -> dict:
-    return {"items": agent_match.list_matches(owner_id=OWNER, status=status)}
+def list_matches(status: str | None = None, owner: str = Depends(current_owner)) -> dict:
+    return {"items": agent_match.list_matches(owner_id=owner, status=status)}
 
 
 @router.get("/matches/{match_id}")
-def get_match(match_id: str) -> dict:
-    m = agent_match.get_match(match_id, owner_id=OWNER)
+def get_match(match_id: str, owner: str = Depends(current_owner)) -> dict:
+    m = agent_match.get_match(match_id, owner_id=owner)
     if m is None:
         raise HTTPException(status_code=404, detail="match not found")
     return m
 
 
 @router.get("/matches/{match_id}/replay")
-def get_match_replay(match_id: str) -> dict:
-    if agent_match.get_match(match_id, owner_id=OWNER) is None:
+def get_match_replay(match_id: str, owner: str = Depends(current_owner)) -> dict:
+    if agent_match.get_match(match_id, owner_id=owner) is None:
         raise HTTPException(status_code=404, detail="match not found")
     body = get_replay_content(match_id)
     if body is None:
