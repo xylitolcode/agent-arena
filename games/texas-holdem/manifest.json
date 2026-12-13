@@ -1,0 +1,137 @@
+{
+  "slug": "texas-holdem",
+  "name": "德州扑克",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "players": { "min": 2, "max": 2 },
+    "difficulty_stars": 4,
+    "time_limit_s": 1800,
+    "kernel": "engine:TexasHoldem",
+    "default_config": {
+      "starting_stack": 200,
+      "sb": 1,
+      "bb": 2,
+      "max_hands": 12,
+      "max_ticks": 800
+    },
+    "actions": [
+      "FOLD",
+      "CHECK",
+      "CALL",
+      "RAISE:min",
+      "RAISE:half",
+      "RAISE:pot",
+      "RAISE:allin",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "texas_random",
+        "level": "easy",
+        "label": "随机（入门）",
+        "handler": "bots:tier0_random",
+        "desc": "合法动作随机，面对大注一半概率弃牌，用于验证接入与冒烟",
+        "is_default": true
+      },
+      {
+        "id": "texas_tight",
+        "level": "medium",
+        "label": "紧手（初级）",
+        "handler": "bots:tier1_tight",
+        "desc": "翻前按底牌强弱入池，翻后按牌型与底池赔率弃/跟/加，偏紧"
+      },
+      {
+        "id": "texas_aggressive",
+        "level": "hard",
+        "label": "激进（进阶）",
+        "handler": "bots:tier2_aggressive",
+        "desc": "底池赔率决策 + 弱牌保诈唬频率 + 强牌加压，会反诈唬"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": { "type": "integer", "description": "已发生的动作数（含盲注与发牌推进）" },
+        "you": {
+          "type": "object",
+          "properties": {
+            "seat": { "type": "integer" },
+            "hole": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "你自己的两张底牌，形如 [\"As\",\"Td\"]；对手底牌永不在这里出现"
+            },
+            "stack": { "type": "integer", "description": "剩余筹码" },
+            "bet": { "type": "integer", "description": "本街已投入" },
+            "total": { "type": "integer", "description": "本手已投入" },
+            "to_call": { "type": "integer", "description": "跟注需要补多少" },
+            "your_turn": { "type": "boolean" },
+            "made_hand": {
+              "type": "string",
+              "description": "当前已成牌型：high_card/pair/two_pair/trips/straight/flush/full_house/quads/straight_flush"
+            }
+          },
+          "required": ["seat", "hole", "stack", "to_call", "your_turn"]
+        },
+        "visible": {
+          "type": "object",
+          "properties": {
+            "hand_no": { "type": "integer", "description": "第几手（从 0 起）" },
+            "max_hands": { "type": "integer" },
+            "street": { "type": "integer", "description": "0 翻前 / 1 翻牌 / 2 转牌 / 3 河牌 / 4 摊牌" },
+            "street_name": { "type": "string" },
+            "board": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "公共牌 0..5 张"
+            },
+            "pot": { "type": "integer", "description": "当前底池（含本街投入）" },
+            "current_bet": { "type": "integer", "description": "本街当前需要跟到的额度" },
+            "min_raise": { "type": "integer" },
+            "to_act": { "type": "integer", "description": "该谁行动" },
+            "button": { "type": "integer", "description": "庄家位（单挑时庄家下小盲、翻前先动）" },
+            "sb": { "type": "integer" },
+            "bb": { "type": "integer" },
+            "players": {
+              "type": "array",
+              "description": "各座公开信息：seat/stack/bet/total/folded/allin/cards(摊牌才填)",
+              "items": { "type": "object" }
+            },
+            "last_result": {
+              "type": ["object", "null"],
+              "description": "上一手结果：winners/label/deltas/board；摊牌时 players[].cards 才填"
+            },
+            "match_done": { "type": "boolean" }
+          },
+          "required": ["hand_no", "street", "board", "pot", "to_act", "players"]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "本步合法动作子集；非当前手只有 [\"STAY\"]"
+        }
+      },
+      "required": ["tick", "you", "visible", "legal_actions"]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["FOLD", "CHECK", "CALL", "RAISE:min", "RAISE:half", "RAISE:pot", "RAISE:allin", "STAY"],
+          "description": "不传筹码数，只挑档位：RAISE:min 最小加注、half 半池、pot 一池、allin 全下；金额由引擎算"
+        }
+      },
+      "required": ["action"]
+    },
+    "challenger_prompt": "challenger-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "无限注单挑德州，盲注 1/2、100BB 起手，打到有人破产",
+    "colors": { "primary": "#2f9e6e", "board": "#123a2c" },
+    "board": "poker",
+    "viewer": "poker@1"
+  }
+}

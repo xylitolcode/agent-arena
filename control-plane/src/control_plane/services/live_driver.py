@@ -21,8 +21,9 @@ from baseline_bots import BOTS
 from ..plugins import registry
 from ..plugins.kernel_loader import load_builtin_handler, load_game
 
-# 前端 state 帧透传的白名单：只认这些键，避免把座位私有字段漏出去。
-_VISIBLE_KEYS = ("players", "food", "board", "size", "turn", "last_move", "win_line", "winner")
+# state 帧透传：visible 已经是按座位裁剪过的（observe 负责藏私有信息），
+# 所以默认全透，只挡掉牌堆这类绝对不能让观众看到的东西。
+_HIDDEN_KEYS = frozenset({"deck", "deck_pos", "holes", "all_holes"})
 
 HUMAN = "human"
 
@@ -125,18 +126,24 @@ class SteppedMatch:
     def _visible(self, seat: int = 0) -> dict:
         return self.game.observe(self._state, seat).get("visible") or {}
 
-    def _frame_from(self, visible: dict, seat: int, kind: str = "state") -> dict:
+    def _frame_from(self, visible: dict, seat: int, kind: str = "state",
+                    private: dict | None = None) -> dict:
         frame = {"type": kind, "tick": self._state.tick, "you": seat, "ts": int(time.time())}
-        for key in _VISIBLE_KEYS:
-            if key in visible:
-                frame[key] = visible[key]
+        for key, val in (visible or {}).items():
+            if key in _HIDDEN_KEYS:
+                continue
+            frame[key] = val
         frame.setdefault("players", [])
         frame.setdefault("food", [])
+        if private is not None:
+            # 座位私有信息（扑克底牌）：只发给这个座位，不进公共字段
+            frame["private"] = private
         return frame
 
     def state_frame(self, seat: int = 0) -> dict:
         """某个座位视角的状态快照。不传 seat 就按 0 号（观战默认视角）。"""
-        return self._frame_from(self._visible(seat), seat)
+        obs = self.game.observe(self._state, seat)
+        return self._frame_from(obs.get("visible") or {}, seat, private=obs.get("you"))
 
     def step(self) -> dict | None:
         """推进一手。返回 event / await / end 帧；终局后返回 None。
@@ -195,13 +202,22 @@ class SteppedMatch:
         self._last_visible = cur
 
         events: list[str] = []
-        if cur.get("food") or prev.get("food"):
+        if self.game_slug == "grid-forage" and (cur.get("food") or prev.get("food")):
             for i, (p, c) in enumerate(zip(prev.get("players") or [], cur.get("players") or [])):
                 if (c.get("score") or 0) > (p.get("score") or 0):
                     events.append(f"seat{i} ate food")
-        if cur.get("last_move") != prev.get("last_move") and cur.get("last_move") is not None:
+        if cur.get("last_move") is not None and cur.get("last_move") != prev.get("last_move"):
             mover = prev_turn if prev_turn is not None else 0
             events.append(f"seat{mover} plays {actions[mover].get('action')}")
+        # 牌类：一手结束（有人收池/摊牌）比什么事件都重要
+        if cur.get("last_result") and cur.get("last_result") != prev.get("last_result"):
+            res = cur["last_result"]
+            winners = res.get("winners") or []
+            deltas = res.get("deltas") or []
+            gain = max(deltas) if deltas else 0
+            who = "/".join(f"seat{w}" for w in winners) or "?"
+            label = res.get("label") or ""
+            events.append(f"hand {cur.get('hand_no')}: {who} wins {gain}" + (f" ({label})" if label else ""))
         if cur.get("winner") is not None and prev.get("winner") is None:
             winner = cur["winner"]
             events.append("draw" if winner == -1 else f"seat{winner} wins")
@@ -247,11 +263,21 @@ class SteppedMatch:
                 outcomes.append(outcome)
             else:
                 outcomes.append("loss" if outcome == "win" else "win")
+        # winner 由 outcomes 反推：多座位/牌类游戏的 result 可能只给 outcome，没有 winner
+        winner = None
+        if all(o == "draw" for o in outcomes):
+            winner = -1
+        else:
+            for i, o in enumerate(outcomes):
+                if o == "win":
+                    winner = i
+                    break
         frame = self.state_frame(seat)
         frame.update({
             "type": "end",
             "scores": scores,
             "outcomes": outcomes,
+            "winner": winner,
             "stop": "full_time",
         })
         return frame

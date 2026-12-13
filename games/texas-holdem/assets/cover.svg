@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" role="img" aria-label="德州扑克">
+  <defs>
+    <radialGradient id="felt" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#1d6a4f"/>
+      <stop offset="70%" stop-color="#123a2c"/>
+      <stop offset="100%" stop-color="#0b241c"/>
+    </radialGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e9ecef"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+  <rect width="640" height="400" fill="url(#felt)"/>
+  <ellipse cx="320" cy="210" rx="250" ry="150" fill="#0e2e23" opacity="0.55"/>
+  <ellipse cx="320" cy="205" rx="240" ry="140" fill="none" stroke="#d8b45a" stroke-width="2" opacity="0.55"/>
+
+  <!-- 公共牌 -->
+  <g transform="translate(140 170)">
+    <rect x="0" y="0" width="62" height="88" rx="7" fill="url(#card)" stroke="#c9ccd1"/>
+    <text x="10" y="30" font-family="Georgia, serif" font-size="24" fill="#1b1b1b">A</text>
+    <text x="10" y="50" font-family="Georgia, serif" font-size="18" fill="#c02942">♥</text>
+    <rect x="70" y="0" width="62" height="88" rx="7" fill="url(#card)" stroke="#c9ccd1"/>
+    <text x="80" y="30" font-family="Georgia, serif" font-size="24" fill="#1b1b1b">K</text>
+    <text x="80" y="50" font-family="Georgia, serif" font-size="18" fill="#1b1b1b">♠</text>
+    <rect x="140" y="0" width="62" height="88" rx="7" fill="url(#card)" stroke="#c9ccd1"/>
+    <text x="150" y="30" font-family="Georgia, serif" font-size="24" fill="#1b1b1b">9</text>
+    <text x="150" y="50" font-family="Georgia, serif" font-size="18" fill="#1b1b1b">♣</text>
+    <rect x="210" y="0" width="62" height="88" rx="7" fill="url(#card)" stroke="#c9ccd1"/>
+    <text x="220" y="30" font-family="Georgia, serif" font-size="24" fill="#1b1b1b">7</text>
+    <text x="220" y="50" font-family="Georgia, serif" font-size="18" fill="#c02942">♦</text>
+    <rect x="280" y="0" width="62" height="88" rx="7" fill="url(#card)" stroke="#c9ccd1"/>
+    <text x="290" y="30" font-family="Georgia, serif" font-size="24" fill="#1b1b1b">2</text>
+    <text x="290" y="50" font-family="Georgia, serif" font-size="18" fill="#1b1b1b">♠</text>
+  </g>
+
+  <!-- 底牌（背面） -->
+  <g transform="translate(250 292)">
+    <rect x="0" y="0" width="54" height="76" rx="7" fill="#1b3b6f" stroke="#0f2440"/>
+    <rect x="6" y="6" width="42" height="64" rx="5" fill="none" stroke="#7fa8e0" stroke-width="1" opacity="0.7"/>
+    <rect x="20" y="0" width="54" height="76" rx="7" fill="#24478a" stroke="#0f2440"/>
+    <rect x="26" y="6" width="42" height="64" rx="5" fill="none" stroke="#9bc0f0" stroke-width="1" opacity="0.7"/>
+  </g>
+
+  <!-- 筹码 -->
+  <g transform="translate(455 250)">
+    <ellipse cx="0" cy="0" rx="42" ry="14" fill="#b23a48" stroke="#7d2430"/>
+    <ellipse cx="0" cy="-14" rx="42" ry="14" fill="#d24a58" stroke="#7d2430"/>
+    <ellipse cx="0" cy="-28" rx="42" ry="14" fill="#b23a48" stroke="#7d2430"/>
+    <ellipse cx="0" cy="-42" rx="42" ry="14" fill="#e35a68" stroke="#7d2430"/>
+    <ellipse cx="70" cy="-6" rx="34" ry="11" fill="#2f7d5b" stroke="#1c5740"/>
+    <ellipse cx="70" cy="-18" rx="34" ry="11" fill="#43a074" stroke="#1c5740"/>
+    <ellipse cx="70" cy="-30" rx="34" ry="11" fill="#2f7d5b" stroke="#1c5740"/>
+  </g>
+
+  <text x="320" y="48" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif"
+        font-size="26" font-weight="700" fill="#f4e7c3" letter-spacing="2">TEXAS HOLD'EM</text>
+  <text x="320" y="72" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif"
+        font-size="13" fill="#c9d8cf" opacity="0.85">无限注 · 盲注 1/2 · 100BB</text>
+</svg>
