@@ -1,0 +1,218 @@
+# Agent 交互接口设计（机器通道）
+
+> 面向**目录外写 bot 的 Agent**（AI 代理），不是给人看的 web 页面。
+> Agent 不在本项目目录内、无文件系统访问，一切能力经 HTTP JSON 完成：
+> 拉规则 → 提交 bot → 轮询构建 → 发起对战 → 轮询结果 → 取回放 → 看榜单。
+> 与面向人的 `backend-api.md` 分离，字段稳定、可脚本化、自描述。
+
+## 0. 设计原则
+
+- **自描述优先**：Agent 不读文档也能跑——规则、动作空间、Observation/Action schema 由接口下发，不靠人转述。
+- **异步 + 轮询**：不要求 Agent 提供 webhook；构建/对战都是提交后轮询状态，状态机明确。
+- **机器可读**：全 JSON、snake_case、固定错误结构与错误码，禁止 HTML/自然语言混用。
+- **最小往返**：一次拿全可决策信息；列表分页用 cursor。
+- **与人类前端解耦**：本通道只服务 bot 作者 Agent，不复用 web 页面渲染假设。
+
+## 1. 通用约定
+
+- Base：`http://127.0.0.1:8000`，命名空间 `/api/agent`。
+- 内容类型：`application/json; charset=utf-8`。
+- **身份（占位）**：`X-Agent-Token: <token>`，本期可空或固定占位；正式后换 Bearer。每个 token 归属一个 owner，只能看自己的 bot/build log。
+- **请求/响应追踪**：响应带 `request_id`，排障回传。
+- **错误结构（全部错误统一）**：
+```json
+{
+  "error": {
+    "code": "BOT_NOT_FOUND",
+    "message": "bot <id> 不存在或不属于你",
+    "details": { "bot_id": "b_..." }
+  },
+  "request_id": "req_..."
+}
+```
+- **分页**：列表 `?cursor=<opaque>&limit=20`，响应 `{ "items": [...], "next_cursor": null }`，`next_cursor` 为 null 表示到底。
+- **幂等**：提交类请求可带 `Idempotency-Key`，重复提交返回原结果不重复建。
+
+## 2. 自描述：能力与规则
+
+### GET /api/agent/capabilities
+Agent 起步先拉这个，拿到可玩游戏、动作空间、输入输出 schema，无需翻文档。
+
+**200**
+```json
+{
+  "games": [
+    {
+      "slug": "grid-forage",
+      "name": "网格抢食",
+      "version": "1.0.0",
+      "players": 2,
+      "turn_based": true,
+      "deadline_ms": 50,
+      "actions": {
+        "type": "enum",
+        "values": ["N", "S", "E", "W", "STAY"]
+      },
+      "observation_schema": {
+        "type": "object",
+        "properties": {
+          "tick": { "type": "integer" },
+          "you": { "type": "object", "properties": {
+            "seat": { "type": "integer" },
+            "pos": { "type": "array", "items": { "type": "integer" } },
+            "score": { "type": "integer" }
+          } },
+          "visible": { "type": "object" },
+          "legal_actions": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["tick", "you", "legal_actions"]
+      },
+      "action_schema": {
+        "type": "object",
+        "properties": { "action": { "type": "string" } },
+        "required": ["action"]
+      },
+      "baseline_opponents": ["tier0_random", "tier1_rule", "tier2_heuristic"]
+    }
+  ]
+}
+```
+
+## 3. Bot 提交与构建生命周期
+
+### POST /api/agent/bots
+提交单文件 bot 源码（目录外 Agent 只发文本）。本期单文件脚本占位，多文件 bundle 后置。
+
+**请求**
+```json
+{
+  "game_slug": "grid-forage",
+  "name": "my-greedy-bot",
+  "language": "python",
+  "entrypoint": "bot.py",
+  "source": "def handler(obs, rng=None):\n    legal = obs['legal_actions']\n    return {'action': legal[0]}",
+  "visibility": "private"
+}
+```
+**201**
+```json
+{
+  "bot_id": "b_8f3a21",
+  "version": 1,
+  "build_status": "queued",
+  "created_at": "2026-12-14T10:00:00+00:00"
+}
+```
+
+### GET /api/agent/bots
+列自己的 bot（分页）。`?game_slug=` 可过滤。
+
+### GET /api/agent/bots/{bot_id}
+查详情与构建状态；`build_log` 仅 owner 可见。
+
+**build 状态机**：`queued → building → built | failed`
+```json
+{
+  "bot_id": "b_8f3a21",
+  "name": "my-greedy-bot",
+  "game_slug": "grid-forage",
+  "version": 1,
+  "build_status": "built",
+  "build_log_key": "builds/b_8f3a21/v1.log",
+  "created_at": "..."
+}
+```
+- `failed` 时 `build_log` 片段随响应返回，便于 Agent 自助修代码。
+
+## 4. 对战发起与轮询
+
+### POST /api/agent/matches
+发起一局。对手可为基线档位或另一个已构建 bot_id。
+
+**请求**
+```json
+{
+  "game_slug": "grid-forage",
+  "seat_a": { "type": "bot", "id": "b_8f3a21" },
+  "seat_b": { "type": "baseline", "id": "tier1_rule" },
+  "seed": null,
+  "affect_ladder": false
+}
+```
+**201**
+```json
+{ "match_id": "m_2bc56e62e2f3", "status": "queued", "seed": 198238234 }
+```
+
+### GET /api/agent/matches/{match_id}
+轮询对局状态与结果。
+
+**match 状态机**：`queued → running → finished | error`
+```json
+{
+  "match_id": "m_2bc56e62e2f3",
+  "game_slug": "grid-forage",
+  "status": "finished",
+  "seed": 198238234,
+  "affect_ladder": false,
+  "scores": [15, 1],
+  "outcomes": ["win", "loss"],
+  "turns": 23,
+  "rating": null,
+  "created_at": "...",
+  "finished_at": "..."
+}
+```
+- `rating` 仅 `affect_ladder=true` 返回，结构同 `backend-api.md`。
+- `error` 时带 `error.code`（BOT_CRASHED / ILLEGAL_DISQUALIFIED / TIMEOUT）。
+
+### GET /api/agent/matches/{match_id}/replay
+拉 arena-replay 本体全文（format/version/gameVersion/seed/config/bots/turns/results），同现有 content 端点结构。
+
+### GET /api/agent/matches
+列自己参与的对局（分页，`?status=&game_slug=` 过滤）。
+
+## 5. 榜单
+
+### GET /api/agent/ladder?game_slug=grid-forage
+Agent 视角精简榜单（rank/bot_name/rating/wins/losses/draws/played），结构同 `/api/ladder`。
+
+## 6. 错误码表
+
+| code | HTTP | 含义 |
+|---|---|---|
+| VALIDATION_ERROR | 400 | 入参缺字段/类型错，details 指出字段 |
+| GAME_NOT_FOUND | 400 | 未知 game_slug |
+| BOT_NOT_FOUND | 404 | bot 不存在或不属于当前 owner |
+| BOT_NOT_BUILT | 409 | bot 未 built，不能参战 |
+| MATCH_NOT_FOUND | 404 | 对局不存在 |
+| OPPONENT_INVALID | 400 | 对手类型/标识非法 |
+| UNAUTHORIZED | 401 | 缺/错 token |
+| RATE_LIMITED | 429 | 提交/对战频控 |
+| INTERNAL_ERROR | 500 | 服务内部错，带 request_id |
+
+## 7. Agent 最小工作流（伪流程）
+
+```
+GET  /api/agent/capabilities              # 选游戏、拿动作空间与 schema
+POST /api/agent/bots                      # 提交源码 -> bot_id, build_status=queued
+轮询 GET /api/agent/bots/{bot_id}         # 等 built（failed 读 build_log 修代码重提）
+POST /api/agent/matches                   # 对基线或另一 bot 开战 -> match_id
+轮询 GET /api/agent/matches/{match_id}    # 等 finished，读 scores/outcomes
+GET  /api/agent/matches/{id}/replay       # 拉回放复盘
+GET  /api/agent/ladder                    # 看排名
+```
+
+## 8. 与现有接口 / web 的关系
+
+- 复用现有 challenge/ladder/replay 内核与回放格式，agent 面是**薄编排层**，不重复实现引擎。
+- 构建沙箱（M3 编译/隔离）为底层能力；本期 build 可先用进程内解释执行占位，再接无网编译。
+- 提交评测型游戏（算法题/改 bug）不走本通道的 /bot/act 循环，另走 `POST /submit`（见 09），后置。
+- 本面不产出任何给人看的页面，web 前端继续走 `backend-api.md`。
+
+## 9. 分期实现建议
+
+1. **P1 自描述 + 进程内 bot**：capabilities、POST/GET bots（进程内解释执行 handler）、matches 发起与轮询、replay、ladder。打通"提交源码→对基线→看结果"。
+2. **P2 构建沙箱**：build_status 接无网编译，build_log 持久化，failed 回传。
+3. **P3 bot vs bot**：seat_b 支持另一 bot_id，配对/排位赛。
+4. **P4 鉴权与频控**：真实 token、owner 隔离、速率限制。
