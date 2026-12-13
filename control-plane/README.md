@@ -25,6 +25,7 @@ uv run control-plane         # uvicorn 0.0.0.0:8000
 - `models/elo.py` —— 标准 ELO（起始 1600，K=16）
 - `models/ladder.py` —— Ladder / LadderEntry 表
 - `services/ladder.py` —— 对局后更新 rating 与战绩、`leaderboard` 排名
+- `models/replay.py` / `services/replay_store.py` —— 回放 PG 索引，按 match_id 查元数据
 
 ## 探针
 
