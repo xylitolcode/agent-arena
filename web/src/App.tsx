@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { Activity, Clapperboard, Swords, Trophy } from 'lucide-react'
+import { getApi } from '@/lib/api'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { ChallengePage } from './pages/ChallengePage'
 import { LivePage } from './pages/LivePage'
@@ -12,7 +14,27 @@ const navItems = [
   { to: '/replay', label: '回放', icon: Clapperboard },
 ]
 
+const api = getApi()
+
 export default function App() {
+  const [apiStatus, setApiStatus] = useState('连接中…')
+
+  useEffect(() => {
+    let alive = true
+    async function load() {
+      try {
+        const ladder = await api.getLadder()
+        if (alive) setApiStatus(`${api.mode} · ladder ${ladder.length} 行`)
+      } catch {
+        if (alive) setApiStatus(`${api.mode} · 数据加载失败`)
+      }
+    }
+    void load()
+    return () => {
+      alive = false
+    }
+  }, [])
+
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-card/40 p-4">
@@ -42,8 +64,8 @@ export default function App() {
           ))}
         </nav>
         <div className="mt-auto px-2 text-xs text-muted-foreground">
-          <p>前端骨架 v0.1</p>
-          <p>接口未接 · mock 待补</p>
+          <p>前端骨架 v0.2</p>
+          <p>数据 {apiStatus}</p>
         </div>
       </aside>
       <main className="flex-1">

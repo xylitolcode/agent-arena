@@ -1,0 +1,67 @@
+import type {
+  ApiClient,
+  ChallengeRequest,
+  ChallengeResult,
+  GameInfo,
+  HealthStatus,
+  LadderRow,
+  Opponent,
+  ReadyStatus,
+  ReplayMeta,
+} from './types'
+
+// 默认走同源（dev 用 Vite proxy 或直接配 VITE_API_BASE=http://127.0.0.1:8000）
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? ''
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(`API ${res.status} ${res.statusText} ${text}`.trim())
+  }
+  return (await res.json()) as T
+}
+
+export class HttpApi implements ApiClient {
+  readonly mode = 'http' as const
+
+  health(): Promise<HealthStatus> {
+    return request<HealthStatus>('/health')
+  }
+
+  ready(): Promise<ReadyStatus> {
+    return request<ReadyStatus>('/ready')
+  }
+
+  async listGames(): Promise<GameInfo[]> {
+    const res = await request<{ games: GameInfo[] }>('/api/games')
+    return res.games
+  }
+
+  async listOpponents(game: string): Promise<Opponent[]> {
+    const res = await request<{ opponents: Opponent[] }>(
+      `/api/opponents?game=${encodeURIComponent(game)}`,
+    )
+    return res.opponents
+  }
+
+  createChallenge(req: ChallengeRequest): Promise<ChallengeResult> {
+    return request<ChallengeResult>('/api/challenge', {
+      method: 'POST',
+      body: JSON.stringify(req),
+    })
+  }
+
+  async getLadder(gameId?: string): Promise<LadderRow[]> {
+    const q = gameId ? `?game_id=${encodeURIComponent(gameId)}` : ''
+    const res = await request<{ entries: LadderRow[] }>(`/api/ladder${q}`)
+    return res.entries
+  }
+
+  getReplayMeta(matchId: string): Promise<ReplayMeta> {
+    return request<ReplayMeta>(`/api/replays/${matchId}`)
+  }
+}

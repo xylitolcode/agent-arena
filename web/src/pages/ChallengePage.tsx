@@ -1,5 +1,209 @@
-import { PagePlaceholder } from '@/components/PagePlaceholder'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { getApi } from '@/lib/api'
+import type { ChallengeResult, GameInfo, Opponent } from '@/lib/api'
 
 export function ChallengePage() {
-  return <PagePlaceholder title="挑战" description="选择游戏与对手发起挑战（待接入）" />
+  const [games, setGames] = useState<GameInfo[]>([])
+  const [slug, setSlug] = useState('')
+  const [opponents, setOpponents] = useState<Opponent[]>([])
+  const [baseline, setBaseline] = useState('')
+  const [opponent, setOpponent] = useState('')
+  const [affectLadder, setAffectLadder] = useState(false)
+  const [loadingOpp, setLoadingOpp] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState<ChallengeResult | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getApi()
+      .listGames()
+      .then((gs) => {
+        if (!alive) return
+        setGames(gs)
+        setSlug((prev) => prev || gs[0]?.slug || '')
+      })
+      .catch((e: unknown) => {
+        if (alive) setError(e instanceof Error ? e.message : '游戏列表加载失败')
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!slug) return
+    let alive = true
+    setLoadingOpp(true)
+    setError(null)
+    setResult(null)
+    getApi()
+      .listOpponents(slug)
+      .then((ops) => {
+        if (!alive) return
+        setOpponents(ops)
+        const def = ops.find((o) => o.is_default) ?? ops[0]
+        setBaseline(def?.name ?? '')
+        setOpponent(def?.name ?? '')
+      })
+      .catch((e: unknown) => {
+        if (alive) setError(e instanceof Error ? e.message : '对手列表加载失败')
+      })
+      .finally(() => {
+        if (alive) setLoadingOpp(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [slug])
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!baseline || !opponent) {
+      setError('请选择我方档位与对手')
+      return
+    }
+    setSubmitting(true)
+    setError(null)
+    setResult(null)
+    try {
+      const res = await getApi().createChallenge({
+        baseline,
+        opponent,
+        affect_ladder: affectLadder,
+      })
+      setResult(res)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : '发起挑战失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const gameName = games.find((g) => g.slug === slug)?.name ?? '—'
+
+  return (
+    <section className="mx-auto flex max-w-3xl flex-col gap-4 p-6 sm:p-8">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">挑战</h1>
+        <p className="text-sm text-muted-foreground">选择游戏与对手发起一局对局 · {gameName}</p>
+      </header>
+
+      <form
+        onSubmit={onSubmit}
+        className="flex flex-col gap-4 rounded-lg border border-border bg-card/40 p-5"
+      >
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted-foreground">游戏</span>
+          <select
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground"
+          >
+            {games.map((g) => (
+              <option key={g.slug} value={g.slug}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted-foreground">我方档位（baseline）</span>
+            <select
+              value={baseline}
+              onChange={(e) => setBaseline(e.target.value)}
+              disabled={loadingOpp || opponents.length === 0}
+              className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground disabled:opacity-50"
+            >
+              {opponents.map((o) => (
+                <option key={o.name} value={o.name}>
+                  {o.label}（{o.name}）
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted-foreground">对手（opponent）</span>
+            <select
+              value={opponent}
+              onChange={(e) => setOpponent(e.target.value)}
+              disabled={loadingOpp || opponents.length === 0}
+              className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground disabled:opacity-50"
+            >
+              {opponents.map((o) => (
+                <option key={o.name} value={o.name}>
+                  {o.label}（{o.name}）
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={affectLadder}
+            onChange={(e) => setAffectLadder(e.target.checked)}
+            className="size-4 accent-[var(--primary)]"
+          />
+          计入 ELO 榜单（affect_ladder）
+        </label>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="submit"
+            disabled={submitting || loadingOpp || opponents.length === 0}
+            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          >
+            {submitting ? '发起中…' : '发起挑战'}
+          </button>
+          {loadingOpp && <span className="text-xs text-muted-foreground">对手加载中…</span>}
+        </div>
+      </form>
+
+      {error && (
+        <div className="rounded-lg border border-destructive/40 bg-card/40 p-4 text-sm text-destructive">
+          {error}
+        </div>
+      )}
+
+      {result && (
+        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium">对局结果</p>
+            <span className="font-mono text-xs text-muted-foreground">match_id {result.match_id}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+            <Stat label="比分" value={`${result.scores[0]} : ${result.scores[1]}`} />
+            <Stat label="结果" value={result.outcomes.join(' / ')} />
+            <Stat label="回合" value={String(result.turns)} />
+            <Stat label="计入榜单" value={result.affect_ladder ? '是' : '否'} />
+          </div>
+          {result.rating && (
+            <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+              <div className="rounded-md border border-border/60 p-2 font-mono">
+                A · {result.rating.bot_a.name} · {result.rating.bot_a.rating}
+              </div>
+              <div className="rounded-md border border-border/60 p-2 font-mono">
+                B · {result.rating.bot_b.name} · {result.rating.bot_b.rating}
+              </div>
+            </div>
+          )}
+          <p className="font-mono text-xs text-muted-foreground">replay: {result.replay_key}</p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border border-border/60 p-2">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="font-mono text-sm">{value}</div>
+    </div>
+  )
 }
