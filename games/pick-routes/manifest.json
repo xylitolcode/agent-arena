@@ -59,6 +59,8 @@
       "board": "#14120d"
     },
     "board": "none",
-    "viewer": "eval@1"
+    "viewer": "eval@1",
+    "category": "algo",
+    "tags": ["单文件", "启发式", "组合优化"]
   }
 }

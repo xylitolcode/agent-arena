@@ -59,6 +59,8 @@
       "board": "#1c2333"
     },
     "board": "grid2d",
-    "viewer": "grid2d@1"
+    "viewer": "grid2d@1",
+    "category": "grid",
+    "tags": ["双人", "实时", "走位"]
   }
 }

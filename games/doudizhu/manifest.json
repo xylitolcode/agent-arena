@@ -145,6 +145,8 @@
     "tagline": "三人斗地主 · 叫分定地主 · 炸弹与春天翻倍 · 6 局定胜负",
     "colors": { "primary": "#f0b64a", "board": "#2a1210" },
     "board": "doudizhu",
-    "viewer": "doudizhu@1"
+    "viewer": "doudizhu@1",
+    "category": "card",
+    "tags": ["三人", "非完全信息", "计分赛"]
   }
 }

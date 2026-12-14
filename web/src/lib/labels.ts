@@ -78,6 +78,33 @@ export function gameKindLabel(kind: string | null | undefined): string {
   }
 }
 
+/** manifest frontend.category → 人话。未知值原样返回，加新分类不必改这里。 */
+const CATEGORY_LABEL: Record<string, string> = {
+  card: '卡牌博弈',
+  board: '棋类',
+  grid: '实时网格',
+  algo: '算法评测',
+  other: '其他',
+}
+
+export function categoryLabel(category: string | null | undefined): string {
+  if (!category) return CATEGORY_LABEL.other
+  return CATEGORY_LABEL[category] ?? category
+}
+
+/** 分类徽章的配色，跟分类一一对应；未知分类回落中性灰。 */
+export const CATEGORY_STYLE: Record<string, string> = {
+  card: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+  board: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+  grid: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+  algo: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  other: 'border-border bg-muted/30 text-muted-foreground',
+}
+
+export function categoryStyle(category: string | null | undefined): string {
+  return CATEGORY_STYLE[category ?? 'other'] ?? CATEGORY_STYLE.other
+}
+
 export function seatName(seat: number): string {
   // 两人局说先手/后手，三人以上（斗地主）直说座位号，别硬套先后手
   return seat === 0 ? '先手' : seat === 1 ? '后手' : `座位 ${seat}`

@@ -108,6 +108,12 @@ class FrontendDecl(BaseModel):
     colors: dict = Field(default_factory=dict)
     board: str = ""  # 棋盘渲染类型：grid2d / linear / ...
     viewer: str = ""  # 渲染器契约版本，如 "grid2d@1"，供前端兼容判断
+    category: str = Field(
+        default="other",
+        description="玩法分类，供游戏库分组与筛选。约定值：card 卡牌 / board 棋类 / "
+        "grid 实时网格 / algo 算法 / other 其他；自定义值前端原样展示，不报错",
+    )
+    tags: list[str] = Field(default_factory=list, description="附加标签（如 三人 / 实时 / 单挑），纯展示")
 
 
 class GameManifest(BaseModel):

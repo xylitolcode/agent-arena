@@ -134,6 +134,8 @@
     "tagline": "无限注单挑德州，盲注 1/2、100BB 起手，打到有人破产",
     "colors": { "primary": "#2f9e6e", "board": "#123a2c" },
     "board": "poker",
-    "viewer": "poker@1"
+    "viewer": "poker@1",
+    "category": "card",
+    "tags": ["双人", "非完全信息", "无限注"]
   }
 }

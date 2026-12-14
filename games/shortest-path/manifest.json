@@ -59,6 +59,8 @@
       "board": "#101a24"
     },
     "board": "none",
-    "viewer": "eval@1"
+    "viewer": "eval@1",
+    "category": "algo",
+    "tags": ["单文件", "图算法", "入门"]
   }
 }

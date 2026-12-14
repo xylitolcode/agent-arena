@@ -177,5 +177,7 @@ def _game_view(m: GameManifest) -> dict:
             "colors": m.frontend.colors,
             "board": m.frontend.board,
             "viewer": m.frontend.viewer,
+            "category": m.frontend.category,
+            "tags": m.frontend.tags,
         },
     }

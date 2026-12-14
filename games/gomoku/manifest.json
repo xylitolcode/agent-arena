@@ -623,6 +623,8 @@
       "board": "#d9b382"
     },
     "board": "gomoku",
-    "viewer": "gomoku@1"
+    "viewer": "gomoku@1",
+    "category": "board",
+    "tags": ["双人", "完全信息", "短局"]
   }
 }

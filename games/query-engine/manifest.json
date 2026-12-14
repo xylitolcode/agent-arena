@@ -59,6 +59,8 @@
       "board": "#1a1410"
     },
     "board": "none",
-    "viewer": "eval@1"
+    "viewer": "eval@1",
+    "category": "algo",
+    "tags": ["单文件", "解析器", "执行计划"]
   }
 }

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { getApi } from '@/lib/api'
 import type { ChallengeRating, ChallengeResult, GameInfo, Opponent } from '@/lib/api'
 import { friendlyBotName, outcomeLabel } from '@/lib/labels'
 
 export function ChallengePage() {
+  const [searchParams] = useSearchParams()
+  /** 从游戏详情页点「去挑战」会带 ?game=slug，优先用它，否则落到第一个可玩游戏。 */
+  const presetGame = searchParams.get('game') ?? ''
   const [games, setGames] = useState<GameInfo[]>([])
   const [evalGames, setEvalGames] = useState<GameInfo[]>([])
   const [slug, setSlug] = useState('')
@@ -29,7 +32,13 @@ export function ChallengePage() {
         const playable = gs.filter((g) => g.protocol !== 'submit_eval')
         setGames(playable)
         setEvalGames(gs.filter((g) => g.protocol === 'submit_eval'))
-        setSlug((prev) => prev || playable[0]?.slug || '')
+        setSlug(
+          (prev) =>
+            prev ||
+            playable.find((g) => g.slug === presetGame)?.slug ||
+            playable[0]?.slug ||
+            '',
+        )
       })
       .catch((e: unknown) => {
         if (alive) setError(e instanceof Error ? e.message : '游戏列表加载失败')
@@ -37,7 +46,7 @@ export function ChallengePage() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [presetGame])
 
   useEffect(() => {
     if (!slug) {

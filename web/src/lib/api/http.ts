@@ -12,6 +12,7 @@ import type {
   EvalSubmissionSource,
   EvalSubmitRequest,
   EvalTrialResult,
+  GameDetail,
   GameInfo,
   HealthStatus,
   LadderRow,
@@ -76,6 +77,10 @@ export class HttpApi implements ApiClient {
   async listGames(): Promise<GameInfo[]> {
     const res = await request<{ games: GameInfo[] }>('/api/games')
     return res.games
+  }
+
+  getGame(slug: string): Promise<GameDetail> {
+    return request<GameDetail>(`/api/games/${encodeURIComponent(slug)}`)
   }
 
   async listOpponents(game: string): Promise<Opponent[]> {

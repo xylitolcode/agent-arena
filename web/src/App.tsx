@@ -4,6 +4,7 @@ import { Activity, Clapperboard, Gamepad2, Swords, TerminalSquare, Trophy, Users
 import { getApi } from '@/lib/api'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { GamesPage } from './pages/GamesPage'
+import { GameDetailPage } from './pages/GameDetailPage'
 import { ChallengersPage } from './pages/ChallengersPage'
 import { ChallengePage } from './pages/ChallengePage'
 import { EvalPage } from './pages/EvalPage'
@@ -78,6 +79,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/leaderboard" replace />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/games" element={<GamesPage />} />
+          <Route path="/games/:slug" element={<GameDetailPage />} />
           <Route path="/eval" element={<EvalPage />} />
           <Route path="/challengers" element={<ChallengersPage />} />
           <Route path="/challenge" element={<ChallengePage />} />

@@ -28,6 +28,10 @@ export interface GameFrontendInfo {
   colors?: Record<string, string>
   board?: string // 渲染类型：grid2d / linear / ...
   viewer?: string // 渲染契约版本，如 grid2d@1
+  /** 玩法分类：card 卡牌 / board 棋类 / grid 实时网格 / algo 算法 / other */
+  category?: string
+  /** 附加标签，纯展示 */
+  tags?: string[]
 }
 
 /** submit_eval 游戏的评测声明（manifest.backend.eval 原样下发）。 */
@@ -39,6 +43,15 @@ export interface EvalDecl {
   time_limit_ms: number
   memory_limit_mb: number
   metric: string
+  /** 每轮允许的试跑次数；0 表示禁用 */
+  trial_quota?: number
+}
+
+/** 验证预算声明（0 = 不限）。 */
+export interface BudgetDecl {
+  runs: number
+  iterations: number
+  per_action: number
 }
 
 export interface GameInfo {
@@ -59,7 +72,14 @@ export interface GameInfo {
   eval?: EvalDecl | null
   /** 是否开放 agent 在线对战（只有 true 的游戏才有 live-prompt 与在线建局通道） */
   agent_live?: boolean
+  budget?: BudgetDecl
   frontend?: GameFrontendInfo
+}
+
+/** 单游戏详情（GET /api/games/{slug}）：清单 + 内置对手一次拿全；榜单另走 /api/ladder。 */
+export interface GameDetail {
+  game: GameInfo
+  opponents: Opponent[]
 }
 
 // 目录枚举：可挑战对手（GET /api/opponents，本阶段 kind 恒为 baseline）
@@ -469,6 +489,7 @@ export interface ApiClient {
   health(): Promise<HealthStatus>
   ready(): Promise<ReadyStatus>
   listGames(): Promise<GameInfo[]>
+  getGame(slug: string): Promise<GameDetail>
   listOpponents(game: string): Promise<Opponent[]>
   createChallenge(req: ChallengeRequest): Promise<ChallengeResult>
   getLadder(gameId?: string): Promise<LadderRow[]>

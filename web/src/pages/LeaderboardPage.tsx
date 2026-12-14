@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { getApi } from '@/lib/api'
 import type { GameInfo, LadderRow } from '@/lib/api'
 import { friendlyBotName } from '@/lib/labels'
@@ -6,6 +7,9 @@ import { friendlyBotName } from '@/lib/labels'
 type SortDir = 'asc' | 'desc'
 
 export function LeaderboardPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  /** 从游戏详情页跳过来会带 ?game=slug；没有就落到第一个游戏。 */
+  const presetGame = searchParams.get('game') ?? ''
   const [games, setGames] = useState<GameInfo[]>([])
   const [slug, setSlug] = useState('')
   const [rows, setRows] = useState<LadderRow[]>([])
@@ -21,7 +25,7 @@ export function LeaderboardPage() {
       .then((gs) => {
         if (!alive) return
         setGames(gs)
-        setSlug((prev) => prev || gs[0]?.slug || '')
+        setSlug((prev) => prev || gs.find((g) => g.slug === presetGame)?.slug || gs[0]?.slug || '')
       })
       .catch((e: unknown) => {
         if (alive) setError(e instanceof Error ? e.message : '游戏列表加载失败')
@@ -29,7 +33,7 @@ export function LeaderboardPage() {
     return () => {
       alive = false
     }
-  }, [reloadKey])
+  }, [reloadKey, presetGame])
 
   useEffect(() => {
     if (!slug) return
@@ -71,7 +75,10 @@ export function LeaderboardPage() {
           游戏
           <select
             value={slug}
-            onChange={(e) => setSlug(e.target.value)}
+            onChange={(e) => {
+              setSlug(e.target.value)
+              setSearchParams({ game: e.target.value }, { replace: true })
+            }}
             className="rounded-md border border-border bg-card px-2 py-1 text-foreground"
           >
             {games.map((g) => (

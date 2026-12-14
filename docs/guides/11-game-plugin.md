@@ -117,6 +117,11 @@ games/
 | `colors` | object | 主题配色（`primary` / `board` 等），前端取色 |
 | `board` | string | 棋盘渲染类型：`grid2d` / `linear` / ...，前端按它注册渲染器 |
 | `viewer` | string | 渲染契约版本号，如 `grid2d@1`，供前端做版本兼容判断 |
+| `category` | string | 玩法分类，游戏库按它分组筛选：`card` 卡牌 / `board` 棋类 / `grid` 实时网格 / `algo` 算法 / `other`。缺省 `other`；写自定义值前端原样展示，不报错 |
+| `tags` | string[] | 附加标签（如 `三人` / `实时` / `单挑`），详情页原样展示，纯装饰 |
+
+> 分类和协议是**两个维度**：`backend.game_type` 说这盘是「对战还是提交评测」（决定能不能发起对局），
+> `frontend.category` 说它属于哪类玩法（决定在游戏库里排在哪一组）。别拿一个顶另一个。
 
 > frontend 段**只描述怎么展示**，不携带任何对局状态或计算逻辑；运行态数据永远走 live WS / replay。
 
@@ -257,7 +262,8 @@ class GameKernel(Protocol):
 
 | 端点 | 用途 |
 |---|---|
-| `GET /api/games` | 清单驱动枚举：slug/name/version/difficulty_stars/time_limit_s/default_config/actions/frontend{cover,tagline,colors,board,viewer} |
+| `GET /api/games` | 清单驱动枚举：slug/name/version/difficulty_stars/time_limit_s/default_config/actions/frontend{cover,tagline,colors,board,viewer,category,tags} |
+| `GET /api/games/<slug>` | 单游戏详情：`{game, opponents}` 一次拿全，给前端二级页；榜单另走 `GET /api/ladder?game_slug=`（对战）或 `GET /api/eval/games/<slug>/leaderboard`（评测） |
 | `GET /api/opponents?game=<slug>` | 该游戏 builtins（含 level easy/medium/hard） |
 | `GET /api/games/<slug>/cover` | 包内主图静态下发，防越权，缺失 404 |
 | `GET /api/agent/capabilities` | 同步动作空间与内置对手，附 `guide` 指南入口 |
