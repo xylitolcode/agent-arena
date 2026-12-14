@@ -141,7 +141,11 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
                 action = {"action": "STAY"}  # 兜底，不阻塞对局
             actions.append(action)
             records.append({"seat": seat, "status": status, "action": action})
-            obs_frames.append({"seat": seat, "visible": obs.get("visible", {})})
+            frame_obs = {"seat": seat, "visible": obs.get("visible", {})}
+            # private 一并入回放：牌类游戏复盘要看底牌（实时帧里照旧按座位分发）
+            if obs.get("you") is not None:
+                frame_obs["private"] = obs["you"]
+            obs_frames.append(frame_obs)
 
         turns.append({
             "t": state.tick,
@@ -199,7 +203,12 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
     replay["final"] = {
         "t": state.tick,
         "obs": [
-            {"seat": i, "visible": game.observe(state, i).get("visible", {})}
+            {
+                "seat": i,
+                "visible": game.observe(state, i).get("visible", {}),
+                **({"private": game.observe(state, i)["you"]}
+                   if game.observe(state, i).get("you") is not None else {}),
+            }
             for i in range(n)
         ],
     }

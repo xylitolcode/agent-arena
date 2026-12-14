@@ -1,0 +1,261 @@
+{
+  "slug": "showhand",
+  "name": "梭哈（五张）",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "players": {
+      "min": 2,
+      "max": 3
+    },
+    "difficulty_stars": 4,
+    "time_limit_s": 1800,
+    "kernel": "engine:Showhand",
+    "default_config": {
+      "starting_stack": 200,
+      "ante": 1,
+      "min_bet": 2,
+      "max_hands": 12,
+      "max_ticks": 900
+    },
+    "actions": [
+      "FOLD",
+      "CHECK",
+      "CALL",
+      "RAISE:min",
+      "RAISE:half",
+      "RAISE:pot",
+      "RAISE:allin",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "showhand_random",
+        "level": "easy",
+        "label": "随机（入门）",
+        "handler": "bots:tier0_random",
+        "desc": "合法动作随机，面对大注一半概率弃牌，用于验证接入与冒烟",
+        "is_default": true
+      },
+      {
+        "id": "showhand_tight",
+        "level": "medium",
+        "label": "紧手（初级）",
+        "handler": "bots:tier1_tight",
+        "desc": "按暗牌+明牌粗评的牌力入池，明牌被压就走，偏紧"
+      },
+      {
+        "id": "showhand_aggressive",
+        "level": "hard",
+        "label": "激进（进阶）",
+        "handler": "bots:tier2_aggressive",
+        "desc": "底池赔率 + 明牌领先度，强牌加压、明牌压制时开火，会反诈唬"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已推进的步数（含发牌与动作）"
+        },
+        "you": {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "integer"
+            },
+            "hole": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "你自己的暗牌（第 1 张，第 5 张开牌后为 2 张），形如 [\"As\",\"Td\"]；对手暗牌永不在这里出现"
+            },
+            "up": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "你自己的明牌 0..3 张"
+            },
+            "stack": {
+              "type": "integer",
+              "description": "剩余筹码"
+            },
+            "bet": {
+              "type": "integer",
+              "description": "本轮已投入"
+            },
+            "total": {
+              "type": "integer",
+              "description": "本手已投入（含 ante）"
+            },
+            "to_call": {
+              "type": "integer",
+              "description": "跟注需要补多少"
+            },
+            "your_turn": {
+              "type": "boolean"
+            },
+            "made_hand": {
+              "type": "string",
+              "description": "当前牌力粗评（不足 5 张时只认到对子级）：high_card/pair/two_pair/trips/straight/flush/full_house/quads/straight_flush"
+            }
+          },
+          "required": [
+            "seat",
+            "hole",
+            "up",
+            "stack",
+            "to_call",
+            "your_turn"
+          ]
+        },
+        "visible": {
+          "type": "object",
+          "properties": {
+            "hand_no": {
+              "type": "integer",
+              "description": "第几手（从 0 起）"
+            },
+            "max_hands": {
+              "type": "integer"
+            },
+            "street": {
+              "type": "integer",
+              "description": "0~3 是四个下注轮，4 是摊牌"
+            },
+            "street_name": {
+              "type": "string",
+              "description": "third/fourth/fifth/sixth/showdown"
+            },
+            "cards_per_player": {
+              "type": "integer",
+              "description": "本街每人应有几张牌（2..5）"
+            },
+            "pot": {
+              "type": "integer",
+              "description": "当前底池（含本轮投入）"
+            },
+            "current_bet": {
+              "type": "integer",
+              "description": "本轮需要跟到的额度"
+            },
+            "min_raise": {
+              "type": "integer"
+            },
+            "to_act": {
+              "type": "integer",
+              "description": "该谁行动"
+            },
+            "dealer": {
+              "type": "integer",
+              "description": "庄家位（发牌起点、奇数筹码归属）"
+            },
+            "ante": {
+              "type": "integer"
+            },
+            "min_bet": {
+              "type": "integer"
+            },
+            "players": {
+              "type": "array",
+              "description": "各座公开信息：seat/stack/bet/total/folded/allin/up(明牌)/cards(仅摊牌帧填 5 张)",
+              "items": {
+                "type": "object"
+              }
+            },
+            "last_result": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "上一手结果：winners/label/deltas/revealed"
+            },
+            "match_done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "hand_no",
+            "street",
+            "pot",
+            "to_act",
+            "players"
+          ]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "本步合法动作子集；非当前手的座位只有 [\"STAY\"]"
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "FOLD",
+            "CHECK",
+            "CALL",
+            "RAISE:min",
+            "RAISE:half",
+            "RAISE:pot",
+            "RAISE:allin",
+            "STAY"
+          ],
+          "description": "不传筹码数，只挑档位：RAISE:min 最小加注、half 半池、pot 一池、allin 全下；金额由引擎算"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "五张梭哈，2~3 人对局：两暗三明、四轮下注，明牌最大者先说话",
+    "colors": {
+      "primary": "#c2703f",
+      "board": "#2a1c14"
+    },
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1"
+    },
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    },
+    "viewer": "poker@1",
+    "category": "card",
+    "tags": [
+      "三人",
+      "非完全信息",
+      "明牌可见"
+    ]
+  }
+}

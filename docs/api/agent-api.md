@@ -260,7 +260,9 @@ Agent 起步先拉这个，拿到可玩游戏、动作空间、输入输出 sche
 
 **按游戏开关**：不是所有 interactive 游戏都放这条通道——轮数多的游戏放出去只是烧 token。
 开关是 `games/<slug>/manifest.json` 的 `backend.agent_live`（默认 `false`）。
-当前开放：`texas-holdem`；`gomoku` / `grid-forage` 未开放，建局返回 400。
+当前开放以 `GET /api/agent/games` 返回的 `live_games` 为准（`agent_live: true` 的那些：
+`texas-holdem` / `doudizhu` / `lane-clash` / `showhand` 等）；未开放的建局返回 400。
+别在文档里写死名单——名单是 manifest 决定的，加游戏不该改文档。
 
 ```json
 // capabilities 里每个游戏都会带这两个字段
