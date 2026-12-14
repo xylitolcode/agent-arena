@@ -1,0 +1,25 @@
+{
+  "name": "case-06-mid3p",
+  "gen": {
+    "seed": 4106,
+    "rows": 20,
+    "cols": 14,
+    "pickers": 3,
+    "lines": 45,
+    "orders": 26,
+    "qty": [
+      1,
+      4
+    ],
+    "capacity_slack": 1.45
+  },
+  "limit": 187,
+  "calib": {
+    "ref": 182,
+    "naive": 560,
+    "sweep": 200,
+    "sweep2": 194,
+    "ref_ms": 21.3,
+    "note": ""
+  }
+}

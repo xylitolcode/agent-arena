@@ -1,0 +1,26 @@
+{
+  "name": "case-01-smoke",
+  "gen": {
+    "seed": 4101,
+    "rows": 6,
+    "cols": 6,
+    "pickers": 1,
+    "lines": 1,
+    "orders": 1,
+    "qty": [
+      2,
+      4
+    ],
+    "capacity": 12,
+    "distinct": true
+  },
+  "limit": 2,
+  "calib": {
+    "ref": 2,
+    "naive": 2,
+    "sweep": 2,
+    "sweep2": 2,
+    "ref_ms": 0.1,
+    "note": "exact=2"
+  }
+}

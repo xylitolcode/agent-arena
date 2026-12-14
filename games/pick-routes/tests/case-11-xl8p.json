@@ -1,0 +1,25 @@
+{
+  "name": "case-11-xl8p",
+  "gen": {
+    "seed": 4111,
+    "rows": 36,
+    "cols": 24,
+    "pickers": 8,
+    "lines": 170,
+    "orders": 96,
+    "qty": [
+      1,
+      4
+    ],
+    "capacity_slack": 1.32
+  },
+  "limit": 918,
+  "calib": {
+    "ref": 886,
+    "naive": 3638,
+    "sweep": 1212,
+    "sweep2": 1006,
+    "ref_ms": 251.3,
+    "note": ""
+  }
+}

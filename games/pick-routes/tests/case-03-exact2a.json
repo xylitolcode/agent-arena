@@ -1,0 +1,26 @@
+{
+  "name": "case-03-exact2a",
+  "gen": {
+    "seed": 4103,
+    "rows": 9,
+    "cols": 9,
+    "pickers": 2,
+    "lines": 10,
+    "orders": 6,
+    "qty": [
+      1,
+      3
+    ],
+    "capacity": 20,
+    "distinct": true
+  },
+  "limit": 49,
+  "calib": {
+    "ref": 48,
+    "naive": 64,
+    "sweep": 54,
+    "sweep2": 48,
+    "ref_ms": 1.4,
+    "note": "exact=48"
+  }
+}

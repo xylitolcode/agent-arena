@@ -1,0 +1,26 @@
+{
+  "name": "case-04-exact2b",
+  "gen": {
+    "seed": 4104,
+    "rows": 11,
+    "cols": 11,
+    "pickers": 2,
+    "lines": 14,
+    "orders": 8,
+    "qty": [
+      1,
+      3
+    ],
+    "capacity": 24,
+    "distinct": true
+  },
+  "limit": 69,
+  "calib": {
+    "ref": 68,
+    "naive": 144,
+    "sweep": 88,
+    "sweep2": 80,
+    "ref_ms": 3.0,
+    "note": "exact=68"
+  }
+}

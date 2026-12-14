@@ -1,0 +1,32 @@
+{
+  "name": "case-12-hub6p",
+  "gen": {
+    "seed": 4112,
+    "rows": 28,
+    "cols": 20,
+    "pickers": 6,
+    "lines": 140,
+    "orders": 80,
+    "qty": [
+      1,
+      4
+    ],
+    "capacity_slack": 1.28,
+    "hot_box": [
+      1,
+      1,
+      8,
+      6
+    ],
+    "hot_p": 0.75
+  },
+  "limit": 489,
+  "calib": {
+    "ref": 472,
+    "naive": 1844,
+    "sweep": 548,
+    "sweep2": 526,
+    "ref_ms": 310.0,
+    "note": ""
+  }
+}

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="仓库拣货">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#140f08"/>
+      <stop offset="1" stop-color="#1d1710"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f0b64a" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#f0b64a" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="cell" width="30" height="30" patternUnits="userSpaceOnUse">
+      <rect width="30" height="30" fill="none" stroke="#2c2318" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <circle cx="880" cy="320" r="330" fill="url(#glow)"/>
+
+  <g transform="translate(700 120)">
+    <rect x="0" y="0" width="360" height="360" rx="12" fill="#100c07" stroke="#3a2f1e"/>
+    <rect x="0" y="0" width="360" height="360" rx="12" fill="url(#cell)"/>
+
+    <!-- 货架带：2/4/6/8/10 行，0/3/7/11 列是竖向通道 -->
+    <g fill="#2b2318">
+      <rect x="30" y="60" width="60" height="30"/>
+      <rect x="120" y="60" width="90" height="30"/>
+      <rect x="240" y="60" width="90" height="30"/>
+
+      <rect x="30" y="120" width="60" height="30"/>
+      <rect x="120" y="120" width="90" height="30"/>
+      <rect x="240" y="120" width="90" height="30"/>
+
+      <rect x="30" y="180" width="60" height="30"/>
+      <rect x="120" y="180" width="90" height="30"/>
+      <rect x="240" y="180" width="90" height="30"/>
+
+      <rect x="30" y="240" width="60" height="30"/>
+      <rect x="120" y="240" width="90" height="30"/>
+      <rect x="240" y="240" width="90" height="30"/>
+
+      <rect x="30" y="300" width="60" height="30"/>
+      <rect x="120" y="300" width="90" height="30"/>
+      <rect x="240" y="300" width="90" height="30"/>
+    </g>
+
+    <!-- 回程（虚线） -->
+    <path d="M345 345 L15 345" fill="none" stroke="#f0b64a" stroke-width="3"
+          stroke-dasharray="7 7" opacity="0.35"/>
+
+    <!-- 拣货路线 -->
+    <path d="M15 345 L15 285 L105 285 L105 225 L225 225 L225 165 L105 165 L105 105 L225 105 L225 45 L345 45 L345 345"
+          fill="none" stroke="#f0b64a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- 取货点 -->
+    <g fill="#100c07" stroke="#f0b64a" stroke-width="3">
+      <circle cx="15" cy="285" r="5"/>
+      <circle cx="105" cy="285" r="5"/>
+      <circle cx="105" cy="225" r="5"/>
+      <circle cx="225" cy="225" r="5"/>
+      <circle cx="225" cy="165" r="5"/>
+      <circle cx="105" cy="165" r="5"/>
+      <circle cx="105" cy="105" r="5"/>
+      <circle cx="225" cy="105" r="5"/>
+      <circle cx="225" cy="45" r="5"/>
+      <circle cx="345" cy="45" r="5"/>
+    </g>
+
+    <!-- 打包区 -->
+    <rect x="1" y="331" width="28" height="28" rx="5" fill="#f0b64a" opacity="0.16" stroke="#f0b64a" stroke-width="2"/>
+    <circle cx="15" cy="345" r="6" fill="#f0b64a"/>
+    <circle cx="15" cy="345" r="14" fill="none" stroke="#f0b64a" stroke-width="2" opacity="0.55"/>
+  </g>
+
+  <g fill="#f6efe2" font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">
+    <text x="88" y="238" font-size="28" letter-spacing="9" fill="#f0b64a">SUBMIT · EVAL</text>
+    <text x="84" y="336" font-size="80" font-weight="700">仓库拣货</text>
+    <text x="88" y="392" font-size="23" fill="#cbbba0">多车拣货 · 订单不拆 · 容量约束</text>
+    <text x="88" y="430" font-size="19" fill="#8d7d64">合法即可行，距离压进阈值才算过；正确率 → 总耗时 → 峰值内存</text>
+  </g>
+  <g transform="translate(88 478)">
+    <rect x="0" y="0" width="232" height="38" rx="19" fill="#f0b64a" opacity="0.12" stroke="#f0b64a" stroke-opacity="0.45"/>
+    <text x="116" y="25" text-anchor="middle" font-size="16" fill="#f0b64a"
+          font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">12 用例 · 2000ms · 256MB</text>
+  </g>
+</svg>

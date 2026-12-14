@@ -1,0 +1,32 @@
+{
+  "name": "case-09-skew5p",
+  "gen": {
+    "seed": 4109,
+    "rows": 24,
+    "cols": 18,
+    "pickers": 5,
+    "lines": 90,
+    "orders": 52,
+    "qty": [
+      1,
+      4
+    ],
+    "capacity_slack": 1.3,
+    "hot_box": [
+      1,
+      1,
+      6,
+      8
+    ],
+    "hot_p": 0.65
+  },
+  "limit": 345,
+  "calib": {
+    "ref": 334,
+    "naive": 1160,
+    "sweep": 386,
+    "sweep2": 358,
+    "ref_ms": 103.2,
+    "note": ""
+  }
+}

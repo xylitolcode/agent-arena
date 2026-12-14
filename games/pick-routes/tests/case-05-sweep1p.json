@@ -1,0 +1,25 @@
+{
+  "name": "case-05-sweep1p",
+  "gen": {
+    "seed": 4105,
+    "rows": 16,
+    "cols": 12,
+    "pickers": 1,
+    "lines": 30,
+    "orders": 18,
+    "qty": [
+      1,
+      4
+    ],
+    "capacity_slack": 2.5
+  },
+  "limit": 90,
+  "calib": {
+    "ref": 88,
+    "naive": 256,
+    "sweep": 92,
+    "sweep2": 88,
+    "ref_ms": 1.0,
+    "note": ""
+  }
+}

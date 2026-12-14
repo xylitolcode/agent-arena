@@ -1,0 +1,25 @@
+{
+  "name": "case-08-captight",
+  "gen": {
+    "seed": 4108,
+    "rows": 22,
+    "cols": 16,
+    "pickers": 4,
+    "lines": 70,
+    "orders": 40,
+    "qty": [
+      1,
+      5
+    ],
+    "capacity_slack": 1.12
+  },
+  "limit": 320,
+  "calib": {
+    "ref": 312,
+    "naive": 1026,
+    "sweep": 378,
+    "sweep2": 342,
+    "ref_ms": 74.7,
+    "note": ""
+  }
+}
