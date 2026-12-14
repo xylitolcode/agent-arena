@@ -132,8 +132,12 @@ def main() -> int:
             check("lane-clash board 原样", fe.get("board") == "lane", str(fe.get("board")))
             r = c.get("/api/games/gomoku")
             gfe = (r.json().get("game") or {}).get("frontend") or {}
-            check("gomoku 无 sandbox → null", gfe.get("sandbox") is None, str(gfe.get("sandbox")))
+            # TASK-112 后 5 个交互游戏都自带沙盘，gomoku 不再是空态样本；空态改用评测类（palindrome 只有 chat 插槽）
+            check("gomoku 有 sandbox（TASK-112 后自带）", bool(gfe.get("sandbox")), str(gfe.get("sandbox")))
             check("gomoku board 原样", gfe.get("board") == "gomoku", str(gfe.get("board")))
+            r = c.get("/api/games/palindrome")
+            pfe = (r.json().get("game") or {}).get("frontend") or {}
+            check("评价类无 sandbox → null", pfe.get("sandbox") is None, str(pfe.get("sandbox")))
             slots = fe.get("slots") or {}
             check("lane-clash 有 teams → seats=team", slots.get("seats") == "team", str(slots.get("seats")))
             check("lane-clash chat.team 打开", slots.get("chat", {}).get("team") is True, str(slots.get("chat")))

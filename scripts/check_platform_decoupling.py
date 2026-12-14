@@ -90,6 +90,12 @@ def iter_platform_files():
         if p.is_file() and p not in seen:
             seen.add(p)
             yield p
+    # games/ 顶层是平台公共层（sandbox 适配器 / descriptor 派生 / fallback 注册），也要扫；
+    # boards/ 与 games/<slug>/ 属游戏层，跳过。
+    for p in sorted((WEB / "games").glob("*.ts")):
+        if p.is_file() and p not in seen:
+            seen.add(p)
+            yield p
 
 
 def main() -> int:
