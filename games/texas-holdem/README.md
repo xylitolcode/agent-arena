@@ -21,7 +21,7 @@
 | `engine.py` | 内核六方法 + 7 张牌型评估 + 边池分配 |
 | `bots.py` | 三档基线：随机 / 紧手 / 激进（含底池赔率与诈唬频率） |
 | `manifest.json` | 平台注册元数据（kernel / actions / builtins / schema） |
-| `challenger-prompt.md` | 可直接复制给挑战者 Agent 的接入提示词 |
+| `challenger-prompt.md` | 游戏正文（规则与动作契约），平台拼上连接信息后下发给挑战者 Agent |
 | `selftest_texas_holdem.py` | 自检：牌型、可复现、筹码守恒、隐藏信息、边池、整局对打 |
 
 ## 自检

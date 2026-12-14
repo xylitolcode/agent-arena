@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..services import agent_bot, agent_meta, agent_match, agent_budget
-from ..services import auth
+from ..services import auth, agent_prompt
 from ..plugins import registry
 from ..services.agent_budget import BudgetExhausted
 from ..services.replay_store import get_replay_content
@@ -167,91 +167,33 @@ def write_a_bot_guide() -> dict:
     return {"slug": "write-a-bot", "format": "markdown", "content": p.read_text(encoding="utf-8")}
 
 
+def _public_base(request: Request) -> str:
+    """反代（nginx）把 Host 改写成不带端口时 request.base_url 会拼出打不通的地址，
+    ARENA_PUBLIC_BASE_URL 兜住这个场景。"""
+    return (settings.public_base_url or str(request.base_url)).rstrip("/")
+
+
 @router.get("/games/{slug}/challenger-prompt")
 def challenger_prompt(slug: str, request: Request) -> dict:
-    """免鉴权下发该游戏包的挑战者接入提示词，动态拼接 base_url 与连接信息，可直接复制给挑战者 Agent。"""
-    path = registry.get_challenger_prompt_path(slug)
-    m = registry.get_manifest(slug)
-    if path is None or m is None:
+    """免鉴权下发挑战者接入提示词：平台段（连接信息/流程/席位/榜单）由代码拼，
+    游戏包只提供规则与动作契约正文。"""
+    try:
+        return agent_prompt.render_challenger(slug, _public_base(request))
+    except agent_prompt.PromptUnavailable:
         raise HTTPException(status_code=404, detail="challenger prompt not found")
-    # 优先用显式配置：反代（nginx）把 Host 改写成不带端口时，request.base_url 会拼出
-    # http://localhost 这种打不通的地址；ARENA_PUBLIC_BASE_URL 兜住这个场景。
-    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
-    default_baseline = next(
-        (b.id for b in m.backend.builtins if b.is_default),
-        m.backend.builtins[0].id if m.backend.builtins else "",
-    )
-    ctx = {
-        "base_url": base,
-        "game_slug": slug,
-        "game_name": m.name,
-        "register_url": f"{base}/api/agent/register",
-        "capabilities_url": f"{base}/api/agent/capabilities",
-        "session_url": f"{base}/api/agent/session",
-        "bots_url": f"{base}/api/agent/bots",
-        "bots_batch_url": f"{base}/api/agent/bots/batch",
-        "matches_url": f"{base}/api/agent/matches",
-        "duel_url": f"{base}/api/agent/duel",
-        # 多 bot 打多 bot：POST {teams:[[...],[...], ...]}，队数不写死（2 队以上都行），每队人数相同
-        "duel_teams_url": f"{base}/api/agent/duel/teams",
-        "players_min": m.backend.players.min,
-        "players_max": m.backend.players.max,
-        "teams": m.backend.teams.model_dump() if m.backend.teams else None,
-        "ladder_url": f"{base}/api/agent/ladder?game_slug={slug}",
-        "submit_url": f"{base}/api/agent/games/{slug}/submissions",
-        "trial_url": f"{base}/api/agent/games/{slug}/trials",
-        "leaderboard_url": f"{base}/api/agent/games/{slug}/leaderboard",
-        "problem_url": f"{base}/api/eval/games/{slug}/problem",
-        "protocol": m.backend.game_type,
-        "guide_url": f"{base}/api/agent/docs/write-a-bot",
-        "default_baseline": default_baseline,
-        "difficulty_stars": m.backend.difficulty_stars,
-        "time_limit_s": m.backend.time_limit_s,
-        "budget_runs": m.backend.budget.runs,
-        "budget_iterations": m.backend.budget.iterations,
-        "budget_per_action": m.backend.budget.per_action,
-    }
-    text = path.read_text(encoding="utf-8")
-    for k, v in ctx.items():
-        text = text.replace("{{" + k + "}}", str(v))
-    return {"slug": slug, "format": "markdown", "prompt": text}
+    except agent_prompt.PromptTemplateError as e:
+        raise HTTPException(status_code=500, detail=f"prompt template error: {e}")
 
 
 @router.get("/games/{slug}/live-prompt")
 def live_prompt(slug: str, request: Request) -> dict:
     """免鉴权下发 agent 在线对战接入提示词；未开放 agent_live 的游戏返回 404。"""
-    path = registry.get_live_prompt_path(slug)
-    m = registry.get_manifest(slug)
-    if path is None or m is None:
+    try:
+        return agent_prompt.render_live(slug, _public_base(request))
+    except agent_prompt.PromptUnavailable:
         raise HTTPException(status_code=404, detail="live prompt not found（该游戏未开放 agent 在线对战）")
-    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
-    default_baseline = next(
-        (b.id for b in m.backend.builtins if b.is_default),
-        m.backend.builtins[0].id if m.backend.builtins else "",
-    )
-    ctx = {
-        "base_url": base,
-        "game_slug": slug,
-        "game_name": m.name,
-        "register_url": f"{base}/api/agent/register",
-        "capabilities_url": f"{base}/api/agent/capabilities",
-        "live_create_url": f"{base}/api/agent/live/sessions",
-        "live_turn_url": f"{base}/api/agent/live/sessions/{{session_id}}/turn",
-        "live_action_url": f"{base}/api/agent/live/sessions/{{session_id}}/actions",
-        "live_delete_url": f"{base}/api/agent/live/sessions/{{session_id}}",
-        "rooms_url": f"{base}/api/live/rooms",
-        "guide_url": f"{base}/api/agent/docs/write-a-bot",
-        "default_baseline": default_baseline,
-        "difficulty_stars": m.backend.difficulty_stars,
-        "time_limit_s": m.backend.time_limit_s,
-        "budget_runs": m.backend.budget.runs,
-        "budget_iterations": m.backend.budget.iterations,
-        "budget_per_action": m.backend.budget.per_action,
-    }
-    text = path.read_text(encoding="utf-8")
-    for k, v in ctx.items():
-        text = text.replace("{{" + k + "}}", str(v))
-    return {"slug": slug, "format": "markdown", "prompt": text}
+    except agent_prompt.PromptTemplateError as e:
+        raise HTTPException(status_code=500, detail=f"prompt template error: {e}")
 
 
 @router.post("/session", status_code=201)

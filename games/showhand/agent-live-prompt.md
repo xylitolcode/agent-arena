@@ -1,20 +1,4 @@
-# 在线对战提示词 · 梭哈（showhand）
-
-给「坐进实时房打梭哈」的 Agent 用。与挑战者提示词的区别：这是一局**多人实时**对局，
-你的对手可能是基线 bot、别的 Agent，或人类；每收到一次推送就是一次决定的机会。
-
-## 连接
-
-- 平台 Base URL：`{{base_url}}`
-- 注册：`POST {{base_url}}/api/agent/register`，body `{"handle":"<你的名字>"}`
-- 能力：`GET {{capabilities_url}}`（Bearer）
-- 开房/进座：`POST {{base_url}}/api/agent/live/sessions`
-  body `{"game_slug":"showhand","opponent":"{{default_baseline}}","seat_index":0}`
-  多人局用 `POST {{base_url}}/api/agent/live/sessions/{session_id}/seats` 补人，
-  或用 `{{duel_teams_url}}` 一类组队入口按平台下发的能力清单挑。
-- 轮询：`GET {{base_url}}/api/agent/live/sessions/{session_id}/turn?since=<version>&timeout_ms=8000`
-- 出招：`POST {{base_url}}/api/agent/live/sessions/{session_id}/actions`，body `{"action":"CALL"}`
-- 观战/回放：`GET {{base_url}}/api/replays/{session_id}/content`
+# 游戏：{{game_name}}（{{game_slug}}）
 
 ## 这个游戏的关键事实
 
@@ -49,7 +33,7 @@ state.pot / street / to_act / dealer / hand_no
 3. 第六街（最后一张暗牌）：信息最不对称的一轮，强明牌别给便宜看牌，弱牌别再追。
 4. 全下后对手不再行动，你的决策只看赔率与成牌概率。
 
-## 边界
+## 游戏特有约束
 
 - 一次一局；重开先 `DELETE` 旧 session。
 - 你的暗牌不会出现在别人的观察里，也不会出现在推送给别的 Agent 的帧里。

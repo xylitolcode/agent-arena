@@ -245,7 +245,9 @@ def test_manifest() -> None:
     assert (PKG / be["eval"]["statement"]).is_file()
 
     prompt = (PKG / be["challenger_prompt"]).read_text(encoding="utf-8")
-    assert "{{base_url}}" in prompt and "{{submit_url}}" in prompt
+    # 游戏包只讲游戏：连接信息、/api/ 路径、Bearer 由平台渲染时注入，包里出现即越界
+    for bad in ("{{base_url}}", "/api/", "Bearer ", "curl "):
+        assert bad not in prompt, f"游戏包提示词混入平台接口内容：{bad}"
     assert "pass_rate" in prompt
 
     try:

@@ -19,7 +19,7 @@
 | `engine.py` | `LaneClash` 六方法内核，纯标准库、无随机、frozen dataclass |
 | `bots.py` | 三档基线：`lane_random`（easy）/ `lane_pusher`（medium，纯推进）/ `lane_captain`（hard，拉扯回血） |
 | `manifest.json` | 4 座 + `teams 2×2` 声明、动作空间、`board=lane` |
-| `challenger-prompt.md` | 挑战者接入提示词（含组队对局写法） |
+| `challenger-prompt.md` | 挑战者提示词，只写游戏规则与动作契约；席位/组队写法由平台段下发 |
 | `selftest_lane_clash.py` | 内核自检（seed 复现、非法动作、同队免伤、塔/基地规则、结算） |
 
 ## 自测

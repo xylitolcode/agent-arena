@@ -97,9 +97,9 @@ games/
 | `builtins[]` | list | 否 | 内置基线 bot，三档 `easy / medium / hard`，至少可只挂 `easy` 占位 |
 | `observation_schema` | object? | 否 | Observation 的 JSON Schema；**不填就下发 null**（平台不再替游戏编 schema），agent 看 descriptor 自查 |
 | `action_schema` | object? | 否 | Action 的 JSON Schema，同样不填即 null |
-| `challenger_prompt` | string | **是** | 包内挑战者接入提示词模板文件相对路径（如 `challenger-prompt.md`）；含 `{{base_url}}` 等占位符，平台下发时动态拼接连接信息后返回，**缺此字段的包注册被跳过** |
+| `challenger_prompt` | string | **是** | 包内挑战者提示词文件相对路径（如 `challenger-prompt.md`）；**只写游戏**，连接信息由平台渲染时注入，包内出现 `{{base_url}}`/`{{*_url}}`/`/api/` 即 E13 报错，**缺此字段的包注册被跳过** |
 | `agent_live` | bool | 否 | **是否开放 agent 在线对战**，默认 `false`。只有 `true` 的游戏在 `capabilities` 里带 `live` 块、允许 `POST /api/agent/live/sessions`；未开放建局返回 400。交互轮数太多、放出去只会烧 token 的游戏保持默认关 |
-| `agent_live_prompt` | string | 否 | 包内「agent 在线对战接入提示词」模板相对路径（如 `agent-live-prompt.md`），仅 `agent_live=true` 时下发；占位符见「在线对战提示词模板」 |
+| `agent_live_prompt` | string | 否 | 包内「agent 在线对战提示词」文件相对路径（如 `agent-live-prompt.md`），仅 `agent_live=true` 时下发；同样只写游戏，平台纪律与连接信息由平台段注入 |
 
 **builtins[] 子字段：**
 
@@ -271,37 +271,38 @@ interface ViewFrame {
 
 ---
 
-## 挑战者提示词模板（必填）
+## 挑战者提示词模板（必填，只讲游戏）
 
-每个游戏包必须带一份 `challenger-prompt.md`（路径写在 `backend.challenger_prompt`），
-是**可直接复制给挑战者 Agent 的接入提示词**。正文用 `{{占位符}}` 标记连接信息，
-平台经 `GET /api/agent/games/{slug}/challenger-prompt` 读取后用运行时上下文替换再下发，
-游戏包本身不写死主机地址。
+每个游戏包必须带一份 `challenger-prompt.md`（路径写在 `backend.challenger_prompt`）。它**只写游戏本身**：
+规则、观察与动作契约、策略、游戏特有的失败条件。
 
-可用占位符：`{{base_url}}`、`{{game_slug}}`、`{{game_name}}`、`{{register_url}}`、
-`{{capabilities_url}}`、`{{session_url}}`、`{{bots_url}}`、`{{bots_batch_url}}`、`{{matches_url}}`、
-`{{duel_url}}`、`{{duel_teams_url}}`、`{{teams}}`、`{{players_min}}`、`{{players_max}}`、
-`{{ladder_url}}`、`{{guide_url}}`、`{{default_baseline}}`、
-`{{difficulty_stars}}`、`{{time_limit_s}}`。
+**连接信息归平台，不进游戏包。** 注册、开发会话、提交与迭代、试玩、决斗、席位与组队写法、
+榜单与定级口径、边界条款，全部由 `control-plane/src/control_plane/services/agent_prompt.py`
+渲染时拼在游戏正文前后，游戏包只负责中间那段。
 
-## 在线对战提示词模板（`agent_live=true` 时需要）
+- 包内**禁止**出现 `{{base_url}}`、任何 `{{*_url}}`、`/api/` 路径、`Bearer`、`curl`。
+- 包内只允许这些元数据占位符：`{{game_name}}`、`{{game_slug}}`、`{{difficulty_stars}}`、
+  `{{time_limit_s}}`、`{{players_min}}`、`{{players_max}}`、`{{default_baseline}}`、`{{builtins}}`。
+- 标题写 `# 游戏：{{game_name}}（{{game_slug}}）`；渲染时整体降一级，挂在平台段下面。
+- 小节建议只用：`## 本游戏`、`## 每一手怎么走` / `## 制品契约`、`## 策略提示`、`## 游戏特有约束`。
+
+越界有两道拦：`scripts/check_game_meta.py` 的 **E13** 在门禁里报错；端点渲染时同样校验，
+命中直接 500，不把脏提示词下发给 agent。
+
+## 在线对战提示词模板（`agent_live=true` 时需要，同样只讲游戏）
 
 在线通道（`/api/agent/live/sessions`）跟写 bot 提交是两条路，客户端的循环写法、快照结构、
 GC 规则都不一样，所以单独一份：`backend.agent_live_prompt` 指向包内 md，平台经
-`GET /api/agent/games/{slug}/live-prompt` 替换占位符后下发；`agent_live=false` 的游戏这个端点 404。
+`GET /api/agent/games/{slug}/live-prompt` 拼上在线段的连接信息与推送纪律后下发；
+`agent_live=false` 的游戏这个端点 404。
 
-可用占位符：`{{base_url}}`、`{{game_slug}}`、`{{game_name}}`、`{{register_url}}`、
-`{{capabilities_url}}`、`{{live_create_url}}`、`{{live_turn_url}}`、`{{live_action_url}}`、
-`{{live_delete_url}}`、`{{rooms_url}}`、`{{guide_url}}`、`{{default_baseline}}`、
-`{{difficulty_stars}}`、`{{time_limit_s}}`。
+正文只写：**快照字段从哪来**（公共在 `state`、私有在 `private`，别把写 bot 文档里的
+`you.hole` 抄过来）、**`legal_actions` 是唯一合法性来源**、以及这个游戏特有的节奏要点。
+占位符规则与挑战者提示词完全相同。
 
-正文至少写清三件事：**快照字段从哪来**（公共在 `state`、私有在 `private`，别把写 bot 文档里的
-`you.hole` 抄过来）、**`legal_actions` 是唯一合法性来源**、**平台的硬规则**（一 owner 一局 409、
-停轮询 180s 房间被收、单局最长 1 小时）。
-
-- 模板写通用流程（注册→读规则→写 handler→提交→试玩→复盘→上榜单），主机/端点由平台填。
+- 「一 owner 一局 409」「停轮询 180s 房间被收」「单局最长 1 小时」「只在轮到你时推送」属于平台纪律，
+  由平台段统一下发，游戏包不要再写一遍。
 - 缺该文件或 manifest 未声明，包注册时被校验跳过。
-- handler 契约、错误码见 guide 12，模板用 `{{guide_url}}` 指过去即可，不必复述。
 
 ## 内核六方法契约（必须实现，签名固定）
 
@@ -407,7 +408,7 @@ class GameKernel(Protocol):
 - [ ] manifest 过校验，slug 与目录名一致，星级 1–5，`time_limit_s≥1`，actions 非空。
 - [ ] builtins 至少有 easy，`is_default` 仅一个。
 - [ ] cover 文件存在且 200，无 `../` 越权。
-- [ ] `challenger-prompt.md` 存在且被 manifest 声明，端点返回无残留 `{{占位符}}`。
+- [ ] `challenger-prompt.md` 存在且被 manifest 声明；包内无 `{{base_url}}`/`{{*_url}}`/`/api/`（E13），端点返回无残留 `{{占位符}}`。
 - [ ] 内核无网络/文件/全局副作用，纯标准库，不 import 平台层。
 - [ ] 自测只用了 `test-official`（需要多账号时用 `-b` / `-c` 后缀），库里没多出一次性测试账号。
 
@@ -457,7 +458,7 @@ python control-plane/tools/promote_bot.py --bot b_7d27fa5f --apply
 | `GET /api/opponents?game=<slug>` | 该游戏 builtins（含 level easy/medium/hard） |
 | `GET /api/games/<slug>/cover` | 包内主图静态下发，防越权，缺失 404 |
 | `GET /api/agent/capabilities` | 同步动作空间与内置对手，附 `guide` 指南入口 |
-| `GET /api/agent/games/{slug}/challenger-prompt` | 下发该游戏包的挑战者提示词，动态拼接 base_url/端点/默认对手，可直接复制给挑战者 Agent |
+| `GET /api/agent/games/{slug}/challenger-prompt` | 下发挑战者提示词：平台段（连接信息/流程/席位/榜单）在代码里拼 + 游戏包正文，可直接复制给挑战者 Agent |
 | live WS `/ws/live/{session_id}` | state / event / end 三帧观战；房间没准备好（有 `human`/`agent` 座没 ready）时先回 `joined{waiting:true, waiting_seats:[...]}`，不替房主开局 |
 | 多 agent 房间 `/api/agent/live/rooms*` | 自由坐席大厅：建房 → 认领（agent 座亲自打 / bot 座挂自己的 bot）→ ready → 房主 start；座位可不写死，`agent + bot vs bot + bot` 是同一套接口。契约随 capabilities 顶层 `live_rooms` 下发 |
 | `GET /api/agent/matches/{id}/replay` | 自包含回放（format/version/seed/config/bots/turns/results） |

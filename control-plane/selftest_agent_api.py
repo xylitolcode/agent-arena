@@ -46,9 +46,12 @@ def main() -> None:
     det = client.get(f"/api/agent/bots/{bid}", headers=H)
     assert det.status_code == 200 and det.json()["name"] == "greedy"
 
-    # 失败构建落 failed
-    fb = client.post("/api/agent/bots", json={"name": "x", "source": "print(1)"}, headers=H)
+    # 失败构建落 failed（new=true 走新建，才拿到 build_status；
+    # 不带 new 会接管已有 bot，构建失败时直接 400 且不动线上那只）
+    fb = client.post("/api/agent/bots", json={"name": "x", "source": "print(1)", "new": True}, headers=H)
     assert fb.json()["build_status"] == "failed"
+    takeover = client.post("/api/agent/bots", json={"name": "greedy", "source": "print(1)"}, headers=H)
+    assert takeover.status_code == 400 and "未替换" in takeover.json()["detail"], takeover.text
 
     # 未知游戏 400，不存在 404
     assert client.post("/api/agent/bots", json={"name": "x", "source": GOOD, "game_slug": "no"}, headers=H).status_code == 400

@@ -15,6 +15,7 @@
   E10 sandbox 的 entry 文件不存在 / contract 不在白名单
   E11 submit_eval 缺 problem.md 或 eval.tests 目录
   E12 builtins[].id 重复 / 没有任何 is_default（后者只告警）
+  E13 提示词里混入平台接口内容（base_url、/api/ 路径、Bearer、curl、越界占位符）
 
 用法：
   python scripts/check_game_meta.py            # 有 E 级问题退 1
@@ -23,8 +24,8 @@
 from __future__ import annotations
 
 import argparse
-
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -112,6 +113,29 @@ def main() -> int:
                 lp = pkg / b.agent_live_prompt
                 if not lp.is_file() or lp.stat().st_size < 50:
                     errors.append(f"E4 {slug}: agent_live_prompt {b.agent_live_prompt!r} 缺失或过短")
+
+        # E13 提示词只讲游戏：连接信息、端点、提交/试玩/榜单流程由平台的
+        # services/agent_prompt.py 在渲染时注入。游戏包里出现接口痕迹即越界，
+        # 占位符也只允许 GAME_SLOTS（与 agent_prompt.GAME_SLOT_KEYS 同步）。
+        game_slots = {
+            "game_name", "game_slug", "difficulty_stars", "time_limit_s",
+            "players_min", "players_max", "default_baseline", "builtins",
+        }
+        platform_traces = ("{{base_url}}", "/api/", "Authorization:", "Bearer ", "curl ")
+        prompt_files = [("challenger_prompt", cp)]
+        if b.agent_live and b.agent_live_prompt:
+            prompt_files.append(("agent_live_prompt", pkg / b.agent_live_prompt))
+        for label, pf in prompt_files:
+            if not pf or not pf.is_file():
+                continue
+            text = pf.read_text(encoding="utf-8")
+            hit = {t for t in platform_traces if t in text}
+            hit |= {m for m in re.findall(r"\{\{([a-z0-9_]+)\}\}", text) if m not in game_slots}
+            if hit:
+                errors.append(
+                    f"E13 {slug}: {label} 混入平台接口内容 {sorted(hit)}"
+                    "（游戏包只讲游戏，连接信息由平台段注入）"
+                )
 
         # E6 动作与 schema 对齐
         enum = ((b.action_schema or {}).get("properties", {}).get("action", {}) or {}).get("enum") or []

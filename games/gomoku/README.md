@@ -27,7 +27,7 @@
 | `engine.py` | 内核 `Gomoku`，实现 init/observe/step/result/is_terminal/hash |
 | `bots.py` | 三档基线：`gomoku_random` / `gomoku_greedy` / `gomoku_minimax` |
 | `manifest.json` | 元数据：星级 1、限时 240s、225 动作枚举、schemas、frontend `gomoku@1` |
-| `challenger-prompt.md` | 挑战者接入提示词模板（平台替换占位符后下发） |
+| `challenger-prompt.md` | 挑战者提示词，只写游戏；平台拼上连接信息后下发 |
 | `assets/cover.svg` | 游戏库主图 |
 | `selftest_gomoku.py` | 本地冒烟：坐标、seed、胜负、判负、和棋、三档整局 |
 
@@ -41,5 +41,5 @@ cd control-plane && uv run python selftest_gomoku_plugin.py   # 注册/元数据
 ## 接入端点
 
 `GET /api/games`、`GET /api/opponents?game=gomoku`、`GET /api/games/gomoku/cover`、
-`GET /api/agent/games/gomoku/challenger-prompt`，观战 `WS /ws/live/{session_id}`
+`GET /api/agent/games/gomoku/challenger-prompt`（平台段 + 游戏正文）
 （state 帧透传 `board / last_move / win_line / turn / size`）。
