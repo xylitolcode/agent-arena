@@ -134,7 +134,6 @@ class SteppedMatch:
                 continue
             frame[key] = val
         frame.setdefault("players", [])
-        frame.setdefault("food", [])
         if private is not None:
             # 座位私有信息（扑克底牌）：只发给这个座位，不进公共字段
             frame["private"] = private

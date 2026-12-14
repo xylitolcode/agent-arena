@@ -28,8 +28,11 @@ def _post(path, body):
 
 
 async def watch(sid, seat, out):
+    join = {"type": "join", "role": "viewer"}
+    if seat is not None:
+        join["seat"] = seat
     async with websockets.connect(f"{WS}/ws/live/{sid}", open_timeout=10) as ws:
-        await ws.send(json.dumps({"type": "join", "role": "viewer", "seat": seat}))
+        await ws.send(json.dumps(join))
         while True:
             msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=60))
             t = msg.get("type")
@@ -38,8 +41,10 @@ async def watch(sid, seat, out):
                 priv = (msg.get("private") or {}).get("hole") or []
                 if priv:
                     out["own_hole"] += 1
+                if seat is None and "private" in msg:
+                    out["leaks"].append(f"tick{msg.get('tick')}:blind-private")
                 players = msg.get("players") or []
-                other = 1 - seat
+                other = 1 - seat if seat is not None else 0
                 if other < len(players) and players[other].get("cards"):
                     # 对手底牌出现：只有在摊牌后（last_result 存在）才合法
                     if msg.get("last_result") is None:
@@ -62,7 +67,8 @@ async def main():
 
     out0 = {"frames": 0, "own_hole": 0, "leaks": [], "results": [], "end": None}
     out1 = {"frames": 0, "own_hole": 0, "leaks": [], "results": [], "end": None}
-    await asyncio.gather(watch(sid, 0, out0), watch(sid, 1, out1))
+    blind = {"frames": 0, "own_hole": 0, "leaks": [], "results": [], "end": None}
+    await asyncio.gather(watch(sid, 0, out0), watch(sid, 1, out1), watch(sid, None, blind))
 
     assert out0["end"] is not None and out1["end"] is not None, "没收到 end"
     print(f"seat0 视角 {out0['frames']} 帧，自己的底牌 {out0['own_hole']} 帧；"
@@ -70,6 +76,9 @@ async def main():
     assert out0["own_hole"] > 0 and out1["own_hole"] > 0, "座位帧没带自己的底牌"
     assert not out0["leaks"] and not out1["leaks"], \
         f"底牌提前泄露: seat0 看到 {out0['leaks'][:5]} / seat1 看到 {out1['leaks'][:5]}"
+    print(f"不看座位的纯观众 {blind['frames']} 帧，private 帧 {blind['own_hole']}，"
+          f"泄露 {len(blind['leaks'])}")
+    assert not blind["leaks"], f"纯观众拿到了私有信息: {blind['leaks'][:3]}"
 
     hands = out0["results"]
     print(f"手数事件 {len(hands)} 次，最后一手: {hands[-1] if hands else None}")

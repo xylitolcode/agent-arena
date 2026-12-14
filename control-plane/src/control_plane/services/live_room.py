@@ -49,12 +49,13 @@ def drop_room(session_id: str) -> None:
 class Sub:
     """一个订阅者（网页 WS 一条连接）。"""
 
-    __slots__ = ("queue", "seat", "claimed")
+    __slots__ = ("queue", "seat", "claimed", "own_view")
 
-    def __init__(self, seat: int = 0) -> None:
+    def __init__(self, seat: int = 0, own_view: bool = False) -> None:
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=64)
         self.seat = seat
         self.claimed = False
+        self.own_view = own_view          # 是否下发送座位的私有信息（自己底牌）
 
 
 class LiveRoom:
@@ -80,13 +81,14 @@ class LiveRoom:
         self.agent_owner: str | None = None
 
     # -- 订阅（网页 WS） ---------------------------------------------------
-    def subscribe(self, seat: int = 0, role: str = "viewer") -> Sub:
-        sub = Sub(seat=seat)
+    def subscribe(self, seat: int = 0, role: str = "viewer", own_view: bool = False) -> Sub:
+        sub = Sub(seat=seat, own_view=own_view)
         if role == "player" and self.agent_seat is None:
             free = [s for s in self.driver.human_seats() if s not in self._claims]
             if free:
                 sub.seat = free[0]
                 sub.claimed = True
+                sub.own_view = True
                 self._claims[sub.seat] = sub
         self.subs.append(sub)
         if self.done:
@@ -102,6 +104,8 @@ class LiveRoom:
             self._claims.pop(sub.seat, None)
 
     def _push(self, sub: Sub, frame: dict) -> None:
+        if not sub.own_view and "private" in frame:
+            frame = {k: v for k, v in frame.items() if k != "private"}
         try:
             sub.queue.put_nowait(frame)
         except asyncio.QueueFull:
@@ -133,6 +137,7 @@ class LiveRoom:
     # -- 给 agent HTTP 通道的只读视图 ---------------------------------------
     def snapshot(self, seat: int) -> dict:
         state = self.driver.state_frame(seat)
+        private = state.pop("private", None)   # 私有信息单独一层，state 只留公共
         awaiting = self.driver.awaiting
         out = {
             "type": "live_state",
@@ -140,6 +145,7 @@ class LiveRoom:
             "version": self.version,
             "finished": self.done,
             "state": state,
+            "private": private,
             "awaiting_you": awaiting == seat,
             "awaiting_seat": awaiting,
             "legal_actions": self.driver.legal_actions(seat) if awaiting == seat else [],

@@ -28,10 +28,12 @@ async def ws_live(websocket: WebSocket, session_id: str) -> None:
 
     role = "viewer"
     seat = 0
+    explicit_seat = False       # 显式点名座位才算「这个座位的视角」，否则只是看公共盘面
     try:
         msg = await asyncio.wait_for(websocket.receive_json(), timeout=0.5)
         if isinstance(msg, dict) and msg.get("type") == "join":
             role = msg.get("role", "viewer")
+            explicit_seat = msg.get("seat") is not None
             seat = int(msg.get("seat", 0) or 0)
     except (asyncio.TimeoutError, WebSocketDisconnect, Exception):  # noqa: BLE001
         pass
@@ -39,7 +41,7 @@ async def ws_live(websocket: WebSocket, session_id: str) -> None:
     room = live_room.get_or_create(session_id, meta)
     room.ensure_running()
 
-    sub = room.subscribe(seat=seat, role=role)
+    sub = room.subscribe(seat=seat, role=role, own_view=explicit_seat)
     await websocket.send_json({
         "type": "joined", "session_id": session_id, "seat": sub.seat,
         "role": "player" if sub.claimed else "viewer",
