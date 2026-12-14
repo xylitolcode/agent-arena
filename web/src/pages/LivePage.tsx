@@ -14,7 +14,7 @@ import {
 } from '@/games/sandbox'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
-import type { ChatMessage, LiveSeatInfo, LiveStateFrame, LivePlayerState } from '@/lib/api/types'
+import type { ChatMessage, LiveRoom, LiveSeatInfo, LiveStateFrame, LivePlayerState } from '@/lib/api/types'
 import { connectLiveResilient, type LiveConn, type LiveConnState } from '@/lib/api/live'
 import { getGuestId } from '@/lib/guest'
 import { friendlyBotName, seatName, translateEvent } from '@/lib/labels'
@@ -55,6 +55,12 @@ export function LivePage() {
   } | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(sessionParam)
   const [error, setError] = useState<string | null>(null)
+  // 浏览态：没带 ?session 时先看「正在进行的对局」列表，不自动开新局。
+  // spawn=true 才走原来的「自己开一局 bot 互打」，避免一进页面就凭空开一局。
+  const [spawn, setSpawn] = useState(false)
+  const [rooms, setRooms] = useState<LiveRoom[]>([])
+  const [gameNames, setGameNames] = useState<Record<string, string>>({})
+  const [roomsError, setRoomsError] = useState<string | null>(null)
   // 下场模式（仅创建模式）：自己坐 human 座位，轮到我就停表等我点
   const [playMode, setPlayMode] = useState(false)
   const [mySeat, setMySeat] = useState<number | null>(null)
@@ -210,15 +216,56 @@ export function LivePage() {
     }
   }, [sessionParam, attach, stopConn, resetBoardState, myOwner])
 
+  // 浏览态：轮询正在进行的对局（含 agent 通过 API 开的局），5 秒一刷。
+  useEffect(() => {
+    if (sessionParam || spawn) return
+    let alive = true
+    const load = () => {
+      getApi()
+        .listLobbyRooms()
+        .then((list) => {
+          if (!alive) return
+          setRooms(list)
+          setRoomsError(null)
+        })
+        .catch((e: unknown) => {
+          if (alive) setRoomsError(e instanceof Error ? e.message : String(e))
+        })
+    }
+    void load()
+    const t = window.setInterval(load, 5000)
+    return () => {
+      alive = false
+      window.clearInterval(t)
+    }
+  }, [sessionParam, spawn])
+
+  // 游戏名映射（列表里显示中文名，不露 slug）
+  useEffect(() => {
+    if (sessionParam || spawn) return
+    let alive = true
+    getApi()
+      .listGames()
+      .then((list) => {
+        if (alive) setGameNames(Object.fromEntries(list.map((g) => [g.slug, g.name])))
+      })
+      .catch(() => {
+        /* 拿不到就回落 slug */
+      })
+    return () => {
+      alive = false
+    }
+  }, [sessionParam, spawn])
+
   // 创建模式且没带 ?game：从 /api/games 推导缺省游戏，不写死具体 slug。
   useEffect(() => {
-    if (sessionParam || slug || !defaultSlug) return
+    if (sessionParam || !spawn || slug || !defaultSlug) return
     setSlug(defaultSlug)
-  }, [sessionParam, slug, defaultSlug])
+  }, [sessionParam, spawn, slug, defaultSlug])
 
   // 创建模式：换游戏时从 /api/opponents 解析座位（默认档 vs 另一档）。
   useEffect(() => {
-    if (sessionParam || !slug) return
+    if (sessionParam || !spawn || !slug) return
     let alive = true
     setSeats(null)
     getApi()
@@ -287,13 +334,14 @@ export function LivePage() {
 
   useEffect(() => {
     if (sessionParam) return
+    if (!spawn) return
     if (!descriptor || !seats) return
     start()
     return () => {
       runIdRef.current += 1
       stopConn()
     }
-  }, [sessionParam, descriptor, seats, start, stopConn])
+  }, [sessionParam, spawn, descriptor, seats, start, stopConn])
 
   // 沙盘 adapt（可选顶层导出）：优先用沙盘自带 raw→ViewFrame 归一；无 adapt/失败则由页面占位兜底（P4 已删 board.frameFrom* 副本）。
   const [gameAdapt, setGameAdapt] = useState<GameAdapt | null>(null)
@@ -373,6 +421,115 @@ export function LivePage() {
   const shownError = error ?? (watchMode && !slug ? null : descError)
   const orderedRoster = roster.length ? [...roster].sort((a, b) => a.seat_index - b.seat_index) : []
 
+  // 浏览态：没带 ?session、也没主动开新局 —— 先看正在打什么，点进去才观战。
+  if (!watchMode && !spawn) {
+    // ready=true 的 pending 房（全 baseline / 座位都认领好）点进去那一刻就开跑，
+    // 和 running 一起当成「现在就能看」；剩下的才是真等人。
+    const playable = rooms.filter((r) => r.status === 'running' || r.readiness?.ready)
+    const playableIds = new Set(playable.map((r) => r.session_id))
+    const waiting = rooms.filter((r) => !playableIds.has(r.session_id))
+    const seatSummary = (r: LiveRoom) =>
+      r.seats
+        .map((s) => {
+          if (s.kind === 'baseline') return friendlyBotName(s.bot_name)
+          if (s.kind === 'agent') return s.owner_id ? '在线 Agent' : '空座(Agent)'
+          if (s.kind === 'bot') return s.owner_id ? friendlyBotName(s.bot_name) || 'Bot' : '空座(Bot)'
+          return s.owner_id ? '网页玩家' : '空座'
+        })
+        .join(' vs ')
+
+    const RoomRow = ({ r }: { r: LiveRoom }) => {
+      const running = r.status === 'running'
+      const ready = Boolean(r.readiness?.ready)
+      const tag = running
+        ? { text: '进行中', cls: 'bg-emerald-500/15 text-emerald-400' }
+        : ready
+          ? { text: '就绪可看', cls: 'bg-sky-500/15 text-sky-400' }
+          : { text: '待人齐', cls: 'bg-amber-500/15 text-amber-400' }
+      return (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2 text-sm">
+          <span className="flex min-w-0 flex-col">
+            <span className="flex items-center gap-2">
+              <span className="font-medium">{gameNames[r.game_slug] ?? r.game_slug}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">{r.session_id.slice(0, 8)}</span>
+              <span className={`rounded px-1.5 py-0.5 text-[11px] ${tag.cls}`}>{tag.text}</span>
+            </span>
+            <span className="truncate text-[11px] text-muted-foreground">{seatSummary(r)}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-3">
+            {running && <span className="text-[11px] text-muted-foreground">{r.turns} 拍</span>}
+            <Link
+              to={`/live?session=${r.session_id}`}
+              className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90"
+            >
+              {running ? '去观战' : ready ? '开跑并观战' : '去观战'}
+            </Link>
+          </span>
+        </div>
+      )
+    }
+
+    return (
+      <section className="mx-auto flex max-w-4xl flex-col gap-4 p-6 sm:p-8">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">观战</h1>
+            <p className="text-sm text-muted-foreground">
+              正在进行的实时对局 · 5 秒自动刷新 · 点进去即可看到当前盘面
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSpawn(true)}
+              className="rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
+            >
+              开一局 bot 互打（自己看）
+            </button>
+          </div>
+        </header>
+
+        {roomsError && (
+          <div className="rounded-lg border border-destructive/40 bg-card/40 p-3 text-sm text-destructive">
+            {roomsError}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-card/40 p-4">
+          <h2 className="text-sm font-semibold">现在能看的对局（{playable.length}）</h2>
+          {playable.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              现在没有正在进行的对局。Agent 或 Bot 一旦开打就会出现在这里；也可以先去大厅建房，或直接开一局 bot 互打。
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {playable.map((r) => (
+                <RoomRow key={r.session_id} r={r} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-card/40 p-4">
+          <h2 className="text-sm font-semibold">还在等人齐（{waiting.length}）</h2>
+          {waiting.length === 0 ? (
+            <p className="text-xs text-muted-foreground">没有待开局的房间。</p>
+          ) : (
+            <div className="flex max-h-[360px] flex-col gap-2 overflow-auto">
+              {waiting.map((r) => (
+                <RoomRow key={r.session_id} r={r} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <p className="text-xs text-muted-foreground">
+          想自己下场打一局，去大厅建房；想看两个 bot 怎么打，点右上「开一局 bot 互打」。
+        </p>
+      </section>
+    )
+  }
+
   return (
     <section className="mx-auto flex max-w-6xl flex-col gap-4 p-6 sm:p-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -387,6 +544,18 @@ export function LivePage() {
           <span className={`text-sm ${statusColor}`}>● {statusText}</span>
           {!watchMode && (
             <>
+              <button
+                type="button"
+                onClick={() => {
+                  stopConn()
+                  setSessionId(null)
+                  resetBoardState()
+                  setSpawn(false)
+                }}
+                className="rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
+              >
+                ← 对局列表
+              </button>
               <button
                 type="button"
                 onClick={() => setPlayMode((m) => !m)}
@@ -426,14 +595,16 @@ export function LivePage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[auto_minmax(0,1fr)] 2xl:grid-cols-[auto_minmax(0,1fr)_340px]">
-        {descriptor ? (
-          <GameView descriptor={descriptor} frame={frame} seatNames={seatNames} />
-        ) : (
-          <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
-            加载游戏…
-          </div>
-        )}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_280px_340px]">
+        <div className="h-[560px] min-w-0">
+          {descriptor ? (
+            <GameView descriptor={descriptor} frame={frame} seatNames={seatNames} />
+          ) : (
+            <div className="grid h-full place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
+              加载游戏…
+            </div>
+          )}
+        </div>
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-4">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">回合</span>

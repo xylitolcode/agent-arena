@@ -62,5 +62,5 @@ export function GameView({
     if (frame) rendererRef.current?.update(frame)
   }, [frame])
 
-  return <div ref={hostRef} className="overflow-hidden rounded-lg border border-border bg-[#0b1220]" />
+  return <div ref={hostRef} className="h-full min-h-[320px] overflow-hidden rounded-lg border border-border bg-[#0b1220]" />
 }
