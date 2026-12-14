@@ -16,11 +16,22 @@ BAD = "def not_a_handler(): pass\n"
 
 
 def main() -> None:
-    ok = agent_bot.submit_bot("grid-forage", "greedy", GOOD)
+    # 默认接管：同游戏第二次提交会替换上一只，所以这里显式 new=True 建两只
+    ok = agent_bot.submit_bot("grid-forage", "greedy", GOOD, new=True)
     assert ok["build_status"] == "built", ok
     assert agent_bot.get_handler(ok["bot_id"]) is not None
 
-    bad = agent_bot.submit_bot("grid-forage", "broken", BAD)
+    # 构建失败不落地：拿一只存在的 bot 做替换目标，坏源码不该把好的覆盖掉
+    before = agent_bot.get_bot(ok["bot_id"])
+    try:
+        agent_bot.submit_bot("grid-forage", "broken", BAD)
+        raise AssertionError("构建失败应拒绝替换")
+    except ValueError as e:
+        assert "未替换" in str(e), e
+    after = agent_bot.get_bot(ok["bot_id"])
+    assert after["version"] == before["version"] and after["build_status"] == "built", after
+
+    bad = agent_bot.submit_bot("grid-forage", "broken", BAD, new=True)
     assert bad["build_status"] == "failed"
     assert "handler" in bad["build_log"]
 

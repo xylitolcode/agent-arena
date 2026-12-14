@@ -44,7 +44,7 @@ def main() -> int:
     check("remaining=3", st["remaining"] == 3)
 
     a = agent_bot.submit_bot(SLUG, "pl_a", SRC, owner_id=OWNER)
-    b = agent_bot.submit_bot(SLUG, "pl_b", SRC, owner_id=OWNER)
+    b = agent_bot.submit_bot(SLUG, "pl_b", SRC, owner_id=OWNER, new=True)
     check("两个测试 bot 都 built", a["build_status"] == b["build_status"] == "built")
     check("bot 详情带 placement", a["placement"]["remaining"] == 3, str(a.get("placement")))
 
@@ -99,12 +99,12 @@ def main() -> int:
 
     print("[5] 榜单标记只给挑战者 bot，不给内置基线")
     # 再造一个刚打一局的 bot，验「定级中」标记还挂在它头上
-    c = agent_bot.submit_bot(SLUG, "pl_c", SRC, owner_id=OWNER)
+    c = agent_bot.submit_bot(SLUG, "pl_c", SRC, owner_id=OWNER, new=True)
     agent_match.create_match(
         seats=[{"type": "bot", "id": c["bot_id"]}, {"type": "baseline", "id": "gomoku_random"}],
         game_slug=SLUG, affect_ladder=True, owner_id=OWNER,
     )
-    rows = {x["bot_id"]: x for x in L.leaderboard(SLUG)}
+    rows = {x["bot_id"]: x for x in L.leaderboard(SLUG, collapse=False)}
     check("bot 已非定级", rows[a["bot_id"]]["provisional"] is False)
     check("刚打一局的仍在定级", rows[c["bot_id"]]["provisional"] is True,
           str(rows[c["bot_id"]].get("placement_left")))

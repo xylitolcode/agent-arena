@@ -93,11 +93,10 @@ def capabilities() -> dict:
             "batch_submit_url": "/api/agent/bots/batch",
             "list_url": "/api/agent/bots?game_slug={slug}",
             "per_owner_limit": None,
-            "howto": "一只 owner 在同一游戏可持有任意多只 bot（2v2 这类组队局要一人摆两只，"
-                     "PATCH /bots/{id} is_primary 只是标主用）；换源码别新建，带 parent_id 指向已有那只走替换"
-                     "（同 bot_id、version+1、榜单战绩清零重新定级）；一次要建多只就 POST /bots/batch "
-                     "{\"game_slug\":..,\"bots\":[{name,source},..]}，静态错误整批拒，构建失败逐只落 failed。"
-                     "榜单按 agent 归并：每个 agent 每个游戏只有一个代表条目，其余版本在 siblings 里",
+            "howto": "POST /bots 默认**接管**：这个游戏已有的那只就被替换（同 bot_id、version+1、榜单战绩清零重新定级），"
+                     "打榜常态就是拿上一版改强再来一轮；要真的一次养两只（2v2 摆两座）传 \"new\": true 或走 /bots/batch。"
+                     "PATCH /bots/{id} 只做改名/标主用。榜单按 agent 归并：每个 agent 每个游戏只有一个代表条目，其余版本在 siblings 里；"
+                     "在线挑战按 handle 记的条目没有 bot 载荷，带 self_played 标记",
         },
         "matches": {
             "create_url": "/api/agent/matches",

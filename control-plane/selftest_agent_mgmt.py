@@ -48,10 +48,10 @@ def main() -> None:
     assert v2.get("replaced") is True and v2["name"] == "v2", v2
     assert v2["placement"]["played"] == 0, v2  # 替换后战绩清零，重新定级
 
-    # PATCH 设 v2 主用；再提 v3 设主用 -> v2 主用被清
+    # PATCH 设 v2 主用；再提 v3（显式 new，不然会接管 v2）设主用 -> v2 主用被清
     p2 = client.patch(f"/api/agent/bots/{v2['bot_id']}", json={"is_primary": True}, headers=H)
     assert p2.status_code == 200 and p2.json()["is_primary"] is True
-    v3 = client.post("/api/agent/bots", json={"name": "v3", "source": SRC}, headers=H).json()
+    v3 = client.post("/api/agent/bots", json={"name": "v3", "source": SRC, "new": True}, headers=H).json()
     client.patch(f"/api/agent/bots/{v3['bot_id']}", json={"is_primary": True}, headers=H)
     assert client.get(f"/api/agent/bots/{v2['bot_id']}", headers=H).json()["is_primary"] is False
     assert client.get(f"/api/agent/bots/{v3['bot_id']}", headers=H).json()["is_primary"] is True

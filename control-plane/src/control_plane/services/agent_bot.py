@@ -27,15 +27,17 @@ _rebuild_lock = threading.Lock()
 
 def submit_bot(game_slug: str, name: str, source: str,
                language: str = "python", entrypoint: str = "bot.py",
-               owner_id: str = "local", parent_id: str | None = None) -> dict:
+               owner_id: str = "local", parent_id: str | None = None,
+               new: bool = False) -> dict:
     """提交并经无网沙箱构建。game 非法抛 ValueError；构建失败落 failed 不抛。
 
-    持有数量不设上限：组队局（2v2 这类）一个 agent 要一次摆两只 bot，限制持有
-    就把这场景废了。真正收口的是「计分代表」——榜单上每个 agent 每个游戏只有
-    一个条目，归并逻辑在 services/ladder.py。
+    默认语义是**接管**：你在这个游戏已经有一只 bot，这次提交就替换它——同一个
+    bot_id 换源码、version+1，榜上战绩清零重新定级。agent 打榜的常态本来就是
+    「拿上一版源码改完再来一轮」，不是每轮新增一只，所以不用显式传 parent_id；
+    规则写在提示词里的话，谁忘了传就会在榜上多一条孤儿。
 
-    `parent_id` 是**替换**这只 bot：同一个 bot_id 换源码、version+1，
-    并把这张榜上的战绩清零重新定级（换代码不该继承旧分）。
+    `new=True` 才是新建一只（2v2 要一人摆两只这种，得明说）。
+    `parent_id` 显式指定替换目标（该游戏有多只时用）。
     """
     game_slug = game_slug or registry.default_game_slug()
     if get_game(game_slug) is None:
@@ -46,25 +48,39 @@ def submit_bot(game_slug: str, name: str, source: str,
     agent_budget.check_time(owner_id)
 
     target = None
-    if parent_id:
-        with SessionLocal() as session:
+    with SessionLocal() as session:
+        if parent_id:
             target = session.execute(
                 select(AgentBot).where(
                     AgentBot.bot_id == parent_id, AgentBot.owner_id == owner_id
                 )
             ).scalar_one_or_none()
-        if target is None:
-            raise LookupError(f"父版本 bot 不存在: {parent_id}")
-        if target.game_slug != game_slug:
+            if target is None:
+                raise LookupError(f"父版本 bot 不存在: {parent_id}")
+            if target.lifecycle_status != "active":
+                raise ValueError(f"父版本 bot 已退役，不能作为替换目标: {parent_id}")
+        elif not new:
+            # 接管：这个游戏已有的那只就是本次提交的目标
+            target = session.execute(
+                select(AgentBot).where(
+                    AgentBot.owner_id == owner_id,
+                    AgentBot.game_slug == game_slug,
+                    AgentBot.lifecycle_status == "active",
+                ).order_by(AgentBot.created_at.asc())
+            ).scalars().first()
+        if target is not None and target.game_slug != game_slug:
             raise ValueError(
                 f"父版本属于 {target.game_slug}，不能拿来升 {game_slug}"
             )
-        if target.lifecycle_status != "active":
-            raise ValueError(f"父版本 bot 已退役，不能作为替换目标: {parent_id}")
 
     result = build.build(source, entrypoint=entrypoint)
 
     if target is not None:
+        # 接管/替换是破坏性的：构建没过就别动线上那只，源码和战绩原样留着
+        if result.status != "built":
+            raise ValueError(
+                f"新源码构建失败，未替换 {target.bot_id}（原 bot 保持不变）：{result.log}"
+            )
         with SessionLocal() as session:
             row = session.execute(
                 select(AgentBot).where(AgentBot.bot_id == target.bot_id)
@@ -117,15 +133,14 @@ def submit_bot(game_slug: str, name: str, source: str,
 
 
 def submit_bots(items: list[dict], owner_id: str = "local") -> dict:
-    """批量提交（一次建多只，同一游戏也行——组队局要一人出 N 只就靠它）。
+    """批量提交：一次建多只（同游戏也允许，2v2 一人摆两只就靠它）。
 
-    要替换已有那只用 item 的 `parent_id` 指向它（原地换源码 + 战绩清零重新定级）。
-    榜单口径不在这里收：一个 agent 每个游戏在榜上只有一个代表条目，见 services/ladder.py。
+    批量语义是**新建**，跟单只接口的「默认接管」不一样——一次传 N 只本身就是
+    明确的「我要多只」意图。要替换某只就给它带 `parent_id`。
 
     两步走：先把所有静态错误（未知游戏、空名、空源码、父版本不存在/跨游戏）
     整批拒绝，一只都不建；静态全过再逐只构建。构建期失败走既有的 build_status=failed 落库，
     不回滚已建成的——源码互不依赖，回滚只是白烧一次构建。
-    一层封装而已：每个 item 走的就是 submit_bot，单只语义完全一致。
     """
     if not items:
         raise ValueError("bots 不能为空")
@@ -156,6 +171,7 @@ def submit_bots(items: list[dict], owner_id: str = "local") -> dict:
             "language": raw.get("language") or "python",
             "entrypoint": raw.get("entrypoint") or "bot.py",
             "parent_id": parent_id,
+            "new": True,
         })
 
     out = [submit_bot(owner_id=owner_id, **it) for it in prepared]

@@ -65,6 +65,8 @@ class SubmitBotRequest(BaseModel):
     language: str = "python"
     entrypoint: str = "bot.py"
     parent_id: str | None = None
+    # 默认接管：这个游戏已有 bot 就替换它；要再养一只（2v2 摆两座）才传 true
+    new: bool = False
 
 
 class SubmitBotSpec(SubmitBotRequest):
@@ -275,7 +277,7 @@ def submit_bot(req: SubmitBotRequest, owner: str = Depends(current_owner)) -> di
         return agent_bot.submit_bot(
             game_slug=req.game_slug, name=req.name, source=req.source,
             language=req.language, entrypoint=req.entrypoint, owner_id=owner,
-            parent_id=req.parent_id,
+            parent_id=req.parent_id, new=req.new,
         )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))

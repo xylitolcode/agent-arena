@@ -33,8 +33,8 @@ selftest_clean.auto()
 
 def main() -> None:
     # owner 统一挂在 test-official 名下，退出时由 selftest_clean 连榜单一并收走
-    a = agent_bot.submit_bot("grid-forage", "duel_a", A_SRC, owner_id=OWNER)
-    b = agent_bot.submit_bot("grid-forage", "duel_b", B_SRC, owner_id=OWNER)
+    a = agent_bot.submit_bot("grid-forage", "duel_a", A_SRC, owner_id=OWNER, new=True)
+    b = agent_bot.submit_bot("grid-forage", "duel_b", B_SRC, owner_id=OWNER, new=True)
     assert a["build_status"] == "built", a
     assert b["build_status"] == "built", b
 
@@ -70,7 +70,7 @@ def main() -> None:
     assert a["bot_id"] in entries and b["bot_id"] in entries, entries
 
     # 错误：未构建 -> LookupError(409)，不存在 -> LookupError(404)，非法 rounds -> ValueError
-    bad = agent_bot.submit_bot("grid-forage", "duel_bad", BAD_SRC, owner_id=OWNER)
+    bad = agent_bot.submit_bot("grid-forage", "duel_bad", BAD_SRC, owner_id=OWNER, new=True)
     try:
         agent_match.duel(bad["bot_id"], b["bot_id"], rounds=2)
         raise AssertionError("未构建应抛 LookupError")
@@ -88,9 +88,9 @@ def main() -> None:
         pass
 
     # HTTP 层：用 token owner 自提两个 bot，POST /duel 201 聚合，错误码 409/404/400
-    ha = client.post("/api/agent/bots", json={"name": "h_a", "source": A_SRC}).json()["bot_id"]
-    hb = client.post("/api/agent/bots", json={"name": "h_b", "source": B_SRC}).json()["bot_id"]
-    hf = client.post("/api/agent/bots", json={"name": "h_f", "source": BAD_SRC}).json()["bot_id"]
+    ha = client.post("/api/agent/bots", json={"name": "h_a", "source": A_SRC, "new": True}).json()["bot_id"]
+    hb = client.post("/api/agent/bots", json={"name": "h_b", "source": B_SRC, "new": True}).json()["bot_id"]
+    hf = client.post("/api/agent/bots", json={"name": "h_f", "source": BAD_SRC, "new": True}).json()["bot_id"]
     r = client.post("/api/agent/duel", json={
         "bot_a": ha, "bot_b": hb, "rounds": 2,
         "seed": 7, "affect_ladder": False,
