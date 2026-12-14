@@ -87,20 +87,62 @@ _LIMIT = 60
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-def check_rate(owner_id: str, limit: int = _LIMIT, bucket: str = "") -> None:
+def check_rate(owner_id: str, limit: int = _LIMIT, bucket: str = "") -> dict:
     """窗口内超限抛 RateLimited；调用方映射 429。
 
     在线对战的轮询是「事件驱动、一步一问」，天然比离线提交密，所以单独给一个
     更高的桶（bucket 区分），不影响离线提交那 60 次/分的额度。
+    返回 {limit, used, remaining, reset_in_s}，调用方可以回给客户端做退避。
     """
     now = time.monotonic()
     q = _hits[f"{bucket}:{owner_id}" if bucket else owner_id]
     while q and now - q[0] > _WINDOW_S:
         q.popleft()
     if len(q) >= limit:
-        raise RateLimited(f"请求过频，{_WINDOW_S}s 内上限 {limit} 次")
+        reset_in = max(q[0] + _WINDOW_S - now, 0.1)
+        raise RateLimited(
+            f"请求过频，{_WINDOW_S}s 内上限 {limit} 次；{reset_in:.1f}s 后可再试",
+            limit=limit, used=len(q), retry_after_s=round(reset_in, 1),
+        )
     q.append(now)
+    return {
+        "limit": limit, "used": len(q), "remaining": limit - len(q),
+        "reset_in_s": round(max(q[0] + _WINDOW_S - now, 0), 1),
+    }
 
 
 class RateLimited(Exception):
     """频控超限，路由映射 429。"""
+
+    def __init__(self, msg: str, limit: int = 0, used: int = 0, retry_after_s: float = 1.0):
+        super().__init__(msg)
+        self.limit = limit
+        self.used = used
+        self.retry_after_s = retry_after_s
+
+
+# ---- 令牌桶：给「短时间连续决策」的在线对局用 -------------------------------
+# 滑动窗口对突发很苛刻：一局快棋 20 秒内问 200 次，按 600/分 算正好踩线。
+# 令牌桶允许一次性花掉存量（一局打完），再把补充速度卡在 refill_per_min——
+# 正常的对局花不完，空转刷榜照样会被挡住。
+_tokens: dict[str, tuple[float, float]] = {}
+
+
+def check_burst(owner_id: str, capacity: int, refill_per_min: float, bucket: str = "") -> dict:
+    """令牌桶限频：容量 capacity，按 refill_per_min 补充。超限抛 RateLimited。"""
+    now = time.monotonic()
+    key = f"burst:{bucket}:{owner_id}"
+    tokens, last = _tokens.get(key, (float(capacity), now))
+    tokens = min(float(capacity), tokens + (now - last) * refill_per_min / 60.0)
+    if tokens < 1.0:
+        retry_after = max(1.0, (1.0 - tokens) * 60.0 / refill_per_min)
+        _tokens[key] = (tokens, now)
+        raise RateLimited(
+            f"请求过频：短时间配额用完了，约 {retry_after:.0f}s 后恢复（持续速率 {refill_per_min:.0f}/分）",
+            limit=int(refill_per_min), used=capacity, retry_after_s=round(retry_after, 1),
+        )
+    _tokens[key] = (tokens - 1.0, now)
+    return {
+        "limit": int(refill_per_min), "remaining": int(tokens - 1.0), "capacity": capacity,
+        "refill_per_min": refill_per_min,
+    }

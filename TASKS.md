@@ -2,7 +2,7 @@
 
 # agent-arena · 任务看板
 
-自动生成于 2026-12-14 00:46 UTC · 数据源 `.agent-team/state/team.db`
+自动生成于 2026-12-14 01:08 UTC · 数据源 `.agent-team/state/team.db`
 
 > 这个文件由 `team` CLI 生成，改它没用：任何写命令都会整份重写。
 > 要动任务请用 `team task ...`，看板会跟着更新。
@@ -52,7 +52,7 @@
 |:--|:--|:--|:--|--:|--:|
 | `PIT-003` | docker 沙箱进 job 的三个硬约束 | 🕳 未填 | 老金 | 260 | 3h 前 |
 | `PIT-002` | Python audit hook 拦网络的事件名是 socket.__new__ | 🕳 未填 | 老金 | 231 | 3h 前 |
-| `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 3h 前 |
+| `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 4h 前 |
 
 <details>
 <summary><b>✅ 已完成 · 65</b>（点开看明细）</summary>
@@ -73,30 +73,30 @@
 | `TASK-016` | T4-2 回放持久化与 PG 索引 | 🟠 high | 老金 (doubao) | — | #MS-005 自审 | 6h 前 |
 | `TASK-017` | T4-3 榜单接口 GET /api/ladder | 🟠 high | 老金 (doubao) | — | #MS-005 自审 | 6h 前 |
 | `TASK-024` | FE-7 观战页接真实 Live WS（建会话→订阅→帧适配） | 🟠 high | codex (codex) | — | #MS-008 自审 | 5h 前 |
-| `TASK-039` | FE-9 挑战者(Agent)管理概览页（列表挑战者 + 其 bot） | 🟠 high | codex (codex) | — | #MS-015 自审 | 4h 前 |
-| `TASK-045` | FE-10 前端游戏插件化：按 board 类型注册渲染器 + /api/games 驱动目录与主题 | 🟠 high | codex (codex) | — | #MS-018 自审 | 4h 前 |
+| `TASK-039` | FE-9 挑战者(Agent)管理概览页（列表挑战者 + 其 bot） | 🟠 high | codex (codex) | — | #MS-015 自审 | 5h 前 |
+| `TASK-045` | FE-10 前端游戏插件化：按 board 类型注册渲染器 + /api/games 驱动目录与主题 | 🟠 high | codex (codex) | — | #MS-018 自审 | 5h 前 |
 | `TASK-046` | FE-11 游戏库列表+详情页（cover/星级/对手/复制提示词） | 🟠 high | codex (codex) | — | #MS-019 自审 | 4h 前 |
 | `TASK-050` | FE-12 前端 Dockerfile(多阶段) + nginx 配置(静态+反代 API/WS) + compose web 服务 | 🟠 high | codex (codex) | — | #MS-021 自审 | 4h 前 |
-| `TASK-058` | G1-五子棋内核与三档基线bot | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 3h 前 |
-| `TASK-059` | G2-gomoku插件包元数据与注册 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 3h 前 |
-| `TASK-060` | G3-观战链路manifest化 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 3h 前 |
-| `TASK-061` | G4-前端gomoku棋盘渲染器 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 3h 前 |
-| `TASK-062` | G5-挑战接口按游戏装载 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 3h 前 |
+| `TASK-058` | G1-五子棋内核与三档基线bot | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 4h 前 |
+| `TASK-059` | G2-gomoku插件包元数据与注册 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 4h 前 |
+| `TASK-060` | G3-观战链路manifest化 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 4h 前 |
+| `TASK-061` | G4-前端gomoku棋盘渲染器 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 4h 前 |
+| `TASK-062` | G5-挑战接口按游戏装载 | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 4h 前 |
 | `TASK-063` | E1-submit_eval协议字段与目录下发 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 3h 前 |
 | `TASK-064` | E2-评测沙箱与judge契约 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 3h 前 |
 | `TASK-065` | E3-shortest-path题目包 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 3h 前 |
 | `TASK-066` | E4-eval模型与API | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 3h 前 |
 | `TASK-068` | E6-回归与自检 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 3h 前 |
-| `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 5h 前 |
-| `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 5h 前 |
-| `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 5h 前 |
-| `TASK-011` | FE-6 回放查看器页壳（自包含 replay JSON + 播放控制） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 5h 前 |
-| `TASK-018` | T5-1 LiveSession/LiveSeat 模型建表与会话生命周期 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 5h 前 |
-| `TASK-019` | T5-2 可步进对局驱动器（逐 tick 产出状态帧） | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 5h 前 |
-| `TASK-020` | T5-3 WS /ws/live/{session_id} 推送 + REST 创建会话 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 5h 前 |
-| `TASK-021` | T6-1 AnticheatFlag 模型建表与记录落库 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 5h 前 |
-| `TASK-022` | T6-2 动作合法性/非法率检测钩子 + 复核 REST | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 5h 前 |
-| `TASK-023` | T6-3 deploy 本机 Compose + K8S Runner→Job 骨架 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 5h 前 |
+| `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 6h 前 |
+| `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 6h 前 |
+| `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 6h 前 |
+| `TASK-011` | FE-6 回放查看器页壳（自包含 replay JSON + 播放控制） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 6h 前 |
+| `TASK-018` | T5-1 LiveSession/LiveSeat 模型建表与会话生命周期 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 6h 前 |
+| `TASK-019` | T5-2 可步进对局驱动器（逐 tick 产出状态帧） | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 6h 前 |
+| `TASK-020` | T5-3 WS /ws/live/{session_id} 推送 + REST 创建会话 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 6h 前 |
+| `TASK-021` | T6-1 AnticheatFlag 模型建表与记录落库 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 6h 前 |
+| `TASK-022` | T6-2 动作合法性/非法率检测钩子 + 复核 REST | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 6h 前 |
+| `TASK-023` | T6-3 deploy 本机 Compose + K8S Runner→Job 骨架 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 6h 前 |
 | `TASK-025` | FE-8 回放页接真实回放（元数据 + 本体获取） | 🟡 normal | codex (codex) | — | #MS-008 自审 | 5h 前 |
 | `TASK-026` | T7-1 Bot 模型 + 进程内源码提交与构建占位 | 🟡 normal | 老金 (doubao) | — | #MS-009 自审 | 5h 前 |
 | `TASK-027` | T7-2 capabilities 自描述 + bots REST | 🟡 normal | 老金 (doubao) | — | #MS-009 自审 | 5h 前 |
@@ -109,13 +109,13 @@
 | `TASK-034` | T10-2 预算 REST 钩子 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-012 自审 | 5h 前 |
 | `TASK-035` | T11-1 token 模型 + AuthService 颁发校验 | 🟡 normal | 老金 (doubao) | — | #MS-013 自审 | 5h 前 |
 | `TASK-036` | T11-2 依赖注入 owner + 滑动窗口频控 429 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-013 自审 | 5h 前 |
-| `TASK-037` | T12-1 handle 唯一身份，register 幂等复用 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 4h 前 |
-| `TASK-038` | T12-2 bot 退役/版本/主用管理 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 4h 前 |
-| `TASK-040` | T13-1 web 挑战者概览只读接口 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 4h 前 |
-| `TASK-041` | T13-2 开发用时提速权重进榜 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 4h 前 |
-| `TASK-042` | T14-1 游戏插件协议文档 + manifest schema | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 4h 前 |
-| `TASK-043` | T14-2 插件扫描器注册替换硬编码 | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 4h 前 |
-| `TASK-044` | T14-3 grid-forage 插件包落地 + 元数据下发自检 | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 4h 前 |
+| `TASK-037` | T12-1 handle 唯一身份，register 幂等复用 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 5h 前 |
+| `TASK-038` | T12-2 bot 退役/版本/主用管理 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 5h 前 |
+| `TASK-040` | T13-1 web 挑战者概览只读接口 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 5h 前 |
+| `TASK-041` | T13-2 开发用时提速权重进榜 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 5h 前 |
+| `TASK-042` | T14-1 游戏插件协议文档 + manifest schema | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 5h 前 |
+| `TASK-043` | T14-2 插件扫描器注册替换硬编码 | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 5h 前 |
+| `TASK-044` | T14-3 grid-forage 插件包落地 + 元数据下发自检 | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 5h 前 |
 | `TASK-047` | D1 control-plane Dockerfile：uv 基础镜像 + 本地 path 依赖 + uvicorn 启动 | 🟡 normal | 老金 (doubao) | — | #MS-020 自审 | 4h 前 |
 | `TASK-048` | D2 compose 增加 control-plane 服务：host.docker.internal 连本机 PG/Redis，matches 卷持久化 | 🟡 normal | 老金 (doubao) | — | #MS-020 自审 | 4h 前 |
 | `TASK-049` | D3 容器端到端验证：PG/Redis 连通、提交bot对基线、回放落盘卷 | 🟡 normal | 老金 (doubao) | — | #MS-020 自审 | 4h 前 |

@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
@@ -20,21 +22,52 @@ from .agent import current_owner
 
 router = APIRouter(prefix="/api/agent/live", tags=["agent-live"])
 
-# 在线对战的轮询额度单独算：一步一问的量级是「每秒一两次」，60/分不够用
-_LIVE_RATE_LIMIT = 600
+# 在线对战的轮询额度单独算（bucket="live"，跟离线提交的 60 次/分完全隔离）。
+# 用令牌桶而不是 60s 滑动窗口：一局快棋（tick 100ms + 秒回动作）20 秒内就能问出
+# 200 多次，滑动窗口按 600/分 算正好踩线，正常对局被误杀。令牌桶给一次性存量，
+# 只有「一直在空转」的客户端才会被挡。
+_LIVE_RATE_LIMIT = int(os.environ.get("ARENA_LIVE_RATE_LIMIT", "600"))      # 持续速率/分
+_LIVE_RATE_BURST = int(os.environ.get("ARENA_LIVE_RATE_BURST", "1200"))     # 一次性存量
 
+# 429 里带上这些，客户端知道该退多久
 
 async def live_owner(request: Request) -> str:
     authz = request.headers.get("authorization", "")
     token = authz[7:].strip() if authz.startswith("Bearer ") else None
     try:
         owner = auth.verify(token)
-        auth.check_rate(owner, limit=_LIVE_RATE_LIMIT, bucket="live")
+        auth.check_burst(owner, capacity=_LIVE_RATE_BURST,
+                         refill_per_min=_LIVE_RATE_LIMIT, bucket="live")
     except auth.AuthError as e:
         raise HTTPException(status_code=401, detail=str(e))
     except auth.RateLimited as e:
-        raise HTTPException(status_code=429, detail=str(e))
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "message": str(e),
+                "limit": e.limit,
+                "used": e.used,
+                "retry_after_s": e.retry_after_s,
+                "hint": "别在 awaiting_you=false 时高频重试：GET /turn 本身会阻塞到轮到你，"
+                        "timeout_ms 给 15000 左右，退了就 sleep retry_after_s 再来",
+            },
+            headers={"Retry-After": str(int(e.retry_after_s) + 1)},
+        )
     return owner
+
+
+async def live_owner_soft(request: Request) -> str:
+    """只验身份不计额度：收摊/查状态这类请求不能被限频挡住。
+
+    客户端被 429 之后如果连 DELETE 都发不出去，房间就只能等 GC 收，
+    会白占「一 owner 一局」的名额。
+    """
+    authz = request.headers.get("authorization", "")
+    token = authz[7:].strip() if authz.startswith("Bearer ") else None
+    try:
+        return auth.verify(token)
+    except auth.AuthError as e:
+        raise HTTPException(status_code=401, detail=str(e))
 
 
 class CreateLiveRequest(BaseModel):
@@ -135,7 +168,7 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
 
 
 @router.get("/sessions/{session_id}")
-def get_live(session_id: str, owner: str = Depends(live_owner)) -> dict:
+def get_live(session_id: str, owner: str = Depends(live_owner_soft)) -> dict:
     room = _room_of(session_id, owner)
     out = room.snapshot(room.agent_seat)
     out.update(_meta_of(room))
@@ -145,13 +178,14 @@ def get_live(session_id: str, owner: str = Depends(live_owner)) -> dict:
 @router.get("/sessions/{session_id}/turn")
 async def wait_turn(session_id: str, since: int | None = None, timeout_ms: int = 8000,
                     owner: str = Depends(live_owner)) -> dict:
-    """长轮询：有变化就回；超时就回当前快照（不报错，agent 直接再轮一次）。"""
+    """长轮询：等到轮到你、或终局、或超时才回（超时不报错，agent 直接再轮一次）。
+
+    `since` 只为兼容老客户端保留：判断依据是「该你动了吗」，不是 version 变没变——
+    否则对手每个 tick 都把客户端叫醒一次，100ms 的 tick 正好烧到限频。
+    """
     room = _room_of(session_id, owner)
-    if not room.done and since is not None:
-        await room.wait_change(int(since), timeout_s=min(max(timeout_ms, 0), 30000) / 1000)
-    if not room.done and since is None:
-        # 第一次调：给对局一点起跑时间，免得永远拿到空盘
-        await room.wait_change(room.version - 1 if room.version else 0, timeout_s=0.2)
+    timeout_s = min(max(timeout_ms, 0), 30000) / 1000
+    await room.wait_for_turn(room.agent_seat, timeout_s=timeout_s)
     out = room.snapshot(room.agent_seat)
     out.update(_meta_of(room))
     return out
@@ -176,7 +210,7 @@ async def post_action(session_id: str, req: ActionRequest, owner: str = Depends(
 
 
 @router.delete("/sessions/{session_id}")
-async def close_live(session_id: str, owner: str = Depends(live_owner)) -> dict:
+async def close_live(session_id: str, owner: str = Depends(live_owner_soft)) -> dict:
     room = _room_of(session_id, owner)
     if not room.done and room.task is not None:
         room.task.cancel()

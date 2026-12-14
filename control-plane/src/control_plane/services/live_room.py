@@ -206,6 +206,29 @@ class LiveRoom:
         except asyncio.TimeoutError:
             pass
 
+    async def wait_for_turn(self, seat: int, timeout_s: float = 8.0) -> None:
+        """等到「轮到这一座」或终局，或超时。
+
+        按 version 等是错的：对手每动一步 version 都变，客户端就会跟着起身重新问一遍，
+        一路把轮询额度烧光（tick_rate_ms=100 时正好 600 次/分，撞上限频）。这里只认
+        「该我决策」这个语义事件，对手的 tick 不再把它叫醒。
+        """
+        self.touched()
+        deadline = time.monotonic() + max(timeout_s, 0.0)
+        while True:
+            if self.done or self.driver.awaiting == seat:
+                return
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            self._changed.clear()            # 先清再复查，避免丢唤醒
+            if self.done or self.driver.awaiting == seat:
+                return
+            try:
+                await asyncio.wait_for(self._changed.wait(), timeout=min(left, 1.0))
+            except asyncio.TimeoutError:
+                pass
+
     # -- 生命周期 ---------------------------------------------------------
     def ensure_running(self) -> None:
         if self.task is None:
