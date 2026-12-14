@@ -25,3 +25,9 @@ engine/.venv/
 runner/.venv/
 baseline-bots/.venv/
 control-plane/.venv/
+
+# 自测/服务临时日志（诊断用的 _xxx.log / _xxx.err，不入库）
+control-plane/_*.log
+control-plane/_*.err
+deploy/_*.log
+deploy/_*.err

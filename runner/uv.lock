@@ -35,7 +35,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "arena-engine" },
-    { name = "baseline-bots" },
     { name = "httpx" },
     { name = "pydantic" },
 ]
@@ -43,21 +42,9 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "arena-engine", directory = "../engine" },
-    { name = "baseline-bots", directory = "../baseline-bots" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
 ]
-
-[[package]]
-name = "baseline-bots"
-version = "0.1.0"
-source = { directory = "../baseline-bots" }
-dependencies = [
-    { name = "arena-engine" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "arena-engine", directory = "../engine" }]
 
 [[package]]
 name = "certifi"

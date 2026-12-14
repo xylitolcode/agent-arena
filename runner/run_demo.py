@@ -1,26 +1,43 @@
-"""T2-4 demo：本地跑一局 tier2 vs tier0，落盘 replay.json，并校验同 seed 可复现。
+"""T2-4 demo：本地跑一局 grid-forage 的 tier2 vs tier0，落盘 replay.json，并校验同 seed 可复现。
 
 `uv run python run_demo.py`
+
+内核与基线都从游戏包 `games/grid-forage/` 里按文件路径加载——引擎包与 runner
+都不内置任何一款游戏，demo 只是演示 `run_match` 怎么用。
 """
+import importlib.util
+import json
 import os
+import sys
 
-from arena_engine import GridFood
 from arena_runner import InProcessBotClient, Seat, run_match, write_replay
-from baseline_bots import BOTS
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PKG = os.path.join(ROOT, "games", "grid-forage")
 CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
 SEED = 8675309
 
 
+def _load(module_name: str):
+    """按文件路径加载游戏包内模块（命名空间隔离，不污染 sys.path）。"""
+    path = os.path.join(PKG, f"{module_name}.py")
+    spec = importlib.util.spec_from_file_location(f"_demo_{module_name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def build_seats() -> list[Seat]:
+    bots = _load("bots").BOTS
     return [
-        Seat(InProcessBotClient(BOTS["tier2_heuristic"]), name="tier2_heuristic", kind="baseline"),
-        Seat(InProcessBotClient(BOTS["tier0_random"]), name="tier0_random", kind="baseline"),
+        Seat(InProcessBotClient(bots["tier2_heuristic"]), name="tier2_heuristic", kind="baseline"),
+        Seat(InProcessBotClient(bots["tier0_random"]), name="tier0_random", kind="baseline"),
     ]
 
 
 def main() -> None:
-    game = GridFood()
+    game = _load("engine").GridFood()
 
     def play():
         return run_match(game, SEED, CONFIG, build_seats(), deadline_ms=50)

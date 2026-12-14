@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from ..models.agent_budget import AgentBudget
 from ..models.db import SessionLocal
+from .timefmt import iso_local
 
 
 class BudgetExhausted(Exception):
@@ -92,8 +93,8 @@ def _dump(row: AgentBudget) -> dict:
     return {
         "owner_id": row.owner_id,
         "status": "expired" if expired and row.status == "active" else row.status,
-        "started_at": row.started_at.isoformat() if row.started_at else None,
-        "deadline_at": row.deadline_at.isoformat() if row.deadline_at else None,
+        "started_at": iso_local(row.started_at),
+        "deadline_at": iso_local(row.deadline_at),
         "time_budget_s": row.time_budget_s,
         "remaining_s": int(remaining),
         "trial_budget": row.trial_budget,

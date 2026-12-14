@@ -43,7 +43,7 @@ python selftest_sample.py
 
 ## 接入平台（样板本身不做这步）
 
-样板刻意不 `import arena_engine`。真正接入按**插件清单协议**（完整规范见 `docs/guides/11-game-plugin.md`）：
+样板刻意不 `import arena_engine`。真正接入按**插件清单协议**（完整规范见根目录 `GAME-DEV.md`）：
 
 1. 把成品游戏目录放进 `games/<your-slug>/`，目录名即 slug，内核类实现六方法即可（鸭子类型满足 `GameKernel` 签名，无需继承）。
 2. 写 `manifest.json`：backend 声明 kernel 引用 / 难度星级 / `time_limit_s` 限时 / actions / builtins，frontend 声明 cover / tagline / colors / board / viewer。

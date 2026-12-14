@@ -264,6 +264,15 @@
         "label": "极小极大（进阶）",
         "handler": "bots:tier2_minimax",
         "desc": "一层对手最佳应手估值，带胜负手识别"
+      },
+      {
+        "id": "gomoku_marvis_v5",
+        "level": "hard",
+        "label": "marvis-v5（进阶）",
+        "handler": "promoted_gomoku_marvis_v5:handler",
+        "desc": "挑战者 u_3d2ba160 打进榜单后转正：转正时 rating 1662.40，28 场 19 胜",
+        "promoted": true,
+        "promoted_at": "2026-12-14"
       }
     ],
     "observation_schema": {
@@ -623,8 +632,25 @@
       "board": "#d9b382"
     },
     "board": "gomoku",
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": false
+    },
     "viewer": "gomoku@1",
     "category": "board",
-    "tags": ["双人", "完全信息", "短局"]
+    "tags": [
+      "双人",
+      "完全信息",
+      "短局"
+    ]
   }
 }

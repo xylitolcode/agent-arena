@@ -4,13 +4,14 @@
   "version": "1.0.0",
   "status": "active",
   "backend": {
+    "default_entry": true,
     "players": {
       "min": 2,
       "max": 2
     },
     "difficulty_stars": 3,
     "time_limit_s": 1800,
-    "kernel": "arena_engine:GridFood",
+    "kernel": "engine:GridFood",
     "default_config": {
       "size": 8,
       "max_ticks": 200,
@@ -28,7 +29,7 @@
         "id": "tier0_random",
         "level": "easy",
         "label": "随机（入门）",
-        "handler": "baseline_bots:tier0_random",
+        "handler": "bots:tier0_random",
         "desc": "随机走合法动作，用于验证接入",
         "is_default": true
       },
@@ -36,19 +37,132 @@
         "id": "tier1_rule",
         "level": "medium",
         "label": "规则（初级）",
-        "handler": "baseline_bots:tier1_rule",
+        "handler": "bots:tier1_rule",
         "desc": "朝向食物的基础规则策略"
       },
       {
         "id": "tier2_heuristic",
         "level": "hard",
         "label": "启发（进阶）",
-        "handler": "baseline_bots:tier2_heuristic",
+        "handler": "bots:tier2_heuristic",
         "desc": "带回避与贪心的启发式策略"
       }
     ],
-    "observation_schema": {},
-    "action_schema": {},
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已推进的 tick 数"
+        },
+        "you": {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "integer"
+            },
+            "pos": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "[x, y]"
+            },
+            "score": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "seat",
+            "pos",
+            "score"
+          ]
+        },
+        "visible": {
+          "type": "object",
+          "properties": {
+            "food": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            },
+            "players": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "seat": {
+                    "type": "integer"
+                  },
+                  "pos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "score": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "本 tick 新增事件（吃豆），平台原样播报"
+            }
+          },
+          "required": [
+            "food",
+            "players"
+          ]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "N",
+              "S",
+              "E",
+              "W",
+              "STAY"
+            ]
+          }
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "N",
+            "S",
+            "E",
+            "W",
+            "STAY"
+          ],
+          "description": "N 上 / S 下 / E 右 / W 左 / STAY 原地；撞墙留原地"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
     "challenger_prompt": "challenger-prompt.md"
   },
   "frontend": {
@@ -59,8 +173,25 @@
       "board": "#1c2333"
     },
     "board": "grid2d",
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": false
+    },
     "viewer": "grid2d@1",
     "category": "grid",
-    "tags": ["双人", "实时", "走位"]
+    "tags": [
+      "双人",
+      "实时",
+      "走位"
+    ]
   }
 }

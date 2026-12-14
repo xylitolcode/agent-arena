@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ..models.db import SessionLocal
 from ..models.replay import Replay
+from .timefmt import iso_local
 
 # 落盘根：环境变量 ARENA_MATCH_DIR 优先（容器/部署显式指定），缺省回退源码相对位置
 MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches"))
@@ -54,7 +55,7 @@ def get_replay(match_id: str) -> dict | None:
             "object_key": row.object_key,
             "turns": row.turns,
             "scores": row.scores,
-            "created_at": row.created_at.isoformat(),
+            "created_at": iso_local(row.created_at),
         }
 
 

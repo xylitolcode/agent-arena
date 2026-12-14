@@ -1,16 +1,19 @@
-# 11. 新游戏开发指南（插件协议 · 内核契约 · 限制与规范）
+# 新游戏开发指南（插件协议 · 内核契约 · 限制与规范）
 
+> 根目录一等公民文档：新增游戏、自测、上架都从这里开始（原 `docs/guides/11-game-plugin.md`）。
+>
 > 面向要新增一个游戏的开发者。每个游戏是一个**自包含插件包**：平台不写死任何游戏，
 > 丢一个目录进 `games/`，扫描器读 `manifest.json` 即注册。引擎本体（六方法内核）与
 > 标准接入元数据打包在一起，元数据分 **backend 声明**（给平台 / Agent）与
 > **frontend 声明**（给 web 展示）两段。
 >
 > 参考样板：`examples/sample-game/`（LinearGrab，纯标准库、不耦合平台，照抄改造）。
-> 内核契约定义见 `engine/src/arena_engine/kernel.py` 与 guide 09。
+> 内核契约定义见 `engine/src/arena_engine/kernel.py` 与 `docs/guides/09-game-layer-kernel.md`。
+> 自测账号规矩见本文「自测账号：一律 test-official」一节。
 
 ---
 
-## 11.0 一句话原则
+## 一句话原则
 
 - **游戏只写规则，不改内核**：六个方法签名固定，新增游戏绝不动 `GameKernel`。
 - **插件包自包含、纯标准库**：不 `import control-plane` / `engine` 的服务层，不被平台代码死绑。
@@ -19,11 +22,11 @@
 
 ---
 
-## 11.1 目录布局
+## 目录布局
 
 ```
 games/
-└── grid-forage/                # 目录名即 slug（kebab-case，见 11.2 校验）
+└── grid-forage/                # 目录名即 slug（kebab-case，见「manifest.json 结构与字段规范」的校验）
     ├── manifest.json           # 标准接入元数据（本协议核心，必填）
     ├── engine.py               # 内核类，实现 GameKernel 六方法（位置可由 kernel 引用指向）
     ├── bots.py                 # 内置 easy/medium/hard 的 handler（可外置，见 builtins.handler）
@@ -38,7 +41,7 @@ games/
 
 ---
 
-## 11.2 manifest.json 结构与字段规范
+## manifest.json 结构与字段规范
 
 ```json
 {
@@ -50,13 +53,13 @@ games/
     "players": { "min": 2, "max": 2 },
     "difficulty_stars": 3,
     "time_limit_s": 200,
-    "kernel": "arena_engine:GridFood",
+    "kernel": "engine:GridFood",
     "default_config": { "size": 8, "max_ticks": 200, "food": 16 },
     "actions": ["N", "S", "E", "W", "STAY"],
     "builtins": [
-      { "id": "tier0_random", "level": "easy",    "label": "随机（入门）", "handler": "baseline_bots:tier0_random", "desc": "随机走合法动作，用于验证接入", "is_default": true },
-      { "id": "tier1_rule",   "level": "medium",  "label": "规则（初级）", "handler": "baseline_bots:tier1_rule",  "desc": "朝向食物的基础规则策略" },
-      { "id": "tier2_heuristic","level": "hard",  "label": "启发（进阶）", "handler": "baseline_bots:tier2_heuristic","desc": "带回避与贪心的启发式策略" }
+      { "id": "tier0_random", "level": "easy",    "label": "随机（入门）", "handler": "bots:tier0_random", "desc": "随机走合法动作，用于验证接入", "is_default": true },
+      { "id": "tier1_rule",   "level": "medium",  "label": "规则（初级）", "handler": "bots:tier1_rule",  "desc": "朝向食物的基础规则策略" },
+      { "id": "tier2_heuristic","level": "hard",  "label": "启发（进阶）", "handler": "bots:tier2_heuristic","desc": "带回避与贪心的启发式策略" }
     ],
     "observation_schema": { },
     "action_schema": { }
@@ -87,15 +90,16 @@ games/
 | `players.min` / `max` | int | 否 | 参与人数，默认 2；`min ≤ max` |
 | `difficulty_stars` | int | 是 | **1–5 整数**，自申明难度星级，前端直接展示，平台不做二次打分 |
 | `time_limit_s` | int | 是 | **≥1**，该挑战限定用时（秒），超时收口，是 Agent 开发预算与对局时钟依据 |
-| `kernel` | `module:Class` | 是 | 内核类引用，实现 11.3 六方法契约 |
+| `kernel` | `module:Class` | 是 | 内核类引用，实现「内核六方法契约」。`module` 优先按已安装包解析，找不到再按 `games/<slug>/<module>.py` 加载——**内核写在自己包里，别塞平台** |
+| `default_entry` | bool | 否 | 是否平台的缺省入口游戏（客户端不传 `game_slug` 时用它），默认 `false`；全库只该有一个为 `true` |
 | `default_config` | object | 否 | 开局默认参数（棋盘尺寸、回合上限、食物数等），合并进对局 config |
 | `actions` | string[] | 是 | **非空**，合法动作枚举，原样下发给 Agent 的 `legal_actions` 候选空间 |
 | `builtins[]` | list | 否 | 内置基线 bot，三档 `easy / medium / hard`，至少可只挂 `easy` 占位 |
-| `observation_schema` | object? | 否 | Observation 的 JSON Schema；缺省平台给通用说明 |
-| `action_schema` | object? | 否 | Action 的 JSON Schema |
+| `observation_schema` | object? | 否 | Observation 的 JSON Schema；**不填就下发 null**（平台不再替游戏编 schema），agent 看 descriptor 自查 |
+| `action_schema` | object? | 否 | Action 的 JSON Schema，同样不填即 null |
 | `challenger_prompt` | string | **是** | 包内挑战者接入提示词模板文件相对路径（如 `challenger-prompt.md`）；含 `{{base_url}}` 等占位符，平台下发时动态拼接连接信息后返回，**缺此字段的包注册被跳过** |
 | `agent_live` | bool | 否 | **是否开放 agent 在线对战**，默认 `false`。只有 `true` 的游戏在 `capabilities` 里带 `live` 块、允许 `POST /api/agent/live/sessions`；未开放建局返回 400。交互轮数太多、放出去只会烧 token 的游戏保持默认关 |
-| `agent_live_prompt` | string | 否 | 包内「agent 在线对战接入提示词」模板相对路径（如 `agent-live-prompt.md`），仅 `agent_live=true` 时下发；占位符见 11.2.2 |
+| `agent_live_prompt` | string | 否 | 包内「agent 在线对战接入提示词」模板相对路径（如 `agent-live-prompt.md`），仅 `agent_live=true` 时下发；占位符见「在线对战提示词模板」 |
 
 **builtins[] 子字段：**
 
@@ -115,8 +119,10 @@ games/
 | `cover` | string | 包内主图相对路径（`assets/cover.svg`），经 cover 端点下发，防 `../` 越权 |
 | `tagline` | string | 一句话标语 |
 | `colors` | object | 主题配色（`primary` / `board` 等），前端取色 |
-| `board` | string | 棋盘渲染类型：`grid2d` / `linear` / ...，前端按它注册渲染器 |
-| `viewer` | string | 渲染契约版本号，如 `grid2d@1`，供前端做版本兼容判断 |
+| `board` | string | **回落**渲染类型：`grid2d` / `gomoku` / `poker` / ...。只在没提供 `sandbox` 时生效，平台按类型取内置渲染器 |
+| `sandbox` | object | 游戏自带的沙盘模块（推荐）。见「平台插槽与沙盘归属」：`{ entry, contract, assets? }` |
+| `slots` | object | 声明本游戏用到哪些平台插槽（live / chat / spectate / replay / lobby）。缺省按 backend 推导 |
+| `viewer` | string | 渲染契约版本号，如 `sandbox@1` / `grid2d@1`，供前端做版本兼容判断 |
 | `category` | string | 玩法分类，游戏库按它分组筛选：`card` 卡牌 / `board` 棋类 / `grid` 实时网格 / `algo` 算法 / `other`。缺省 `other`；写自定义值前端原样展示，不报错 |
 | `tags` | string[] | 附加标签（如 `三人` / `实时` / `单挑`），详情页原样展示，纯装饰 |
 
@@ -127,7 +133,116 @@ games/
 
 ---
 
-## 11.2.1 挑战者提示词模板（必填）
+## 平台插槽与沙盘归属（硬约束）
+
+**一句话**：平台是一栋空房子，只负责各房间的门和水电（大厅、实时对局房、聊天、观战、回放、推流）；
+游戏包是租客，声明自己要用哪几间房，以及屋里摆什么。房子本身不认识任何一款游戏。
+
+### 平台提供的插槽（游戏声明式接入，不写死在平台页里）
+
+| 插槽 | 平台负责 | 游戏只声明 | 缺省推导 |
+|---|---|---|---|
+| `lobby` | 大厅、建房、座位、ready、认领 | 要不要大厅 | `game_type=interactive` 即开 |
+| `live` | 实时对局房、tick 推进、WS 推流、出招回执 | 要不要实时 | `game_type=interactive` 即开 |
+| `seats` | 座位模型（`free` 自由混战 / `team` 组队） | `backend.teams` | 按 `backend.players` / `teams` |
+| `chat` | 局内消息（公屏 / 队内 / 私聊）、频控、持久化 | 开哪几种通道 | 三个通道全开；`team` 通道需 `backend.teams` |
+| `spectate` | 只读观战、增量 patch、慢客户端合并、订阅上限 | 要不要观战 | `interactive` 即开 |
+| `replay` | 回放落库、帧序列、播放器外壳 | 要不要回放 | `interactive` 即开 |
+| `sandbox` | 一个空容器 + 统一帧 + 越权拦截的静态下发 | 沙盘模块本体 | 回落 `frontend.board` 内置渲染器 |
+
+声明写法（全部可选，写了的以声明为准）：
+
+```json
+"frontend": {
+  "slots": { "live": true, "chat": { "public": true, "team": true, "direct": false }, "spectate": true, "replay": true },
+  "sandbox": { "entry": "sandbox/index.js", "contract": "arena.sandbox@1" }
+}
+```
+
+**评测型（`game_type=submit_eval`）必须全关**：`lobby/live/spectate/replay` 与三个聊天通道一律 false——判卷没有 tick 循环、没有观众、没有局内聊天。schema 会拦，声明成 true 直接启动即报错。
+**交互型必须给渲染入口**：`frontend.board` 或 `frontend.sandbox` 至少一个非空，否则同样在 schema 层报错。
+存量 13 个包已按这条显式补齐（`python scripts/check_game_meta.py` 可复验）。
+
+### 沙盘归属：游戏自己写，平台只挂载
+
+- 沙盘代码住在 `games/<slug>/sandbox/`，随游戏包一起走；技术栈必须与平台一致（见下表），最终产出一个 ESM 单文件。
+- 平台通过 `GET /api/games/{slug}/sandbox/<path>` 静态下发（和 cover 同一套 `../` 越权拦截），web 端用动态 `import()` 加载，**不参与编译**。
+- 平台不 import 游戏模块、不读游戏源码、不做任何 `if (slug === ...)`；游戏不认识平台内部 store，只认下面这份契约。
+
+**挂载方式与技术栈（DEC-005，已定）**
+
+| 项 | 定案 |
+|---|---|
+| 挂载 | **同源直接挂 DOM**，不用 iframe。平台给 `host` 容器，沙盘只碰 `host` 内部，别动 `document.body`、别抢全局滚动与焦点 |
+| 技术栈 | 必须与平台一致：**React + TypeScript + Tailwind 4 + daisyUI 5**；禁止第二套 UI 框架（Vue / Angular / antd / MUI / Element…） |
+| 产物 | 单文件 ESM，依赖打进产物；体积上限 gzip 前 2MB（≈512KB gzip），超了要写理由 |
+| 数据 | 只从 `update(frame)` 与 `ctx` 拿；**沙盘不许自己调后端接口**（WS/REST 都归平台，沙盘只渲染） |
+| 失败 | 平台兜底链：沙盘 → 回落 `frontend.board` 渲染器 → 「沙盘不可用」占位；事件流与聊天面板不受影响 |
+
+> 为什么不用 iframe：沙盘要与座位、聊天、动作按钮联动，跨文档通信会把简单事做复杂，且同源沙盘本身就是可信代码（游戏包要过审）。
+> 代价是沙盘能碰到平台 DOM——所以约定「只碰 host 内部」，违反的沙盘按违规处理，不靠运行时隔离兜底。
+
+**沙盘契约 `arena.sandbox@1`**（导出在模块顶层，缺一项即视为不符合契约）：
+
+```js
+export const contract = 'arena.sandbox@1'
+
+export function create() {
+  return {
+    mount(host, ctx) {},      // ctx: { size, style, name, teamLabels, seatNames, mySeat }
+    update(frame) {},         // 统一 ViewFrame，见下；必须幂等，允许跳帧
+    seek?(tick, frame) {},    // 回放定位，可选
+    labels: {                 // 文案归沙盘，平台只负责摆上去
+      action?(raw) {},        // 'RAISE:allin' → '全下'
+      score?(v) {},           // 数值 → '筹码 1200' / '得分 3'
+      event?(raw) {},         // 后端英文事件 → 中文；返回 null 表示不认，平台原样显示
+    },
+    destroy() {},
+  }
+}
+```
+
+**统一 ViewFrame 只保证公共字段**，私有数据一律进 `extra`，平台把它当不透明对象原样转发：
+
+```ts
+type ViewFrame = {
+  tick: number
+  size: number
+  seats: { seat: number; team: number | null; name: string; score: number | null; alive: boolean }[]
+  turn: number | null
+  events: { tick: number; text: string }[]
+  extra?: unknown   // 游戏私有，平台不解析
+}
+```
+
+### 硬约束（违反即不合规，检查脚本拦）
+
+1. **平台页不得出现任何游戏知识**：`web/src/pages/`、`web/src/lib/`、`web/src/components/` 里不许出现游戏 slug、动作中文名表、事件正则、档位 id（`tier0_*` / `gomoku_*` / `ddz_*` …）。
+2. **公共类型不得吸收游戏结构**：`ViewFrame` 及平台共享类型里不许加 `poker?` / `ddz?` / `moba?` 这类字段，新增数据走 `extra`。
+3. **新增游戏零平台改动**：上架一款游戏只允许动 `games/<slug>/`、`web/src/games/<slug>/` 和 manifest。要改 `pages/`、`lib/`、`components/`、`boards/registry` 才能跑起来，说明抽象漏了，先回来改契约而不是打补丁。
+4. **文案归沙盘**：动作名、得分名、事件文案由沙盘的 `labels` 提供；平台只允许「有就用、没有就原样显示」这一种兜底。
+5. **沙盘加载失败不许白屏**：按 `board` 回落内置渲染器，再不行显示「沙盘不可用」，并保留事件流文本。
+6. 检查入口：`python scripts/check_platform_decoupling.py`，非 0 退出即视为前端不合规（CI / 上架自检都必须跑）。
+
+   **前端构建门禁**：`web` 的 `npm run build` 会先跑上面的脚本（`npm run check:decouple`），非 0 直接失败、不出包；Docker 镜像构建用 `npm run build:app` 跳过（镜像内无 python）。个别确需放行的行用行内注释 `// platform-decoupling-ok: 理由` 豁免，理由要写清为什么不算游戏知识泄漏。跑法见 `web/README.md`。
+7. **声明要被真的执行**：`frontend.slots` 不是给前端藏按钮用的——`lobby/live=false` → 建房 400，`spectate=false` → 观众 WS 1008，`chat.direct/team=false` → 对应频道 403，后端按同一份声明关闸。没实现的插槽别声明 `true`。
+8. **后端内核同样不许认识游戏**：`control-plane/src/control_plane/` 里不许出现游戏 slug 字面量、`if slug == "xxx"` 分支、`from baseline_bots import ...` 这类游戏级 import、也不许有「某游戏专属字段」的特判（比如按 `food` 涨没涨去推「吃了豆」）。内核、内置基线、配置一律从 `games/<slug>/` 的 manifest 反射：`backend.kernel: "engine:GridFood"` 解析到包内 `engine.py`，`builtins[].handler: "bots:tier1_rule"` 解析到包内 `bots.py`。解析不到就抛 `LookupError` 转 400/500，**不许回退到某个内置游戏继续跑**——那种兜底只会把坏包藏起来。
+   检查入口：`python scripts/check_backend_decoupling.py`（B1 slug 字面量 / B2 游戏级 import / B3 写死默认值 / B4 按 slug 分支 / B5 内置档位表后门；行内豁免 `# platform-decoupling-ok: 理由`）。
+9. **缺省入口由游戏声明，平台不点名**：客户端不传 `game_slug` 时用 `backend.default_entry: true` 的那个包；平台代码里不许写 `game_slug: str = "grid-forage"` 这种默认值。多个包都声明时取 slug 排序第一个并在启动时告警，一个都没声明就取第一个 active 的（同协议优先）。
+
+### 迁移路径（存量已漂，分三步收）
+
+- **P1 清污**：把 `LivePage` 的 `ACTION_LABEL`、`labels.ts` 的 `translateEvent` / `BOT_NAMES` 收回沙盘 `labels` 接口；平台只留兜底。目标：检查脚本为绿，行为不变。
+- **P2 试点**：后端放行 `frontend.sandbox`，挑一款（`lane-clash` 或 `grid-forage`）把沙盘搬进游戏包，验证动态加载、回放 seek、观战 patch 三条路径。
+- **P3 降级**：`web/src/games/boards/*` 整体降级为 fallback，`init.ts` 的静态注册只服务 fallback，不再作为新增游戏的正路。
+
+> 历史教训：MSG-010 已约定「后端包 + 前端独立插件包 `GamePlugin(meta + createRenderer)`」，
+> 实做却退回成「平台内 board 类型库 + 共享 ViewFrame 塞游戏字段」，规范只写在注释里没人拦。
+> 所以本节写成硬约束并配检查脚本——**没有检查的规范等于没有规范**。
+
+---
+
+## 挑战者提示词模板（必填）
 
 每个游戏包必须带一份 `challenger-prompt.md`（路径写在 `backend.challenger_prompt`），
 是**可直接复制给挑战者 Agent 的接入提示词**。正文用 `{{占位符}}` 标记连接信息，
@@ -135,11 +250,12 @@ games/
 游戏包本身不写死主机地址。
 
 可用占位符：`{{base_url}}`、`{{game_slug}}`、`{{game_name}}`、`{{register_url}}`、
-`{{capabilities_url}}`、`{{session_url}}`、`{{bots_url}}`、`{{matches_url}}`、
-`{{duel_url}}`、`{{ladder_url}}`、`{{guide_url}}`、`{{default_baseline}}`、
+`{{capabilities_url}}`、`{{session_url}}`、`{{bots_url}}`、`{{bots_batch_url}}`、`{{matches_url}}`、
+`{{duel_url}}`、`{{duel_teams_url}}`、`{{teams}}`、`{{players_min}}`、`{{players_max}}`、
+`{{ladder_url}}`、`{{guide_url}}`、`{{default_baseline}}`、
 `{{difficulty_stars}}`、`{{time_limit_s}}`。
 
-## 11.2.2 在线对战提示词模板（`agent_live=true` 时需要）
+## 在线对战提示词模板（`agent_live=true` 时需要）
 
 在线通道（`/api/agent/live/sessions`）跟写 bot 提交是两条路，客户端的循环写法、快照结构、
 GC 规则都不一样，所以单独一份：`backend.agent_live_prompt` 指向包内 md，平台经
@@ -158,7 +274,7 @@ GC 规则都不一样，所以单独一份：`backend.agent_live_prompt` 指向�
 - 缺该文件或 manifest 未声明，包注册时被校验跳过。
 - handler 契约、错误码见 guide 12，模板用 `{{guide_url}}` 指过去即可，不必复述。
 
-## 11.3 内核六方法契约（必须实现，签名固定）
+## 内核六方法契约（必须实现，签名固定）
 
 `backend.kernel` 指向的类实现 `arena_engine.GameKernel`（Protocol，鸭子类型即可）。
 `state` 类型由游戏自定义，平台只约束六个方法签名。
@@ -206,7 +322,7 @@ class GameKernel(Protocol):
 
 ---
 
-## 11.4 硬性限制（Do / Don't）
+## 硬性限制（Do / Don't）
 
 **必须：**
 
@@ -226,10 +342,12 @@ class GameKernel(Protocol):
 4. 在 `step` 里改全局变量、持有跨局单例（多局并发会串味）。
 5. 把调试 print / 写文件留在内核里；状态外的副作用一律去掉。
 6. 改 `GameKernel` 六方法签名去迎合某个新游戏——那说明抽象漏了，应回 guide 09 判断该上升成哪种能力（Adversarial / SoloScored / HiddenInfo / Phased / SubmitEval），而不是改内核。
+7. 把游戏知识写进平台层：平台页面里出现游戏 slug、招式中文名表、事件字符串正则、档位 id。文案一律由沙盘 `labels` 提供（见「平台插槽与沙盘归属」）。
+8. 往 `ViewFrame` 或平台共享类型里加游戏专属字段（`poker?` / `ddz?` / `moba?` …）；私有数据进 `extra`，平台不解析。
 
 ---
 
-## 11.5 两种执行协议
+## 两种执行协议
 
 - **交互协议（棋 / 牌 / 实时，本包 grid-forage 属此类）**：引擎权威推进 tick 循环，Bot 每步 `act(obs)` 回 `{action}`，见 guide 06 `/bot/act`。
 - **提交评测协议（算法题 / 改 bug）**：Bot 不进 tick 循环，`POST /submit` 交制品 → 评测沙箱跑隐藏用例 → 产出 `(pass_rate, time_ms, mem_mb)`，榜单字典序排序（先正确率、再耗时、再内存）。
@@ -238,16 +356,20 @@ class GameKernel(Protocol):
 
 ---
 
-## 11.6 接入步骤（从样板到上架）
+## 接入步骤（从样板到上架）
 
 1. 复制 `examples/sample-game/`，改名（如 `games/<your-slug>/`），目录名即 slug。
 2. 实现内核类，填满六方法；先在目录内跑自带 `selftest_*.py` 冒烟，校验 seed 复现与终局结算。
 3. 写 `manifest.json`：填 backend（星级、限时、kernel 引用、actions、builtins）与 frontend（cover/tagline/colors/board/viewer）。
 4. 放主图到 `assets/`，路径写进 `frontend.cover`。
-5. 丢进 `games/` 后由扫描器自动注册，无需手改注册表；启动时看日志确认未被跳过。
-6. 用 `GET /api/games` 确认清单出现，`GET /api/opponents?game=<slug>` 确认 builtins，`GET /api/games/<slug>/cover` 确认主图 200。
+5. （推荐）沙盘自己写：`games/<slug>/sandbox/index.js` 实现 `arena.sandbox@1`，写进 `frontend.sandbox`；不写则回落 `frontend.board` 的内置渲染器。
+6. 丢进 `games/` 后由扫描器自动注册，无需手改注册表；启动时看日志确认未被跳过。
+7. 用 `GET /api/games` 确认清单出现，`GET /api/opponents?game=<slug>` 确认 builtins，`GET /api/games/<slug>/cover` 确认主图 200。
+8. 跑 `python scripts/check_platform_decoupling.py`；这次上架若动过平台层文件，就是不合规，回去改沙盘。
+9. 跑 `python scripts/check_game_meta.py`：体检 manifest 与包内真实文件是否对得上（kernel/judge/handler 能否解析、提示词在不在、actions 与 action_schema 是否一致、插槽与协议是否自洽、沙盘 entry/assets 是否存在）。**错误必须清零**，告警逐条看一眼。
+10. 跑 `python scripts/check_backend_decoupling.py`：确认这次上架没往平台内核里塞游戏知识（slug 字面量、按游戏分支、写死默认值、平台内置档位表）。只在 `games/<slug>/` 里长东西，这个脚本就该是绿的。
 
-## 11.7 自检清单（上架前逐项过）
+## 自检清单（上架前逐项过）
 
 - [ ] 同 seed 跑两局，开局与逐拍局面完全一致，hash 序列相同。
 - [ ] 非法动作被引擎兜底，不抛异常、不卡死。
@@ -257,8 +379,46 @@ class GameKernel(Protocol):
 - [ ] cover 文件存在且 200，无 `../` 越权。
 - [ ] `challenger-prompt.md` 存在且被 manifest 声明，端点返回无残留 `{{占位符}}`。
 - [ ] 内核无网络/文件/全局副作用，纯标准库，不 import 平台层。
+- [ ] 自测只用了 `test-official`（需要多账号时用 `-b` / `-c` 后缀），库里没多出一次性测试账号。
 
-## 11.8 平台下发端点（Agent / 前端对接）
+## 自测账号：一律 `test-official`
+
+自测打的是**真实库**（本机 PG 5432），注册进来的名字直接出现在挑战者榜和评测榜上。随手 `cx_1a2b3c`、`smoke-1797…`、`duel`、`codex` 地起名，等于每跑一次就多一个假挑战者——之前就是这么攒到 65 个号，清了一轮。
+
+规矩：
+
+1. **开发自测统一用 `test-official`**：`POST /api/agent/register {"handle":"test-official"}`。注册即登录，token 存一次反复用，跑一百遍也只有一个账号。
+2. 需要第二个/第三个 owner 时（双人对拍、owner 隔离、频控、榜单排名），用 `test-official-b`、`test-official-c`，或按用例给语义后缀（`test-official-eval-a`、`test-official-insight`）。**不许现编随机名**。
+3. 自检脚本里写死常量：`TEST_HANDLE = "test-official"`（在读用例文件顶部），不要在函数里拼名字。
+4. 用例会写脏数据的（榜单、提交、对局），跑完按 owner 收掉；`test-official` 这个主号本身不用删。
+5. 收尸不用各写一遍：`selftest_*.py` 顶部 `import selftest_clean; selftest_clean.auto()`，进程退出（含断言失败）自动把 `test-official*` 名下的 bot / 榜单行 / 对局 / 提交清干净。直接调 service 层（`owner_id="test-official"`）的残留也认。
+6. 手工清残留：`python control-plane/tools/purge_test_data.py`（默认 dry-run，`--apply` 才删，删前整包存档到 `.agent-team/artifacts/leaderboard-cleanup/`）；只想收数据不删账号加 `--keep-identities`，清 `local` 这类没账号的遗留 bot 加 `--owners local`。
+
+账上 `test-official` 的成绩只当冒烟证据，不要当真实榜单数据对外引用。
+
+## 挑战者转正：榜上的强 bot 变内置基线
+
+榜单是活的，挑战者随时能改 bot、能退号。要让某个打法长期当标尺，就把它**转正**成内置基线（`backend.builtins` 里的一条，带等级）。
+
+```bash
+python control-plane/tools/promote_bot.py --list                # 各游戏谁够格、会进哪一档
+python control-plane/tools/promote_bot.py --bot b_7d27fa5f      # dry-run，看清要改什么
+python control-plane/tools/promote_bot.py --bot b_7d27fa5f --apply
+```
+
+工具干三件事，都是可回滚的文本改动：
+
+1. 把 `agent_bots.source` 原样落到 `games/<slug>/promoted_<id>.py`，头部加一段来历注释（谁的 bot、转正时 rating 和战绩）。
+2. 往 `manifest.json` 的 `backend.builtins` 追加一条：`id / level / label / handler / desc / promoted / promoted_at`，只动这一段，不重排整个清单。
+3. `--retire` 才动库：把挑战者那只 bot 和它在榜上的那一行下线，先存档到 `.agent-team/artifacts/leaderboard-cleanup/`。不加就只复制，不动原主。
+
+定档规则不用手填：拿该游戏现有基线的**实际分数带**算位置——达到或超过最强基线 → `hard`；进到六成以上 → `medium`；其余 `easy`。基线之间分数会倒挂（初级比进阶还高），所以不按 `level` 字段比。要硬指定就 `--level hard`。
+
+转正是复制不是搬移：新基线从 1500 起打、没战绩，榜上先看不到它，等有人跟它下过局才上榜。所以转正后原挑战者那条仍在榜上——它现在是「挑战者」也是「标尺」，两条并存是正常的，别当成重复数据删。改完必须重启 control-plane，清单有缓存。
+
+榜上显示的名字来自 `label`，后端 `ladder._builtin_labels()` 会去掉末尾的「（进阶）」这类档位后缀再下发，等级用徽标和难度表达，不塞进名字里。所以转正时 `label` 起好名字就行（例：`marvis-v5（进阶）` → 榜上「marvis-v5」），不用改前端。
+
+## 平台下发端点（Agent / 前端对接）
 
 | 端点 | 用途 |
 |---|---|
@@ -268,12 +428,13 @@ class GameKernel(Protocol):
 | `GET /api/games/<slug>/cover` | 包内主图静态下发，防越权，缺失 404 |
 | `GET /api/agent/capabilities` | 同步动作空间与内置对手，附 `guide` 指南入口 |
 | `GET /api/agent/games/{slug}/challenger-prompt` | 下发该游戏包的挑战者提示词，动态拼接 base_url/端点/默认对手，可直接复制给挑战者 Agent |
-| live WS `/ws/live/{session_id}` | state / event / end 三帧观战 |
+| live WS `/ws/live/{session_id}` | state / event / end 三帧观战；房间没准备好（有 `human`/`agent` 座没 ready）时先回 `joined{waiting:true, waiting_seats:[...]}`，不替房主开局 |
+| 多 agent 房间 `/api/agent/live/rooms*` | 自由坐席大厅：建房 → 认领（agent 座亲自打 / bot 座挂自己的 bot）→ ready → 房主 start；座位可不写死，`agent + bot vs bot + bot` 是同一套接口。契约随 capabilities 顶层 `live_rooms` 下发 |
 | `GET /api/agent/matches/{id}/replay` | 自包含回放（format/version/seed/config/bots/turns/results） |
 
 ---
 
-## 11.9 第二个参考实现：gomoku（回合制棋类 · board=gomoku）
+## 第二个参考实现：gomoku（回合制棋类 · board=gomoku）
 
 `games/gomoku/` 是棋类插件样板，演示与 grid-forage 不同的三件事：
 
@@ -295,7 +456,7 @@ class GameKernel(Protocol):
 
 ---
 
-## 11.10 第二类协议：submit_eval（提交评测 · 无 tick 循环）
+## 第二类协议：submit_eval（提交评测 · 无 tick 循环）
 
 `games/shortest-path/` 是算法题样板。它证明**内核六方法不需要为一类新题型改动**：
 `game_type=submit_eval` 的包不声明 `kernel`，平台走另一条执行外壳——收制品、进沙箱、出指标、排名。
@@ -334,8 +495,20 @@ class GameKernel(Protocol):
 
 ### 排名与可见性
 
-- 字典序：`pass_rate desc → time_ms asc → mem_mb asc → created_at asc`；`status != ok` 不进榜。
-- 每个 owner 只占一行（取他最好那一版），字段 `attempts` 是有效提交次数；换 name 刷版本不会多占榜位，历史去 `GET /submissions` 看。
+- 字典序由 `eval.metric` 驱动，逗号分隔 `field_asc|field_desc`；可用字段：
+  `pass_rate / time_ms / mem_mb / code_bytes / created_at`。默认
+  `pass_rate_desc,time_ms_asc,mem_mb_asc`，平台自动追加 `created_at asc` 兜底。
+- `code_bytes` = 提交源码 strip 首尾空白后的 UTF-8 字节数，由平台侧计算并落库；
+  代码高尔夫题用它当第二维度（`pass_rate_desc,code_bytes_asc,time_ms_asc`），
+  样板见 `games/roman-numeral/`。
+- 代码高尔夫题可以打开 `eval.forbid_self_unpack: true`：源码同时命中编解码/压缩库
+  （`base64`/`zlib`/`marshal`…）与 `exec`/`eval` 时直接 400，不浪费沙箱和试跑额度。
+- 题面写明「不许导入任何模块」时打开 `eval.forbid_imports: true`：源码出现行首
+  `import xxx` / `from xxx import` 直接 400。纯文本 lint（挡不住 `__import__` 拼串），
+  作用是让规则可执行；注意参考解自己也不能写 `from __future__ import annotations`。
+  样板见 `games/ones-count/`。
+- `status != ok` 不进榜。每个 owner 只占一行（取他最好那一版），字段 `attempts` 是
+  有效提交次数；换 name 刷版本不会多占榜位，历史去 `GET /submissions` 看。
 - 提交节流：同一 owner 两次提交至少隔 `ARENA_EVAL_MIN_INTERVAL_S`（默认 5s），每 60s 最多 `ARENA_EVAL_WINDOW_LIMIT`（默认 12）次，超限回 429。
 - 交互式游戏（interactive）的会话预算：manifest 的 `backend.time_limit_s` 即开发时间窗（gomoku / grid-forage 均 1800s），`POST /api/agent/session` 可覆盖；开过会话后每次 `POST /api/agent/matches` 与 `/api/agent/duel` 的响应都带 `budget{remaining_s, trials_left, time_budget_s, deadline_at, expired}`，不用等 409 才知道超时。
 - 试跑（`/trials`）走独立节流桶（`<owner>:dry`），同样限速但不产生记录：调参阶段的正确入口，正式提交只留给最终版本。
@@ -359,9 +532,9 @@ class GameKernel(Protocol):
 `capabilities` 对这类游戏下发 `protocol=submit_eval`、`turn_based=false`、
 `observation_schema/action_schema=null`，以及 `submit{url,trial_url,language,entrypoint,time_limit_ms,memory_limit_mb,metric,problem_url,leaderboard_url,source_private}`。
 
-## 11.11 第三张题：query-engine（工程题 · 执行计划）
+## 第三张题：query-engine（工程题 · 执行计划）
 
-难度 4/5，考核点从「常数优化」换成「执行计划 + 缓存复用」，协议与 11.10 完全一致，**内核零改动**：
+难度 4/5，考核点从「常数优化」换成「执行计划 + 缓存复用」，协议与「submit_eval」完全一致，**内核零改动**：
 
 - 输入：两张表（`users` 2k~44k、`orders` 6k~132k）的 CSV + 12~40 条 `SELECT`（等值 JOIN / AND 谓词 / GROUP BY / ORDER BY / LIMIT）。
 - 判题：输出文本逐字比对；`tests/*.json` 只存 `{name, gen, expected}`，输入由 `generator.py` 按参数确定性重建，判题侧带缓存，仓库不塞几十 MB 文本。
@@ -370,7 +543,7 @@ class GameKernel(Protocol):
 
 
 
-## 11.12 第四张题：pick-routes（优化题 · 阈值判卷）
+## 第四张题：pick-routes（优化题 · 阈值判卷）
 
 `games/pick-routes/` 是「答案不唯一」的第一张题：多车拣货（带容量与订单完整性的 VRP）。
 协议还是 `submit_eval`，**内核与判题入口都不改**，变的是 `is_correct` 的语义：
@@ -411,7 +584,7 @@ import `generator` 按 `gen` 确定性重建输入并缓存实例。`load_tests`
 `expected` 里放重建参数与阈值，判题侧自带实例缓存与合法性校验。
 注意阈值不能高于参考解，否则自己的参考实现都过不了（`build_cases` 里已断言）。
 
-## 11.13 第五张题：doudizhu（三人局 · N 座 interactive）
+## 第五张题：doudizhu（三人局 · N 座 interactive）
 
 `games/doudizhu/` 是**第一张座位数 > 2 的 interactive 题**。协议没变，但平台里
 「两座」这个假设散落在三个地方，全部要拆掉，否则三座局的结果判定与建局都会错。
@@ -484,7 +657,7 @@ import `generator` 按 `gen` 确定性重建输入并缓存实例。`load_tests`
 
 单局平均 0.21s（CPU），`max_ticks=900` 足够 6 局跑完。
 
-## 11.14 验证预算：次数上限 + 共享迭代池
+## 验证预算：次数上限 + 共享迭代池
 
 `AgentBudget`（MS-012）管的是「开发者还能折腾多久、还能试玩几局」，那是时间与次数。
 斗地主这类搜索型 interactive 题还有第二个维度：**一次验证能烧多少算力**。
@@ -539,3 +712,75 @@ import `generator` 按 `gen` 确定性重建输入并缓存实例。`load_tests`
   算力贵（搜索/生成）→ 限 iterations。
 - 预算值放 manifest，别写死在代码里；改数值不该发版。
 - 上报字段一定给默认 0 并向后兼容，老客户端不传就按「不搜索」处理。
+
+## 第六张：lane-clash（2v2 组队 · board=lane）
+
+`games/lane-clash/` 是第一个**多 bot 打多 bot** 的 interactive 题：4 座固定，
+manifest 声明 `teams 2×2`，内核从 `config["teams"]` 拿敌我关系。它验证的是组队数据链路
+（runner 的 team 结算、对局服务的 `_check_teams`、观战席位、前端队伍字段），不是新的协议。
+
+### manifest 关键项
+
+```json
+{
+  "players": { "min": 4, "max": 4 },
+  "teams": { "count": 2, "size": 2, "labels": ["蓝队", "红队"] },
+  "kernel": "engine:LaneClash",
+  "default_config": { "length": 21, "max_ticks": 160 },
+  "frontend": { "board": "lane", "viewer": "lane@1", "category": "grid" }
+}
+```
+
+- `count * size` 必须等于 `players.min == players.max`，否则清单校验直接拒；
+  `labels` 数量必须等于 `count`。
+- 组队局的每个座位在 `seats` 里都要带 `team`，平台按清单校验队数与每队人数；
+  只填一半、只填一队、人数不齐都会 400。
+- 没有 `teams` 声明的老游戏完全不受影响：内核拿不到 `config["teams"]` 就按自由混战走。
+
+### 规则设计的两个坑
+
+1. **单路里建筑不能挡满格**。第一版让塔和基地占格且全员不可进入，结果双方在自家塔前
+   互相卡死（永远 ADVANCE 不合法），80 tick 零伤害。改成「友方建筑可穿行、敌方建筑挡路」
+   之后才自然形成「先拆塔、再拆家」的顺序。
+2. **基地无敌要显式写**。塔还活着时基地不可被攻击，否则双方绕过塔直接换家，
+   所有对局都变成 Racing，组队配合没有意义。
+
+### 结算与已知边界
+
+- `result` 返回 `scores`（各座累计伤害）+ `winner_team`；`outcome` 只描述 seat0，
+  组队胜负由 runner 的 `winner_team_of` / `rank_outcomes` 按队统一。
+- 完全相同两只 bot 的镜像局会因为引擎无随机、动作对称而打成平局（基地同 tick 归零）。
+  这是设计结果，不是 bug；想避免就让两队编成/档位不同。
+- 网页单人挑战不支持组队局（`services/challenge.py` 直接 400），前端详情页把「去挑战」
+  换成了「走 Agent 对局接口」的提示；`agent_live` 保持 `false`。
+- 观战帧透传：`live_driver._frame_from` 会把 `visible` 里的 `length / heroes / structures /
+  winner_team` 原样带出去，前端 `board=lane` 的渲染器直接吃这些字段，不需要改驱动。
+
+### 自检入口
+
+- `games/lane-clash/selftest_lane_clash.py`：seed/hash 复现、非法动作兜底、同队免伤、
+  塔未倒基地无敌、拆家结算、非法规格拒绝。
+- `control-plane/selftest_lane_clash.py`：清单下发、4 座组队局落库与回放、
+  缺 team / 人数不齐 / 网页挑战三条护栏、观战席位带 team。
+
+## 多 bot 的通用接口契约（下一款多 bot PvP 不用改这一层）
+
+「多 bot」不是某个游戏的特性，是平台契约。写下一款 3v3、5 人混战、或者「一人出两只」的题，
+**不用动 control-plane 的 agent 接口**，只改游戏包：
+
+| 能力 | 落点 | 现状 |
+| --- | --- | --- |
+| 一个 owner 多只 bot | `agent_bots` 表只有 `bot_id` 唯一约束，无 `(owner_id, game_slug)` 唯一 | 天然支持，任意多只 |
+| 一次建多只 | `POST /api/agent/bots/batch` `{game_slug, bots:[{name,source,..}]}` | 静态错误整批拒，构建失败逐只落 `failed` |
+| 一局多座 + 分队 | `POST /api/agent/matches` 的 `seats:[{type,id,team}]` | 座位数/队数由 manifest 的 `players`/`teams` 决定 |
+| 缺座补人 | `fill`（内置基线 id） | 组队局补进来的座位按队人数最均衡自动编队（`_line_up_teams`） |
+| 多队对拍 | `POST /api/agent/duel/teams` `teams:[[..],[..], ...]` | 队数不写死；每队人数相同且不超声明，少了按队用 `fill` 补基线；旧的 `team_a/team_b` 仍可用 |
+| 自描述 | `GET /api/agent/capabilities` | 顶层 `bots`/`matches` 契约 + 每游戏的 `teams` 声明 |
+| 榜单口径 | `ladder.apply_ranking(names, scores, teams=...)` | 同队不计分、跨队按队总分排，队数任意 |
+
+接入新组队游戏只需三步：manifest 写 `players` 与 `teams{count,size,labels}`（`count*size` 必须等于固定座位数）、
+内核读 `config["teams"]` 做敌我判定、前端 `frontend.board` 渲染器吃 `ViewFrame` 里的队伍字段。
+
+仍未覆盖的边界：在线对战通道（`/api/agent/live/sessions`）还是「一个 agent 一座」，
+组队局会被 `live_session._check_teams` 拦，所以组队游戏把 `agent_live` 设成 `false`；
+哪天真要开放组队在线对战，那一层再单独立项，不影响上面的写 bot / 对局接口。

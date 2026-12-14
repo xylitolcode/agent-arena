@@ -5,9 +5,9 @@ Bearer token 颁发/校验，只存哈希；按 owner 滑动窗口限流。
 from __future__ import annotations
 
 import hashlib
-import re
 import secrets
 import time
+import unicodedata
 from collections import defaultdict, deque
 
 from sqlalchemy import select
@@ -17,7 +17,37 @@ from ..models.agent_token import AgentToken
 from ..models.agent_identity import AgentIdentity
 from ..models.db import SessionLocal
 
-_HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_HANDLE_MAX = 64
+# 允许夹在中间的分隔符；首字符不许是它们，免得出现 ".-x" 这种没法念的名字
+_HANDLE_PUNCT = frozenset("_.-")
+
+
+def normalize_handle(raw: str) -> str:
+    """NFC 归一 + 去首尾空白。
+
+    中文一般无所谓，但同一串字用组合字符写出来（e + ́）和预组合字符不是同一个
+    字符串，不归一就会出现两个看起来一模一样的账号。
+    """
+    return unicodedata.normalize("NFC", (raw or "").strip())
+
+
+def _check_handle(handle: str) -> str:
+    """校验并返回 handle；规则：各国文字/数字 + _ . -，首字符是文字或数字，1..64 字。"""
+    if not handle:
+        raise ValueError("handle 必填：用固定的挑战者名字注册；同名再次注册即登录同一账号")
+    if len(handle) > _HANDLE_MAX:
+        raise ValueError(f"handle 最长 {_HANDLE_MAX} 个字符（当前 {len(handle)} 个）")
+    if handle[0] in _HANDLE_PUNCT:
+        raise ValueError("handle 首字符必须是文字或数字，_ . - 只能出现在中间")
+    bad = sorted({ch for ch in handle if not (ch.isalnum() or ch in _HANDLE_PUNCT)})
+    if bad:
+        shown = " ".join(repr(ch) for ch in bad[:5])
+        raise ValueError(
+            f"handle 不支持这些字符：{shown}；"
+            "中英文等各国文字、数字与 _ . - 可用，空格和其他标点不行"
+        )
+    return handle
+
 
 
 class AuthError(Exception):
@@ -32,13 +62,9 @@ def register(handle: str = "") -> dict:
     """注册即登录：handle 是账号名，同名再注册复用同一 owner_id，只换发新 token。
 
     handle 必填——让 agent 自己每次乱起名，等于每跑一次就多一个挑战者。
-    返回体带 `created`：true 是新建账号，false 是登录已有账号。
+    名字支持中文等各国文字，容易记住；返回体带 `created`：true 是新建账号，false 是登录已有账号。
     """
-    handle = (handle or "").strip()
-    if not handle:
-        raise ValueError("handle 必填：用固定的挑战者名字注册；同名再次注册即登录同一账号")
-    if not _HANDLE_RE.match(handle):
-        raise ValueError("handle 只允许字母数字开头、含字母数字与 _ . -，长度 1..64")
+    handle = _check_handle(normalize_handle(handle))
 
     token = "agt_" + secrets.token_urlsafe(24)
     with SessionLocal() as session:
@@ -87,7 +113,7 @@ _LIMIT = 60
 _hits: dict[str, deque] = defaultdict(deque)
 
 
-def check_rate(owner_id: str, limit: int = _LIMIT, bucket: str = "") -> dict:
+def check_rate(owner_id: str, limit: int | None = None, bucket: str = "") -> dict:
     """窗口内超限抛 RateLimited；调用方映射 429。
 
     在线对战的轮询是「事件驱动、一步一问」，天然比离线提交密，所以单独给一个
@@ -95,6 +121,8 @@ def check_rate(owner_id: str, limit: int = _LIMIT, bucket: str = "") -> dict:
     返回 {limit, used, remaining, reset_in_s}，调用方可以回给客户端做退避。
     """
     now = time.monotonic()
+    # 限值在调用时读模块变量，自检能临时压低；写成默认参数会被函数定义期冻住
+    limit = _LIMIT if limit is None else limit
     q = _hits[f"{bucket}:{owner_id}" if bucket else owner_id]
     while q and now - q[0] > _WINDOW_S:
         q.popleft()

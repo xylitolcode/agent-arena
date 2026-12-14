@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -152,19 +153,39 @@ def apply_result(
         return {"ladder": name, "game_slug": game_slug, "bot_a": view(ea), "bot_b": view(eb)}
 
 
-def apply_ranking(seat_names: list[str], scores: list[float], game_slug: str) -> list[dict]:
+def apply_ranking(
+    seat_names: list[str],
+    scores: list[float],
+    game_slug: str,
+    teams: list[str] | None = None,
+) -> list[dict]:
     """多座对局按名次两两算 ELO（三家斗地主 = 每对对手各算一次）。
 
     用名次不用比分差：ELO 是胜率模型，比分差只影响展示。同分算平手 0.5。
+    组队局传 teams（与座位对齐）时：同队之间不算分，跨队按「队总比分」排胜负，
+    这样队友胜负一致，不会出现赢的队里两个 bot 一涨一跌。
     """
     if len(seat_names) < 2 or len(seat_names) != len(scores):
         return []
+    if teams is not None and len(teams) != len(seat_names):
+        raise ValueError(f"teams 长度 {len(teams)} 与座位数 {len(seat_names)} 不一致")
+
+    team_total: dict[str, float] = {}
+    if teams is not None:
+        for score, team in zip(scores, teams):
+            team_total[team] = team_total.get(team, 0.0) + float(score)
+
     out = []
     for i in range(len(seat_names)):
         for j in range(i + 1, len(seat_names)):
             if seat_names[i] == seat_names[j]:
                 continue  # 同一实体占两座（比如两个同名基线）：打自己不计分
-            si, sj = scores[i], scores[j]
+            if teams is not None and teams[i] == teams[j]:
+                continue  # 队友之间不计分
+            if teams is not None:
+                si, sj = team_total[teams[i]], team_total[teams[j]]
+            else:
+                si, sj = scores[i], scores[j]
             s = 1.0 if si > sj else (0.5 if si == sj else 0.0)
             out.append(apply_result(seat_names[i], seat_names[j], s, game_slug=game_slug))
     return out
@@ -176,6 +197,49 @@ def _rows(session, ladder_names: list[str] | None = None) -> list[tuple[str, Lad
     if ladder_names is not None:
         q = q.where(Ladder.name.in_(ladder_names))
     return [(name, e) for name, e in session.execute(q).all()]
+
+
+def _builtin_ids(game_slug: str | None) -> set[str]:
+    """该游戏内置基线的 bot id 集合（榜上要打「内置」标，别让它们冒充挑战者）。"""
+    return set(_builtin_labels(game_slug))
+
+
+def _builtin_labels(game_slug: str | None) -> dict[str, str]:
+    """内置 id -> 榜上展示名（取清单 label，去掉「（进阶）」这类档位后缀）。
+
+    前端以前靠一张硬编码表把 gomoku_random 翻成「随机」，转正上来的新基线
+    没有那条映射，榜上就露出裸 id。名字的源头应该只有清单一处。
+    """
+    from control_plane.plugins import registry
+
+    if not game_slug:
+        return {}
+    try:
+        manifest = registry.get_manifest(game_slug)
+    except Exception:  # 未知 slug / 清单加载失败
+        return {}
+    if manifest is None:
+        return {}
+    return {b.id: re.sub(r"[（(][^）)]*[）)]$", "", b.label or b.id)
+            for b in manifest.backend.builtins}
+
+
+_ALL_BUILTINS: set[str] | None = None
+
+
+def _all_builtin_ids() -> set[str]:
+    """全站内置基线 id 并集（合并视图用，算一次缓存起来）。"""
+    global _ALL_BUILTINS
+    if _ALL_BUILTINS is None:
+        from control_plane.plugins import registry
+
+        ids: set[str] = set()
+        for slug in registry._registry():
+            manifest = registry.get_manifest(slug)
+            if manifest is not None:
+                ids |= {b.id for b in manifest.backend.builtins}
+        _ALL_BUILTINS = ids
+    return _ALL_BUILTINS
 
 
 def leaderboard(game_slug: str | None = None) -> list[dict]:
@@ -192,10 +256,13 @@ def leaderboard(game_slug: str | None = None) -> list[dict]:
             rows = _rows(session)
         shown = display_names(session, [e.bot_name for _, e in rows])
 
+        labels = _builtin_labels(game_slug)
+        builtins = set(labels)
+
         if game_slug:
             items = [
                 {
-                    "bot_name": shown.get(e.bot_name, e.bot_name),
+                    "bot_name": labels.get(e.bot_name) or shown.get(e.bot_name, e.bot_name),
                     "bot_id": e.bot_name,
                     "rating": float(e.rating),
                     "wins": e.wins,
@@ -203,6 +270,7 @@ def leaderboard(game_slug: str | None = None) -> list[dict]:
                     "draws": e.draws,
                     "played": e.matches_played,
                     "game_slug": game_slug,
+                    "builtin": e.bot_name in builtins,
                     # 定级只针对挑战者自己的 bot（b_xxx）；内置基线没有初分一说
                     "provisional": e.bot_name.startswith("b_") and (e.matches_played or 0) < PLACEMENT_ROUNDS,
                     "placement_left": (
@@ -241,6 +309,7 @@ def leaderboard(game_slug: str | None = None) -> list[dict]:
                     "draws": cur["draws"],
                     "played": played,
                     "games": sorted(cur["games"]),
+                    "builtin": bot_id in _all_builtin_ids(),
                 })
 
         items.sort(key=lambda x: (-x["rating"], -x["played"]))
@@ -266,10 +335,12 @@ def game_ladder_maps() -> dict[str, dict[str, dict]]:
             return out
         rows = _rows(session, list(name_to_slug))
         shown = display_names(session, [e.bot_name for _, e in rows])
+        labels = {slug: _builtin_labels(slug) for slug in set(name_to_slug.values())}
+        builtins = {slug: set(labels[slug]) for slug in labels}
         for ladder_name, e in rows:
             slug = name_to_slug[ladder_name]
             out.setdefault(slug, {})[e.bot_name] = {
-                "bot_name": shown.get(e.bot_name, e.bot_name),
+                "bot_name": labels[slug].get(e.bot_name) or shown.get(e.bot_name, e.bot_name),
                 "bot_id": e.bot_name,
                 "rating": float(e.rating),
                 "wins": e.wins,
@@ -277,6 +348,7 @@ def game_ladder_maps() -> dict[str, dict[str, dict]]:
                 "draws": e.draws,
                 "played": e.matches_played,
                 "game_slug": slug,
+                "builtin": e.bot_name in builtins.get(slug, ()),
                 "provisional": e.bot_name.startswith("b_") and (e.matches_played or 0) < PLACEMENT_ROUNDS,
                 "placement_left": (
                     max(0, PLACEMENT_ROUNDS - (e.matches_played or 0))

@@ -28,7 +28,9 @@ def get_games() -> dict:
 
 
 @router.get("/opponents")
-def get_opponents(game: str = "grid-forage") -> dict:
+def get_opponents(game: str = "") -> dict:
+    # 不传游戏就用游戏自己声明的缺省入口（backend.default_entry）
+    game = game or registry.default_game_slug()
     if catalog.get_game(game) is None:
         raise HTTPException(status_code=400, detail=f"未知游戏: {game}")
     return {"opponents": [OpponentItem(**o) for o in catalog.list_opponents(game)]}
@@ -54,3 +56,43 @@ def get_game_cover(slug: str):
     if path is None:
         raise HTTPException(status_code=404, detail="cover not found")
     return FileResponse(path)
+
+
+_SANDBOX_MEDIA = {
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".wasm": "application/wasm",
+}
+
+
+@router.get("/games/{slug}/sandbox/{path:path}")
+def get_game_sandbox_asset(slug: str, path: str):
+    """沙盘模块与静态资源下发。
+
+    沙盘归游戏包自己维护：平台只负责按 manifest 里 frontend.sandbox 的路径取文件，
+    前端动态 import 后按 arena.sandbox@1 契约挂载。这里做三件事：
+      1) 路径必须落在包目录内（防 ../ 越权，与 cover 同一套口径）
+      2) 按扩展名给正确的 Content-Type（ESM 必须是 text/javascript，否则浏览器拒收）
+      3) no-cache：沙盘迭代频繁，别让浏览器拿旧模块
+    """
+    fs_path = registry.get_sandbox_path(slug, path)
+    if fs_path is None:
+        raise HTTPException(status_code=404, detail="sandbox asset not found")
+    media = _SANDBOX_MEDIA.get(fs_path.suffix.lower(), "application/octet-stream")
+    return FileResponse(
+        fs_path,
+        media_type=media,
+        headers={
+            "Cache-Control": "no-cache, must-revalidate",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        },
+    )

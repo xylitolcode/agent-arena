@@ -72,7 +72,7 @@ async def live_owner_soft(request: Request) -> str:
 
 
 class CreateLiveRequest(BaseModel):
-    game_slug: str = "gomoku"
+    game_slug: str = ""
     opponent: str = "gomoku_random"
     seat_index: int = 0
     tick_rate_ms: int = 100
@@ -127,6 +127,8 @@ def get_budget(game_slug: str, owner: str = Depends(live_owner_soft)) -> dict:
 
 @router.post("/sessions")
 async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) -> dict:
+    # 不传游戏就用游戏自己声明的缺省入口，平台不点名
+    req.game_slug = req.game_slug or registry.default_game_slug()
     m = registry.get_manifest(req.game_slug)
     if m is None:
         raise HTTPException(status_code=400, detail=f"未知游戏: {req.game_slug}")
@@ -220,7 +222,7 @@ async def wait_turn(session_id: str, since: int | None = None, timeout_ms: int =
     room = _room_of(session_id, owner)
     timeout_s = min(max(timeout_ms, 0), 30000) / 1000
     await room.wait_for_turn(room.agent_seat, timeout_s=timeout_s)
-    out = room.snapshot(room.agent_seat)
+    out = room.snapshot(room.agent_seat, since=since)
     out.update(_meta_of(room))
     out["budget"] = verify_budget.snapshot(owner, room.meta.get("game_slug", ""))
     return out
@@ -259,6 +261,7 @@ async def post_action(session_id: str, req: ActionRequest, owner: str = Depends(
         "iters": req.iters,
         "budget": budget,
         "tick": snap["state"].get("tick"),
+        "version": snap["version"],
         "awaiting_you": snap["awaiting_you"],
         "legal_actions": snap["legal_actions"] if not accepted else [],
         "finished": room.done,

@@ -1,0 +1,83 @@
+{
+  "slug": "path-compress",
+  "name": "路径压缩",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "game_type": "submit_eval",
+    "players": {
+      "min": 1,
+      "max": 1
+    },
+    "difficulty_stars": 4,
+    "time_limit_s": 900,
+    "kernel": "",
+    "judge": "judge:is_correct",
+    "eval": {
+      "language": "python",
+      "entrypoint": "solution.py",
+      "tests": "tests",
+      "statement": "problem.md",
+      "time_limit_ms": 2000,
+      "memory_limit_mb": 128,
+      "metric": "pass_rate_desc,code_bytes_asc,time_ms_asc",
+      "trial_quota": 15,
+      "forbid_self_unpack": true
+    },
+    "default_config": {
+      "time_limit_ms": 2000,
+      "memory_limit_mb": 128
+    },
+    "actions": [
+      "SUBMIT"
+    ],
+    "builtins": [],
+    "observation_schema": null,
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "提交名，同一 owner 下用于榜单"
+        },
+        "source": {
+          "type": "string",
+          "description": "单文件 Python 源码，必须定义 solve(data: str) -> str"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "U/D 相消 · L/R 相消 · 只剩净位移",
+    "colors": {
+      "primary": "#ffb454",
+      "board": "#141008"
+    },
+    "board": "none",
+    "slots": {
+      "lobby": false,
+      "live": false,
+      "chat": {
+        "public": false,
+        "team": false,
+        "direct": false
+      },
+      "spectate": false,
+      "replay": false,
+      "sandbox": false
+    },
+    "viewer": "eval@1",
+    "category": "algo",
+    "tags": [
+      "代码高尔夫",
+      "字符串",
+      "模拟"
+    ]
+  }
+}

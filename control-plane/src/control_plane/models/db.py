@@ -45,9 +45,25 @@ def _ensure_columns() -> None:
             ("is_primary", "BOOLEAN DEFAULT FALSE"),
             ("parent_id", "TEXT DEFAULT ''"),
         ],
+        # 代码高尔夫：源码字节数是排名第二维度，老记录留 0（不影响旧榜）
+        "eval_submissions": [
+            ("code_bytes", "INTEGER DEFAULT 0"),
+        ],
         # 全座位列表：三人局（斗地主）两列装不下，挑战者要整桌数据做复盘
         "agent_matches": [
             ("seats", "TEXT DEFAULT '[]'"),
+            # 组队局：队伍编成 / 队总分 / 胜队
+            ("teams", "TEXT DEFAULT '[]'"),
+            ("team_scores", "TEXT DEFAULT '{}'"),
+            ("winner_team", "TEXT"),
+        ],
+        # 组队局：每个座位的队伍标签（老会话留 NULL，按自由混战读）
+        "live_seats": [
+            ("team", "INTEGER"),
+            # 多 agent / 混合坐席：座位类型、绑定的 bot、认领人、准备态
+            ("ref", "TEXT DEFAULT ''"),
+            ("owner_id", "TEXT DEFAULT ''"),
+            ("ready", "BOOLEAN DEFAULT FALSE"),
         ],
         # 在线对局归属 + 单局埋点（挑战者分析用；老会话留空，别回填假数据）
         "live_sessions": [

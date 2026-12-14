@@ -20,8 +20,9 @@ class AgentBot(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     bot_id: Mapped[str] = mapped_column(String(32))
     owner_id: Mapped[str] = mapped_column(String(32), default="local")
-    game_slug: Mapped[str] = mapped_column(String(64), default="grid-forage")
-    name: Mapped[str] = mapped_column(String(64))
+    game_slug: Mapped[str] = mapped_column(String(64), default="")
+    # 业务限 64 个字，库按字节算，列宽留到 256 兜中文 bot 名
+    name: Mapped[str] = mapped_column(String(256))
     language: Mapped[str] = mapped_column(String(16), default="python")
     entrypoint: Mapped[str] = mapped_column(String(64), default="bot.py")
     source: Mapped[str] = mapped_column(Text)

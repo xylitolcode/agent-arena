@@ -23,6 +23,7 @@ from ..models.eval_submission import EvalSubmission
 from ..models.live import LiveSession
 from ..models.verify_budget import VerifyBudget
 from .ladder import PLACEMENT_ROUNDS, game_ladder_maps
+from .timefmt import iso_local
 
 # 提速权重基准：30 分钟内交卷拿满 speed_bonus，超时递减到 0；仅展示加权，不动 ELO。
 _SPEED_BASE_S = 1800.0
@@ -53,7 +54,8 @@ def _games_meta() -> dict[str, dict]:
 
 
 def _iso(dt) -> str | None:
-    return dt.isoformat() if dt else None
+    # 统一带时区偏移，别让前端把 UTC 当本地时间读（差 8 小时的那个 bug）
+    return iso_local(dt) if dt else None
 
 
 def _win_rate(wins: int, losses: int, draws: int) -> float | None:

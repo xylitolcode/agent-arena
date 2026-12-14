@@ -62,7 +62,7 @@ WEB_PORT=8081 docker compose -f docker-compose.yml up -d web
 ## 镜像说明（`control-plane.Dockerfile`）
 
 - 基础 `ghcr.io/astral-sh/uv:python3.13-bookworm-slim`，`uv sync --no-dev` 装运行依赖。
-- 本地 path 依赖链 `control-plane → arena-runner → arena-engine + baseline-bots` 随仓库拷入解析。
+- 本地 path 依赖链 `control-plane → arena-runner → arena-engine` 随仓库拷入解析；游戏内核与基线在 `games/<slug>/`，不单独成包。
 - `PYTHONPATH=/app/control-plane/src` + 直接调用 venv uvicorn，避免 uv editable 加载到旧副本。
 - 只拷后端四包 + `games/` + `docs/`（指南下发）；`web/`、`examples/`、密钥、本机 `.venv`、`matches/` 产物不进镜像（见 `.dockerignore`）。
 

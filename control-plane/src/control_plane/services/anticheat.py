@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from ..models.anticheat import AnticheatFlag
 from ..models.db import SessionLocal
+from .timefmt import iso_local
 
 VALID_STATUS = {"pending", "confirmed", "cleared"}
 ILLEGAL_RATE_THRESHOLD = 0.2  # 单座非法动作率越阈标 suspect（单机基线阈值）
@@ -100,6 +101,6 @@ def _dump(flag: AnticheatFlag) -> dict:
         "detail": flag.detail,
         "evidence": json.loads(flag.evidence or "{}"),
         "status": flag.status,
-        "created_at": flag.created_at.isoformat() if flag.created_at else None,
-        "resolved_at": flag.resolved_at.isoformat() if flag.resolved_at else None,
+        "created_at": iso_local(flag.created_at),
+        "resolved_at": iso_local(flag.resolved_at),
     }

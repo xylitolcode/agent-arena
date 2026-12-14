@@ -59,8 +59,24 @@
       "board": "#101a24"
     },
     "board": "none",
+    "slots": {
+      "lobby": false,
+      "live": false,
+      "chat": {
+        "public": false,
+        "team": false,
+        "direct": false
+      },
+      "spectate": false,
+      "replay": false,
+      "sandbox": false
+    },
     "viewer": "eval@1",
     "category": "algo",
-    "tags": ["单文件", "图算法", "入门"]
+    "tags": [
+      "单文件",
+      "图算法",
+      "入门"
+    ]
   }
 }

@@ -11,7 +11,7 @@ class ChallengeRequest(BaseModel):
     baseline: str
     opponent: str = "tier0_random"
     affect_ladder: bool = False
-    game_slug: str = "grid-forage"
+    game_slug: str = ""
     # 多人局其余座位（内置档位名）；不给就用 opponent 把桌补齐
     seats: list[str] | None = None
 

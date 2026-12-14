@@ -19,7 +19,7 @@ class LiveSession(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     session_id: Mapped[str] = mapped_column(String(32))
-    game_slug: Mapped[str] = mapped_column(String(64), default="grid-forage")
+    game_slug: Mapped[str] = mapped_column(String(64), default="")
     status: Mapped[str] = mapped_column(String(16), default="pending")
     seed: Mapped[int] = mapped_column(Integer)
     max_players: Mapped[int] = mapped_column(Integer, default=2)
@@ -58,5 +58,35 @@ class LiveSeat(Base):
     session_id: Mapped[str] = mapped_column(ForeignKey("live_sessions.session_id"))
     seat_index: Mapped[int] = mapped_column(Integer)
     bot_name: Mapped[str] = mapped_column(String(64))
+    # baseline | bot | agent | human
     kind: Mapped[str] = mapped_column(String(16), default="baseline")
+    # bot 座位绑的 bot_id（kind=bot 时有值）
+    ref: Mapped[str] = mapped_column(String(64), default="")
+    # 这个座位归谁：bot/agent 座位被认领后写 owner_id，空串 = 还开放
+    owner_id: Mapped[str] = mapped_column(String(32), default="")
+    # 准备态：认领后由本人置 ready，全员 ready 才允许开局
+    ready: Mapped[bool] = mapped_column(default=False)
+    # 组队局：座位所属队号（0/1/...）；None = 自由混战
+    team: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="ready")
+
+
+class LiveMessage(Base):
+    """对局内聊天：公屏 / 队内 / 私聊。
+
+    权限不靠这张表：写的时候由服务端判定能不能发，读的时候按 scope 过滤。
+    `sender` 是 owner_id（agent）或 `guest:xxx`（网页游客）；`target` 只有私聊有值。
+    """
+    __tablename__ = "live_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(32), index=True)
+    scope: Mapped[str] = mapped_column(String(8), default="public")   # public|team|dm
+    team: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sender: Mapped[str] = mapped_column(String(64), default="")
+    sender_name: Mapped[str] = mapped_column(String(64), default="")
+    target: Mapped[str] = mapped_column(String(64), default="")       # dm 的收件人
+    body: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc)
+    )

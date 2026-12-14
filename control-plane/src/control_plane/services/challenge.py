@@ -1,7 +1,7 @@
 """挑战服务：选基线档位，调 runner 跑一局，落盘 replay，返回结果。
 
 按 game_slug 从 manifest 装载内核 / default_config / builtins handler，
-不再写死 GridFood 与 baseline_bots.BOTS；未知档位回退 BOTS（grid-forage 兼容）。
+内核与档位一律从游戏包 manifest 反射；未知档位直接报错，平台不留任何游戏的内置表。
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 from arena_runner import InProcessBotClient, Seat, run_match, write_replay
-from baseline_bots import BOTS
+
 
 from ..plugins import registry
 from ..plugins.kernel_loader import load_builtin_handler, load_game
@@ -23,14 +23,12 @@ MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().pare
 
 
 def _handler(game_slug: str, name: str):
-    """按 manifest builtins 反射 handler；找不到回退进程内 BOTS。"""
+    """按 manifest builtins 反射 handler；没有就是没有（不留某个游戏的后门表）。"""
     m = registry.get_manifest(game_slug)
     if m is not None:
         for b in m.backend.builtins:
             if b.id == name and b.handler:
                 return load_builtin_handler(b.handler, game_slug)
-    if game_slug == "grid-forage" and name in BOTS:
-        return BOTS[name]
     raise ValueError(f"未知基线档位: {name}（游戏 {game_slug}）")
 
 
@@ -45,16 +43,25 @@ def _players(game_slug: str) -> tuple[int, int]:
 
 def challenge(baseline: str, opponent: str = "tier0_random",
               affect_ladder: bool = False, seed: int | None = None,
-              game_slug: str = "grid-forage",
+              game_slug: str = "",
               seats: list[str] | None = None) -> dict:
     """baseline 坐 0 号位，seats 里依次是其余座位的人（内置档位名）。
 
     三人局（斗地主）前端只给 baseline + opponent 时会用 opponent 把桌补齐，
     同时也接受显式 seats 指定每人。
     """
+    # 不传 game_slug 时用「游戏自己声明的缺省入口」，平台不点名某个游戏
+    game_slug = game_slug or registry.default_game_slug()
     if registry.get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
     pmin, pmax = _players(game_slug)
+    m = registry.get_manifest(game_slug)
+    decl = m.backend.teams if m is not None else None
+    if decl is not None:
+        raise ValueError(
+            f"{game_slug} 是 {decl.count} 队 × {decl.size} 人的组队局："
+            "网页单人挑战不带队伍编成，请走 POST /api/agent/matches，seats 里带 team"
+        )
 
     names = [baseline] + [n for n in (seats or []) if n]
     if len(names) < 2:

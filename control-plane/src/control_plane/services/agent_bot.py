@@ -13,9 +13,11 @@ from sqlalchemy import select
 
 from ..models.agent_bot import AgentBot
 from ..models.db import SessionLocal
+from ..plugins import registry
 from .catalog import get_game
 from . import build
 from . import agent_budget
+from .timefmt import iso_local
 
 # 进程内 handler 注册表：bot_id -> callable(obs, rng) -> dict
 _handlers: dict[str, callable] = {}
@@ -28,6 +30,7 @@ def submit_bot(game_slug: str, name: str, source: str,
                owner_id: str = "local", parent_id: str | None = None) -> dict:
     """提交并经无网沙箱构建。game 非法抛 ValueError；构建失败落 failed 不抛。
     parent_id 指定基版本则 version+1，形成版本链。"""
+    game_slug = game_slug or registry.default_game_slug()
     if get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
     if not source.strip():
@@ -66,6 +69,53 @@ def submit_bot(game_slug: str, name: str, source: str,
         if result.handler is not None:
             _handlers[bot_id] = result.handler
         return _dump(bot)
+
+
+def submit_bots(items: list[dict], owner_id: str = "local") -> dict:
+    """批量提交多只 bot（一只 owner 在同一游戏里也能有多只）。
+
+    两步走：先把所有静态错误（未知游戏、空名、空源码、父版本不存在/跨游戏）整批拒绝，
+    一只都不建；静态全过再逐只构建。构建期的失败走既有的 build_status=failed 落库，
+    不回滚已建成的——源码互不依赖，回滚只是白烧一次构建。
+    一层封装而已：每个 item 走的就是 submit_bot，单只语义完全一致。
+    """
+    if not items:
+        raise ValueError("bots 不能为空")
+    agent_budget.check_time(owner_id)
+
+    prepared: list[dict] = []
+    for i, raw in enumerate(items):
+        game_slug = (raw.get("game_slug") or "").strip()
+        name = (raw.get("name") or "").strip()
+        source = raw.get("source") or ""
+        if get_game(game_slug) is None:
+            raise ValueError(f"第 {i + 1} 只：未知游戏 {game_slug!r}")
+        if not name:
+            raise ValueError(f"第 {i + 1} 只：name 不能为空")
+        if not source.strip():
+            raise ValueError(f"第 {i + 1} 只（{name}）：源码为空")
+        parent_id = raw.get("parent_id") or None
+        if parent_id:
+            parent = get_bot(parent_id, owner_id)
+            if parent is None:
+                raise LookupError(f"第 {i + 1} 只（{name}）父版本 bot 不存在: {parent_id}")
+            if parent["game_slug"] != game_slug:
+                raise ValueError(
+                    f"第 {i + 1} 只（{name}）父版本属于 {parent['game_slug']}，不能拿来升 {game_slug}"
+                )
+        prepared.append({
+            "game_slug": game_slug, "name": name, "source": source,
+            "language": raw.get("language") or "python",
+            "entrypoint": raw.get("entrypoint") or "bot.py",
+            "parent_id": parent_id,
+        })
+
+    out = [submit_bot(owner_id=owner_id, **it) for it in prepared]
+    return {
+        "count": len(out),
+        "failed": sum(1 for b in out if b.get("build_status") == "failed"),
+        "items": out,
+    }
 
 
 def list_bots(owner_id: str = "local", game_slug: str | None = None) -> list[dict]:
@@ -174,5 +224,5 @@ def _dump(bot: AgentBot) -> dict:
         "artifact": json.loads(bot.artifact or "{}"),
         # 定级赛进度：前 N 局正式局只能打内置基线，打完才算进池
         "placement": placement_state(bot.game_slug, bot.bot_id),
-        "created_at": bot.created_at.isoformat() if bot.created_at else None,
+        "created_at": iso_local(bot.created_at),
     }

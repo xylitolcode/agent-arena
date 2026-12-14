@@ -10,7 +10,7 @@ import logging
 import os
 from pathlib import Path
 
-from .manifest import GameManifest
+from .manifest import SANDBOX_CONTRACTS, GameManifest
 
 log = logging.getLogger(__name__)
 
@@ -160,6 +160,7 @@ def _game_view(m: GameManifest) -> dict:
         "ruleset_version": m.version,
         "min_players": m.backend.players.min,
         "max_players": m.backend.players.max,
+        "teams": m.backend.teams.model_dump() if m.backend.teams else None,
         "status": m.status,
         "protocol": m.backend.game_type,
         "difficulty_stars": m.backend.difficulty_stars,
@@ -176,8 +177,122 @@ def _game_view(m: GameManifest) -> dict:
             "tagline": m.frontend.tagline,
             "colors": m.frontend.colors,
             "board": m.frontend.board,
+            "sandbox": _sandbox_view(m),
+            "slots": _slots_view(m),
             "viewer": m.frontend.viewer,
             "category": m.frontend.category,
             "tags": m.frontend.tags,
         },
     }
+
+
+def _sandbox_view(m: GameManifest) -> dict | None:
+    """沙盘声明 → descriptor 视图。
+
+    契约不认识、或入口文件实际上不存在，一律当没有沙盘（返回 None），
+    前端就地回落 frontend.board；启动期不让坏沙盘拖垮对局。
+    """
+    sb = m.frontend.sandbox
+    if sb is None:
+        return None
+    if sb.contract not in SANDBOX_CONTRACTS:
+        log.warning("跳过 %s 的沙盘：契约 %s 不受支持", m.slug, sb.contract)
+        return None
+    pkg = get_package_dir(m.slug)
+    if pkg is None:
+        return None
+    entry = (pkg / sb.entry).resolve()
+    try:
+        entry.relative_to(pkg.resolve())
+    except ValueError:
+        log.warning("跳过 %s 的沙盘：entry 越权 %s", m.slug, sb.entry)
+        return None
+    if not entry.is_file():
+        log.warning("跳过 %s 的沙盘：entry 不存在 %s", m.slug, sb.entry)
+        return None
+    return {
+        "entry": sb.entry,
+        "contract": sb.contract,
+        "url": f"/api/games/{m.slug}/sandbox/{sb.entry}",
+        "assets": list(sb.assets),
+    }
+
+
+def _slots_view(m: GameManifest) -> dict:
+    """插槽声明合并 backend 推导，返回前端直接可用的确定值。"""
+    interactive = m.backend.game_type == "interactive"
+    has_teams = m.backend.teams is not None
+    s = m.frontend.slots
+    chat = s.chat if s and s.chat else None
+    return {
+        "lobby": _pick(s.lobby if s else None, interactive),
+        "live": _pick(s.live if s else None, interactive),
+        "seats": (s.seats if s and s.seats else ("team" if has_teams else "ffa")),
+        "chat": {
+            "public": chat.public if chat else True,
+            "team": (chat.team if chat else True) and has_teams,
+            # 没声明 = 存量行为：私聊开（仍要求双方在座）
+            "direct": chat.direct if chat else True,
+        },
+        "spectate": _pick(s.spectate if s else None, interactive),
+        "replay": _pick(s.replay if s else None, interactive),
+        "sandbox": _pick(s.sandbox if s else None, _sandbox_view(m) is not None),
+    }
+
+
+def _pick(declared: bool | None, fallback: bool) -> bool:
+    return fallback if declared is None else declared
+
+
+def default_game_slug(protocol: str | None = None) -> str:
+    """平台的缺省入口游戏：由游戏自己用 backend.default_entry 声明，平台不点名。
+
+    多个包都声明时取 slug 排序第一个并告警；一个都没声明就取清单里第一个 active
+    （同协议优先）。找不到返回 ""，调用方自行决定报错还是走空。
+    """
+    games = [m for m in _registry().values() if m.status != "retired"]
+    if protocol:
+        games = [m for m in games if m.backend.game_type == protocol]
+    declared = sorted((m for m in games if m.backend.default_entry), key=lambda m: m.slug)
+    if len(declared) > 1:
+        log.warning(
+            "多个游戏声明了 default_entry（%s），取 %s；请在 manifest 里只留一个",
+            [m.slug for m in declared], declared[0].slug,
+        )
+    if declared:
+        return declared[0].slug
+    return sorted(games, key=lambda m: m.slug)[0].slug if games else ""
+
+
+def slots(slug: str) -> dict | None:
+    """某游戏合并后的插槽声明（后端各条通道统一按它关闸）。
+
+    未知游戏返回 None，调用方自行决定放行还是拒绝；不要在这里抛异常，
+    否则清查/回放这类离线路径也会被带崩。
+    """
+    m = _registry().get(slug)
+    return _slots_view(m) if m is not None else None
+
+
+def get_sandbox_path(slug: str, subpath: str) -> Path | None:
+    """定位包内沙盘文件（含 assets）；越权/越界/不存在返回 None。
+
+    只允许落在 sandbox 声明的 entry 所在目录派生的包路径下，且必须在包目录内。
+    """
+    m = _registry().get(slug)
+    if m is None or m.frontend.sandbox is None:
+        return None
+    if m.frontend.sandbox.contract not in SANDBOX_CONTRACTS:
+        return None  # 契约不认识的沙盘不对外发文件，等同没有沙盘
+    pkg = get_package_dir(slug)
+    if pkg is None:
+        return None
+    rel = (subpath or "").replace("\\", "/").lstrip("/")
+    if not rel or ".." in rel.split("/"):
+        return None
+    cand = (pkg / rel).resolve()
+    try:
+        cand.relative_to(pkg.resolve())
+    except ValueError:
+        return None
+    return cand if cand.is_file() else None

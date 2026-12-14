@@ -9,7 +9,6 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "arena-engine",
-    "baseline-bots",
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
 ]
@@ -24,4 +23,3 @@ default = true
 
 [tool.uv.sources]
 arena-engine = { path = "../engine" }
-baseline-bots = { path = "../baseline-bots" }

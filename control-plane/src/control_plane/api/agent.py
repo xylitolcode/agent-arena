@@ -54,15 +54,27 @@ async def current_owner(request: Request) -> str:
 class SeatSpec(BaseModel):
     type: str  # baseline | bot
     id: str
+    # 组队局：整桌都填同一个标签体系（如 0/1 或 "red"/"blue"），全不填 = 自由混战
+    team: int | str | None = None
 
 
 class SubmitBotRequest(BaseModel):
-    game_slug: str = "grid-forage"
+    game_slug: str = ""
     name: str
     source: str
     language: str = "python"
     entrypoint: str = "bot.py"
     parent_id: str | None = None
+
+
+class SubmitBotSpec(SubmitBotRequest):
+    """批量提交里的单只：game_slug 可省，省了就用整批的默认值。"""
+    game_slug: str | None = None
+
+
+class SubmitBotsRequest(BaseModel):
+    game_slug: str = ""
+    bots: list[SubmitBotSpec]
 
 
 class UpdateBotRequest(BaseModel):
@@ -71,23 +83,40 @@ class UpdateBotRequest(BaseModel):
 
 
 class CreateMatchRequest(BaseModel):
-    game_slug: str = "grid-forage"
+    game_slug: str = ""
     # seats 是唯一正确的多人入口：三人局（斗地主）就传三座，顺序即座位顺序（第一个先手）。
     seats: list[SeatSpec] | None = None
     seat_a: SeatSpec | None = None
     seat_b: SeatSpec | None = None
     seed: int | None = None
     affect_ladder: bool = False
+    # 座位不够 manifest 下限时用它补座（内置基线 id）；组队局会自动按队人数均衡编队
+    fill: str | None = None
 
 
 class DuelRequest(BaseModel):
-    game_slug: str = "grid-forage"
+    game_slug: str = ""
     bot_a: str
     bot_b: str
     rounds: int = 2
     seed: int | None = None
     affect_ladder: bool = False
     # 多人局缺的座位用它补（内置基线 id），不传则取该游戏第一个内置基线
+    fill: str | None = None
+
+
+class DuelTeamsRequest(BaseModel):
+    game_slug: str = ""
+    # 通用写法：teams=[[队0的 bot_id...],[队1...], ...]，2 队以上都行，每队人数相同；
+    # 队数/每队人数要跟 manifest 的 teams 声明一致（没声明的游戏按总座位上限校验）
+    teams: list[list[str]] | None = None
+    # 兼容旧写法：等价于 teams=[team_a, team_b]
+    team_a: list[str] | None = None
+    team_b: list[str] | None = None
+    rounds: int = 2
+    seed: int | None = None
+    affect_ladder: bool = False
+    # 缺座用内置基线补，按队人数均衡分配
     fill: str | None = None
 
 
@@ -158,8 +187,14 @@ def challenger_prompt(slug: str, request: Request) -> dict:
         "capabilities_url": f"{base}/api/agent/capabilities",
         "session_url": f"{base}/api/agent/session",
         "bots_url": f"{base}/api/agent/bots",
+        "bots_batch_url": f"{base}/api/agent/bots/batch",
         "matches_url": f"{base}/api/agent/matches",
         "duel_url": f"{base}/api/agent/duel",
+        # 多 bot 打多 bot：POST {teams:[[...],[...], ...]}，队数不写死（2 队以上都行），每队人数相同
+        "duel_teams_url": f"{base}/api/agent/duel/teams",
+        "players_min": m.backend.players.min,
+        "players_max": m.backend.players.max,
+        "teams": m.backend.teams.model_dump() if m.backend.teams else None,
         "ladder_url": f"{base}/api/agent/ladder?game_slug={slug}",
         "submit_url": f"{base}/api/agent/games/{slug}/submissions",
         "trial_url": f"{base}/api/agent/games/{slug}/trials",
@@ -248,6 +283,31 @@ def submit_bot(req: SubmitBotRequest, owner: str = Depends(current_owner)) -> di
         raise HTTPException(status_code=409, detail=str(e))
 
 
+@router.post("/bots/batch", status_code=201)
+def submit_bots(req: SubmitBotsRequest, owner: str = Depends(current_owner)) -> dict:
+    """一次提交多只 bot（同一游戏也行）：组队局要一人出 N 只，就一次传 N 只。
+
+    静态错误整批拒，一只不建；构建失败走 build_status=failed，逐只独立。
+    """
+    if not req.bots:
+        raise HTTPException(status_code=400, detail="bots 不能为空")
+    if len(req.bots) > 32:
+        raise HTTPException(status_code=400, detail="一次最多提交 32 只")
+    items = []
+    for b in req.bots:
+        d = b.model_dump()
+        d["game_slug"] = b.game_slug or req.game_slug
+        items.append(d)
+    try:
+        return agent_bot.submit_bots(items, owner_id=owner)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except BudgetExhausted as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
 @router.get("/bots")
 def list_bots(game_slug: str | None = None, owner: str = Depends(current_owner)) -> dict:
     return {"items": agent_bot.list_bots(owner_id=owner, game_slug=game_slug)}
@@ -292,6 +352,7 @@ def create_match(req: CreateMatchRequest, owner: str = Depends(current_owner)) -
             seed=req.seed,
             affect_ladder=req.affect_ladder,
             owner_id=owner,
+            fill=req.fill,
         ))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -308,6 +369,25 @@ def post_duel(req: DuelRequest, owner: str = Depends(current_owner)) -> dict:
     try:
         return _attach_budget(owner, agent_match.duel(
             bot_a=req.bot_a, bot_b=req.bot_b, rounds=req.rounds,
+            game_slug=req.game_slug, seed=req.seed,
+            affect_ladder=req.affect_ladder, owner_id=owner, fill=req.fill,
+        ))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except BudgetExhausted as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except LookupError as e:
+        msg = str(e)
+        code = 409 if ("未构建" in msg or "退役" in msg) else 404
+        raise HTTPException(status_code=code, detail=msg)
+
+
+@router.post("/duel/teams", status_code=201)
+def post_duel_teams(req: DuelTeamsRequest, owner: str = Depends(current_owner)) -> dict:
+    """多 bot 打多 bot：teams=[[...],[...], ...]，队数不写死；team_a/team_b 是旧写法。"""
+    try:
+        return _attach_budget(owner, agent_match.duel_teams(
+            teams=req.teams, team_a=req.team_a, team_b=req.team_b, rounds=req.rounds,
             game_slug=req.game_slug, seed=req.seed,
             affect_ladder=req.affect_ladder, owner_id=owner, fill=req.fill,
         ))

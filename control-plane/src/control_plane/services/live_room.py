@@ -13,8 +13,11 @@ import asyncio
 import json
 import os
 import time
+import traceback
+from collections import deque
 from pathlib import Path
 
+from ..plugins import registry
 from ..services import live_session
 from ..services.ladder import apply_ranking
 from ..services.live_driver import SteppedMatch
@@ -25,6 +28,22 @@ MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().pare
 # 外部座位单步思考上限（meta.action_timeout_ms 优先）。到点走合法动作兜底，
 # 避免人不在时房间永远停在这里。
 DEFAULT_HUMAN_TURN_TIMEOUT_MS = int(os.environ.get("ARENA_HUMAN_TURN_TIMEOUT_MS", 240_000))
+
+# 单房间最多多少个观看连接。观战推流会被公开链接带流量，一个房间挂几千条
+# WS 就等于给自己开了个连接池漏洞。
+MAX_SUBS = int(os.environ.get("ARENA_LIVE_MAX_SUBS", 200))
+
+# 轮到一座「认领了但没人在线」的 human 座：等这么久就替它走兜底动作。
+# 用「在思考」的超时（240s）会让整桌每 tick 卡四分钟，等于把房间焊死。
+ABSENT_TURN_TIMEOUT_MS = int(os.environ.get("ARENA_LIVE_ABSENT_TIMEOUT_MS", 30_000))
+
+# 事件时间线环形缓冲：agent 只在「轮到它」时被叫醒，叫醒那一刻把它上次决策之后
+# 发生的事折叠成一条时间线一起给它，而不是让它每 tick 都读一帧全量状态。
+HISTORY_MAX = 240
+# 一次最多回多少条时间线（多出来的用 omitted 计数，agent 知道中间被折叠了）
+TIMELINE_MAX = 40
+# 连续 N tick 什么都没发生时，不再逐条记，只在时间线上留个「静默到 N」
+QUIET_MERGE = 5
 
 # session_id -> LiveRoom
 _rooms: dict[str, "LiveRoom"] = {}
@@ -60,13 +79,18 @@ def drop_room(session_id: str) -> None:
 class Sub:
     """一个订阅者（网页 WS 一条连接）。"""
 
-    __slots__ = ("queue", "seat", "claimed", "own_view")
+    __slots__ = ("queue", "seat", "claimed", "own_view", "patch", "last_state",
+                 "dropped", "joined_at")
 
-    def __init__(self, seat: int = 0, own_view: bool = False) -> None:
+    def __init__(self, seat: int = 0, own_view: bool = False, patch: bool = False) -> None:
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=64)
         self.seat = seat
         self.claimed = False
         self.own_view = own_view          # 是否下发送座位的私有信息（自己底牌）
+        self.patch = patch                # 增量帧模式：只发变了的字段
+        self.last_state: dict | None = None
+        self.dropped = 0                  # 因为慢被合并掉的帧数（排障用）
+        self.joined_at = time.monotonic()
 
 
 class LiveRoom:
@@ -76,10 +100,19 @@ class LiveRoom:
         seats_meta = sorted(meta["seats"], key=lambda s: s["seat_index"])
         self.driver = SteppedMatch(
             seed=meta["seed"],
-            game_slug=meta.get("game_slug", "grid-forage"),
-            seats_spec=[{"name": s["bot_name"], "kind": s.get("kind", "baseline")} for s in seats_meta],
+            game_slug=meta.get("game_slug") or registry.default_game_slug(),
+            seats_spec=[
+                {"name": s["bot_name"], "kind": s.get("kind", "baseline"),
+                 "team": s.get("team"), "ref": s.get("ref") or "",
+                 "owner_id": s.get("owner_id") or ""}
+                for s in seats_meta
+            ],
         )
         self.subs: list[Sub] = []
+        # 座位归属：seat_index -> owner_id（空串 = 开放/基线）。多 agent 同桌靠它认人。
+        self.seat_owners: dict[int, str] = {
+            s["seat_index"]: (s.get("owner_id") or "") for s in seats_meta
+        }
         self.task: asyncio.Task | None = None
         self.done = False
         self.end_frame: dict | None = None
@@ -101,6 +134,9 @@ class LiveRoom:
             "decision_ms_sum": 0, "decision_ms_max": 0,
         }
         self._turn_ready_at: float | None = None
+        self._await_frame: dict | None = None   # 当前停在哪一座等出招（晚到玩家补推用）
+        # 事件时间线：(version, tick, events)。agent 用 since=上次看到的 version 取增量。
+        self._history: deque = deque(maxlen=HISTORY_MAX)
         self._finalized = False
 
     def note_iters(self, iters: int) -> None:
@@ -137,22 +173,64 @@ class LiveRoom:
             pass
 
     # -- 订阅（网页 WS） ---------------------------------------------------
-    def subscribe(self, seat: int = 0, role: str = "viewer", own_view: bool = False) -> Sub:
+    def subscribe(self, seat: int = 0, role: str = "viewer", own_view: bool = False,
+                  patch: bool = False, guest: str = "", want_seat: bool = False) -> Sub | None:
+        """满员返回 None（调用方回 1013 关连接），别让一万条 WS 把房间拖死。
+
+        human 座在开局前就被 REST 认领了（guest:xxx 记在 seat_owners 里），所以
+        WS 进来的玩家要「坐回自己的座」，而不是随便捡个空位：
+        `want_seat=True` + `guest=<X-Guest-Id>` 才允许认领一座已经归属某人的 human 座。
+        """
         self.touched()
-        sub = Sub(seat=seat, own_view=own_view)
+        if len(self.subs) >= MAX_SUBS:
+            return None
+        sub = Sub(seat=seat, own_view=own_view, patch=patch)
         if role == "player" and self.agent_seat is None:
-            free = [s for s in self.driver.human_seats() if s not in self._claims]
-            if free:
-                sub.seat = free[0]
+            humans = self.driver.human_seats()
+            target = None
+            if want_seat and seat in humans and seat not in self._claims:
+                owner = self.seat_owners.get(seat) or ""
+                if not owner or (guest and owner == f"guest:{guest}"):
+                    target = seat
+            if target is None:
+                free = [s for s in humans if s not in self._claims
+                        and not (self.seat_owners.get(s) or "")]
+                if free:
+                    target = free[0]
+            if target is not None:
+                sub.seat = target
                 sub.claimed = True
-                sub.own_view = True
-                self._claims[sub.seat] = sub
+                self._claims[target] = sub
+        # 观众拿不到任何座位的私有信息：以前点名 seat 就能看底牌，等于开了个透视挂。
+        # 只有真认领到座位的玩家才有「自己的底牌」。
+        sub.own_view = sub.claimed
         self.subs.append(sub)
         if self.done:
             self._push(sub, self.end_frame or {"type": "end"})
         else:
-            self._push(sub, self.driver.state_frame(sub.seat))
+            frame = self.driver.state_frame(sub.seat)
+            if not sub.own_view:
+                frame.pop("private", None)
+            sub.last_state = frame
+            self._push(sub, frame)
+            # 晚到的玩家：对局已经停在他的座位上等他，得当场把 your_turn 补给他，
+            # 否则他一直看盘面、对局卡到他超时兜底为止。
+            if sub.claimed and not self.done and self.driver.awaiting == sub.seat:
+                tf = self._turn_frame(sub.seat)
+                sub.last_state = {k: v for k, v in tf.items() if k != "legal_actions"}
+                self._push(sub, tf)
         return sub
+
+    def _turn_frame(self, seat: int) -> dict:
+        """「轮到你了」帧：盘面 + 合法动作。await 帧里记着本轮 tick，别自己造。"""
+        af = self._await_frame or {}
+        tf = self.driver.state_frame(seat)
+        tf.update({
+            "type": "your_turn", "seat": seat,
+            "tick": af.get("tick", tf.get("tick")),
+            "legal_actions": af.get("legal_actions") or self.driver.legal_actions(seat),
+        })
+        return tf
 
     def unsubscribe(self, sub: Sub) -> None:
         if sub in self.subs:
@@ -166,7 +244,54 @@ class LiveRoom:
         try:
             sub.queue.put_nowait(frame)
         except asyncio.QueueFull:
-            pass
+            # 慢观众：不能把 end 帧挤掉（那样前端永远不知道对局结束了）。
+            # 状态帧直接顶掉旧的状态帧，聊天/终局帧尽量保。
+            sub.dropped += 1
+            if frame.get("type") in ("state", "patch"):
+                self._drain_states(sub)
+                try:
+                    sub.queue.put_nowait(frame)
+                except asyncio.QueueFull:
+                    pass
+
+    @staticmethod
+    def _drain_states(sub: Sub) -> None:
+        keep: list[dict] = []
+        while True:
+            try:
+                item = sub.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            if item.get("type") not in ("state", "patch"):
+                keep.append(item)
+        for item in keep:
+            try:
+                sub.queue.put_nowait(item)
+            except asyncio.QueueFull:
+                break
+
+    def _push_state(self, sub: Sub, frame: dict) -> None:
+        """状态帧：要增量的按 diff 发，客户端没开 patch 就一直发全量。"""
+        if not sub.patch or frame.get("type") != "state" or sub.last_state is None:
+            sub.last_state = frame
+            self._push(sub, frame)
+            return
+        prev = sub.last_state
+        changed = {
+            k: v for k, v in frame.items()
+            if k not in ("type", "tick", "ts") and prev.get(k) != v
+        }
+        sub.last_state = frame
+        # 变太多就不省了：全量反而更小，也免得前端漏合。
+        if len(changed) > 12:
+            self._push(sub, frame)
+            return
+        if not changed:
+            return
+        self._push(sub, {
+            "type": "patch", "tick": frame.get("tick"), "ts": frame.get("ts"),
+            "you": frame.get("you"), "set": changed,
+        })
 
     def _broadcast(self, frame: dict) -> None:
         for sub in list(self.subs):
@@ -178,8 +303,10 @@ class LiveRoom:
             frame = cache.get(sub.seat)
             if frame is None:
                 frame = self.driver.state_frame(sub.seat)
+                if not sub.own_view:
+                    frame.pop("private", None)
                 cache[sub.seat] = frame
-            self._push(sub, frame)
+            self._push_state(sub, frame)
 
     # -- 出招 -------------------------------------------------------------
     def submit(self, seat: int, action: str) -> bool:
@@ -204,7 +331,15 @@ class LiveRoom:
         return self.submit(sub.seat, action) if sub.claimed else False
 
     # -- 给 agent HTTP 通道的只读视图 ---------------------------------------
-    def snapshot(self, seat: int) -> dict:
+    def snapshot(self, seat: int, since: int | None = None) -> dict:
+        """`since` = agent 上次看到的 version：给了就把它错过的事件折叠成时间线一起返回。
+
+        为什么不让 agent 每 tick 拿帧：
+        - 每 tick 一次调用 = 每 tick 一次模型思考，160 tick 的局就是 160 次推理；
+        - 「不是它回合」的帧进了上下文，模型会误以为自己被要求行动，还会被噪声带偏。
+        所以 agent 只在「轮到它」被叫醒，一醒来同时拿到：现在该你走 + 从你上次动作到现在
+        发生了什么（时间线）+ 当前公共快照。中间没人动的连续 tick 合并成一条静默记录。
+        """
         self.touched()
         state = self.driver.state_frame(seat)
         private = state.pop("private", None)   # 私有信息单独一层，state 只留公共
@@ -220,9 +355,65 @@ class LiveRoom:
             "awaiting_seat": awaiting,
             "legal_actions": self.driver.legal_actions(seat) if awaiting == seat else [],
         }
+        if since is not None:
+            out.update(self._timeline_since(since, state.get("tick")))
         if self.done:
             out["end"] = self.driver.end_frame(seat)
         return out
+
+    def _timeline_since(self, since: int, tick: int | None) -> dict:
+        """把 since 之后的 tick 压成「谁动了什么」的短时间线。"""
+        entries = [h for h in self._history if h["version"] > since]
+        total = len(entries)
+        omitted = max(total - TIMELINE_MAX, 0)
+        entries = entries[-TIMELINE_MAX:]
+        timeline: list[dict] = []
+        quiet_from: int | None = None
+        quiet_to: int | None = None
+        prev_tick: int | None = None
+        for h in entries:
+            has_news = bool(h["events"] or h.get("acts"))
+            if not has_news:
+                cur = h["tick"]
+                if quiet_from is None:
+                    quiet_from = cur
+                quiet_to = cur
+                prev_tick = cur
+                continue
+            # 沉默区间够长就折成一条，不够长直接丢掉（没信息量）
+            if quiet_from is not None and quiet_to is not None \
+                    and quiet_to - quiet_from + 1 >= QUIET_MERGE:
+                timeline.append({"tick": quiet_to, "events": [
+                    f"ticks {quiet_from}-{quiet_to}: no events"
+                ], "acts": []})
+            quiet_from = quiet_to = None
+            entry = {"tick": h["tick"], "events": h["events"]}
+            if h.get("acts"):
+                entry["acts"] = h["acts"]
+            timeline.append(entry)
+            prev_tick = h["tick"]
+        if quiet_from is not None and quiet_to is not None \
+                and quiet_to - quiet_from + 1 >= QUIET_MERGE:
+            timeline.append({"tick": quiet_to, "events": [
+                f"ticks {quiet_from}-{quiet_to}: no events"
+            ], "acts": []})
+        out = {
+            "since": since,
+            "timeline": timeline,
+            "timeline_omitted": omitted,
+            "from_tick": prev_tick if prev_tick is not None else tick,
+            "to_tick": tick,
+        }
+        return out
+
+    def _note_history(self, frame: dict) -> None:
+        """记一条时间线。只在 tick 推进时调用，version 取 bump 之后的值。"""
+        self._history.append({
+            "version": self.version,
+            "tick": frame.get("tick"),
+            "events": list(frame.get("events") or []),
+            "acts": list(frame.get("acts") or []),
+        })
 
     async def wait_change(self, since: int, timeout_s: float = 8.0) -> None:
         """等到 version 变化或超时。HTTP 长轮询用。"""
@@ -277,25 +468,26 @@ class LiveRoom:
                 if frame is None:
                     self._broadcast_states()
                     self._bump()
+                    self._note_history({"tick": self.driver.tick, "events": []})
                     await asyncio.sleep(interval)
                     continue
                 if frame.get("type") == "await":
+                    self._await_frame = frame
                     self._broadcast_states()
                     self._bump()
                     seat = frame["seat"]
                     target = self._claims.get(seat)
                     if target is not None:
-                        turn_frame = self.driver.state_frame(seat)
-                        turn_frame.update({
-                            "type": "your_turn", "seat": seat, "tick": frame["tick"],
-                            "legal_actions": frame["legal_actions"],
-                        })
-                        self._push(target, turn_frame)
+                        self._push(target, self._turn_frame(seat))
                     waited = 0.0
                     # human 默认也不是无限等：掉线/走神会把整局钉死在这里，
                     # 连带占着「一 owner 一局」名额。给个够长的思考上限兜底。
                     timeout_ms = int(self.meta.get("action_timeout_ms") or 0) \
                         or DEFAULT_HUMAN_TURN_TIMEOUT_MS
+                    if target is None:
+                        # 这一座压根没人接（认领了没进 WS，或者纯掉线）：别按「人在思考」
+                        # 等 4 分钟，一 tick 停 4 分钟，全桌都被拖死。
+                        timeout_ms = min(timeout_ms, ABSENT_TURN_TIMEOUT_MS)
                     while True:
                         try:
                             await asyncio.wait_for(self._wake.wait(), timeout=0.5)
@@ -314,6 +506,7 @@ class LiveRoom:
                                 self._turn_ready_at = None
                             break
                     self._wake.clear()
+                    self._await_frame = None
                     continue
                 self._broadcast_states()
                 self._bump()
@@ -322,10 +515,13 @@ class LiveRoom:
                     for sub in list(self.subs):
                         self._push(sub, self.driver.end_frame(sub.seat))
                     break
+                self._note_history(frame)
                 self._broadcast(frame)
                 await asyncio.sleep(interval)
             self._persist()
         except Exception:  # noqa: BLE001 —— 不能把对局协程带崩
+            # 以前这里静默吞掉，房间「秒结束」还查不出原因；至少留栈。
+            traceback.print_exc()
             self.end_frame = {"type": "end", "error": True}
             self._broadcast(self.end_frame)
         finally:
@@ -378,14 +574,20 @@ class LiveRoom:
 
         # 名次入榜：正常终局 + 有归属才写，别把中止局当战绩。
         slug = self.meta.get("game_slug", "")
-        if reason == "normal" and self.agent_owner and seat is not None and scores and slug:
+        owners = {s: o for s, o in self.seat_owners.items() if o}
+        if reason == "normal" and slug and scores and (owners or (self.agent_owner and seat is not None)):
             try:
                 names = [self.driver.name_of(i) for i in range(len(scores))]
-                # agent 座位在座位表里叫 "human"；榜单记到挑战者的 handle 上
-                handle = live_session.owner_handle(self.agent_owner)
-                if handle and 0 <= seat < len(names):
-                    names[seat] = handle
-                apply_ranking(names, scores, slug)
+                # 外部座位在座位表里叫 human/owner_id；榜单得记在挑战者 handle 头上
+                for s_idx, owner in owners.items():
+                    handle = live_session.owner_handle(owner)
+                    if handle and 0 <= s_idx < len(names):
+                        names[s_idx] = handle
+                if seat is not None and seat not in owners and self.agent_owner:
+                    handle = live_session.owner_handle(self.agent_owner)
+                    if handle and 0 <= seat < len(names):
+                        names[seat] = handle
+                apply_ranking(names, scores, slug, teams=self.driver.team_ids)
             except Exception:  # noqa: BLE001 —— 榜单写失败不能影响收尾
                 pass
 

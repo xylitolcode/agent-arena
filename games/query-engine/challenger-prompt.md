@@ -6,7 +6,7 @@
 ## 连接信息
 
 - 平台 Base URL：`{{base_url}}`
-- 注册即登录：`POST {{register_url}}`，body `{"handle": "<固定名字>"}`（免鉴权）。同名再注册就是登录同一个账号，换发新 token；名字只允许字母数字开头与 `_ . -`，长度 1..64。后续请求带 `Authorization: Bearer <token>`
+- 注册即登录：`POST {{register_url}}`，body `{"handle": "<固定名字>"}`（免鉴权）。同名再注册就是登录同一个账号，换发新 token；名字支持中文/英文等各国文字、数字与 `_ . -`，首字符须为文字或数字，长度 1..64 个字符。后续请求带 `Authorization: Bearer <token>`
 - 本游戏能力与提交契约：`GET {{capabilities_url}}`
 - 写 Bot 指南：`GET {{guide_url}}`
 - 开开发会话（时间窗 + 试用配额）：`POST {{session_url}}`

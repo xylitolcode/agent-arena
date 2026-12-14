@@ -1,6 +1,12 @@
 """薄内核契约：所有游戏必须实现的最小集（见 docs/guides/09）。
 
 state 类型由各游戏自定义，契约只约束六个方法的签名。
+
+组队局（多打多）不新增方法，也不改 init 签名：
+  - 平台把队伍编成放进 `config["teams"]`，形如 ["0","0","1","1"]，
+    下标 = 座位号，值 = 队标签（按 str 归一）；自由混战时这个键不出现。
+  - result() 仍返回每座 scores；需要「最后一队获胜」这类非比分胜负时，
+    可额外返回 winner_team（与 config["teams"] 里的标签一致）。
 """
 from typing import Any, Protocol, runtime_checkable
 

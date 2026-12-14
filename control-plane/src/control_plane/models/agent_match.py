@@ -19,12 +19,17 @@ class AgentMatch(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     match_id: Mapped[str] = mapped_column(String(32))
     owner_id: Mapped[str] = mapped_column(String(32), default="local")
-    game_slug: Mapped[str] = mapped_column(String(64), default="grid-forage")
+    game_slug: Mapped[str] = mapped_column(String(64), default="")
     seat_a: Mapped[str] = mapped_column(Text)  # JSON: {type,id}
     seat_b: Mapped[str] = mapped_column(Text)
     # 全座位列表（JSON 数组）。两座局与 seat_a/seat_b 等价，三人局（斗地主）
     # 才真正需要——seat_a/seat_b 两个列装不下第三个人。
     seats: Mapped[str] = mapped_column(Text, default="[]")
+    # 组队局（多打多）：每座所属队标签，JSON 数组与 seats 对齐；自由混战为 []。
+    teams: Mapped[str] = mapped_column(Text, default="[]")
+    # 队总比分（JSON 对象 {队: 分}）与胜队；自由混战留空
+    team_scores: Mapped[str] = mapped_column(Text, default="{}")
+    winner_team: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="queued")
     seed: Mapped[int] = mapped_column(Integer)
     scores: Mapped[str] = mapped_column(Text, default="[]")

@@ -1,6 +1,12 @@
 """本地 Match Runner：装载引擎与 N 个 Bot，按 tick 循环，落盘自包含 replay。
 
 M2 进程内跑通；M3 换容器 HTTP 后编排逻辑不变。
+
+座位除了「谁坐哪」还带一个可选 `team` 标签：
+- 全空 = 自由混战，每座自成一组，名次按座位算（老行为）；
+- 全填 = 组队局，名次先聚到队再落回座位（2v2、3v3 都走这条）。
+团队标签统一按 str 归一，写进 config["teams"]，内核开局就能拿到，
+不用改 init 的签名。
 """
 from __future__ import annotations
 
@@ -14,7 +20,8 @@ from .bot_client import BotClient, is_legal
 class Seat:
     client: BotClient
     name: str
-    kind: str = "user"  # user | baseline
+    kind: str = "user"  # user | baseline | human
+    team: int | str | None = None
 
 
 @dataclass
@@ -22,15 +29,72 @@ class MatchResult:
     replay: dict
     result: dict
     outcomes: list[str] = field(default_factory=list)
+    teams: list[str] | None = None
+    team_scores: dict[str, float] | None = None
+    winner_team: str | None = None
+    winner_seats: list[int] = field(default_factory=list)
 
 
-def _rank_outcomes(result: dict, n: int) -> list[str]:
+def resolve_teams(raw: list) -> list[str] | None:
+    """座位上的 team 标签归一化成 str 列表；全空返回 None（自由混战）。
+
+    半填半空直接拒——一部分算队、一部分算散人，名次没法统一口径。
+    """
+    if all(t is None for t in raw):
+        return None
+    if any(t is None for t in raw):
+        raise ValueError("座位 team 要么整桌都填，要么都别填：半队半散排不出名次")
+    teams = [str(t) for t in raw]
+    if len(set(teams)) < 2:
+        raise ValueError("team 至少要两队：只有一队等于没有对手")
+    return teams
+
+
+def team_order(teams: list[str]) -> list[str]:
+    order: list[str] = []
+    for t in teams:
+        if t not in order:
+            order.append(t)
+    return order
+
+
+def team_scores(scores: list[float], teams: list[str]) -> dict[str, float]:
+    """把每座得分按队求和；键序按队伍首次出现顺序，方便前端稳定取色。"""
+    totals = {t: 0.0 for t in team_order(teams)}
+    for score, team in zip(scores, teams):
+        totals[team] += float(score)
+    return totals
+
+
+def winner_team_of(result: dict, scores: list[float], teams: list[str]) -> str | None:
+    """胜队：内核可显式给 winner_team（最后一队/唯一存活的队）；
+    不给就按队总比分取最高，平手算无胜者。
+    """
+    declared = result.get("winner_team")
+    if declared is not None and str(declared) in set(teams):
+        return str(declared)
+    totals = team_scores(scores, teams)
+    best = max(totals.values()) if totals else 0
+    tops = [t for t, v in totals.items() if v == best]
+    return tops[0] if len(tops) == 1 else None
+
+
+def rank_outcomes(result: dict, n: int, teams: list[str] | None = None) -> list[str]:
     """把结算翻成每个座位的胜负。
 
+    组队局先算队名次再落回座位（同队同胜负）；
     两座游戏沿用 outcome（0 号视角，其余对称翻转）；
     三座以上 outcome 描述不了名次（斗地主两个农民都输），按 winner/分数判。
     """
     scores = list(result.get("scores") or [0] * n)
+    if teams is not None:
+        if len(teams) != n:
+            raise ValueError(f"teams 长度 {len(teams)} 与座位数 {n} 不一致")
+        win_team = winner_team_of(result, scores, teams)
+        if win_team is None:
+            return ["draw"] * n
+        return ["win" if t == win_team else "loss" for t in teams]
+
     outcome = result.get("outcome")
     if n <= 2:
         if outcome == "draw":
@@ -48,6 +112,12 @@ def _rank_outcomes(result: dict, n: int) -> list[str]:
 
 def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int = 50) -> MatchResult:
     n = len(seats)
+    teams = resolve_teams([s.team for s in seats])
+    config = dict(config)
+    if teams is not None:
+        # 队伍编成是对局输入的一部分：给内核算合作/敌我，也进回放保证可复现
+        config["teams"] = teams
+
     state = game.init(seed, config, n)
     for i, s in enumerate(seats):
         s.client.reset(seed, i)
@@ -84,7 +154,7 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
 
     result = game.result(state)
     scores = result["scores"]    # 汇总每个 seat 最后一条动作记录的状态，映射成终局 outcome
-    rank = _rank_outcomes(result, n)
+    rank = rank_outcomes(result, n, teams)
     last_status: dict[int, str] = {}
     for t in turns:
         for r in t["actions"]:
@@ -100,6 +170,10 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
         else:
             outcomes[seat] = rank[seat]
 
+    totals = team_scores([float(s) for s in scores], teams) if teams is not None else None
+    win_team = winner_team_of(result, [float(s) for s in scores], teams) if teams is not None else None
+    winner_seats = [i for i, o in enumerate(outcomes) if o == "win"]
+
     replay = {
         "format": "arena-replay",
         "version": 1,
@@ -113,6 +187,13 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
             "stop": {"rule": "full_time", "turn": state.tick},
         },
     }
+    if teams is not None:
+        replay["teams"] = teams
+        replay["bots"] = [
+            {**b, "team": teams[b["seat"]]} for b in replay["bots"]
+        ]
+        replay["results"]["team_scores"] = totals
+        replay["results"]["winner_team"] = win_team
     # 终局帧：turns 里每条记的是「动作前」的观测，最后一手走完后的局面没人存，
     # 前端回放就会停在倒数第二帧。补一帧终局观测。
     replay["final"] = {
@@ -122,7 +203,15 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
             for i in range(n)
         ],
     }
-    return MatchResult(replay=replay, result=result, outcomes=outcomes)
+    return MatchResult(
+        replay=replay,
+        result=result,
+        outcomes=outcomes,
+        teams=teams,
+        team_scores=totals,
+        winner_team=win_team,
+        winner_seats=winner_seats,
+    )
 
 
 def write_replay(replay: dict, path: str) -> None:

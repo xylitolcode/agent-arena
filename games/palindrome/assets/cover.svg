@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="回文数字">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07120f"/>
+      <stop offset="1" stop-color="#0f2320"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5ee1b4" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#5ee1b4" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1c3730"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#dots)" opacity="0.8"/>
+  <circle cx="900" cy="310" r="330" fill="url(#glow)"/>
+
+  <g transform="translate(690 130)">
+    <rect x="0" y="0" width="380" height="380" rx="12" fill="#081713" stroke="#20463c"/>
+    <path d="M40 300 L340 300" stroke="#1d3b33" stroke-width="2"/>
+    <text x="190" y="250" text-anchor="middle" font-size="44" fill="#dff7ee"
+          font-family="'Courier New',monospace" letter-spacing="2">amanaplanacanalpanama</text>
+    <text x="190" y="196" text-anchor="middle" font-size="96" fill="#5ee1b4" font-weight="700"
+          font-family="'Times New Roman',serif">↔</text>
+    <text x="190" y="340" text-anchor="middle" font-size="40" fill="#5ee1b4"
+          font-family="'Courier New',monospace">True</text>
+    <text x="190" y="86" text-anchor="middle" font-size="18" fill="#4d7a6d"
+          font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">过滤 · 折叠 · 反转</text>
+  </g>
+
+  <g fill="#e8fbf4" font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">
+    <text x="88" y="238" font-size="28" letter-spacing="9" fill="#5ee1b4">SUBMIT · EVAL</text>
+    <text x="84" y="336" font-size="80" font-weight="700">回文数字</text>
+    <text x="88" y="392" font-size="23" fill="#a8d8c8">忽略大小写与标点 · 空串也是回文</text>
+    <text x="88" y="430" font-size="19" fill="#6f9c8d">13 组隐藏用例 · 正确率 → 源码字节数 → 耗时</text>
+  </g>
+  <g transform="translate(88 478)">
+    <rect x="0" y="0" width="252" height="38" rx="19" fill="#5ee1b4" opacity="0.12" stroke="#5ee1b4" stroke-opacity="0.45"/>
+    <text x="126" y="25" text-anchor="middle" font-size="16" fill="#8fe9c7"
+          font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">CG-003 · 1000ms · 128MB</text>
+  </g>
+</svg>

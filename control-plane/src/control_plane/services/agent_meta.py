@@ -1,58 +1,24 @@
 """Agent 通道自描述元数据：下发游戏、动作空间、Observation/Action schema。
 
-P1 单游戏 grid-forage；多游戏时由 catalog 遍历补充。
+一切以游戏包的 manifest 为准——平台不认识任何具体游戏，没有兜底 schema、
+没有兜底档位；游戏没声明就下发空，让 agent 自己看 /api/games/{slug} 的声明。
 """
 from __future__ import annotations
-
-from arena_engine import ACTIONS
 
 from .catalog import list_games
 from . import eval_service
 from ..plugins import registry
-
-# Observation / Action 的 JSON Schema（与引擎 observe 输出对齐）
-OBSERVATION_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "tick": {"type": "integer"},
-        "you": {
-            "type": "object",
-            "properties": {
-                "seat": {"type": "integer"},
-                "pos": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
-                "score": {"type": "integer"},
-            },
-            "required": ["seat", "pos", "score"],
-        },
-        "visible": {
-            "type": "object",
-            "properties": {
-                "food": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}},
-                "players": {"type": "array"},
-            },
-        },
-        "legal_actions": {"type": "array", "items": {"type": "string"}},
-    },
-    "required": ["tick", "you", "legal_actions"],
-}
-
-ACTION_SCHEMA = {
-    "type": "object",
-    "properties": {"action": {"type": "string", "enum": list(ACTIONS)}},
-    "required": ["action"],
-}
-
-BASELINE_OPPONENTS = ["tier0_random", "tier1_rule", "tier2_heuristic"]
 
 
 def capabilities() -> dict:
     games = []
     for g in list_games():
         m = registry.get_manifest(g["slug"])
-        actions = m.backend.actions if m else list(ACTIONS)
-        obs = m.backend.observation_schema if (m and m.backend.observation_schema) else OBSERVATION_SCHEMA
-        act = m.backend.action_schema if (m and m.backend.action_schema) else ACTION_SCHEMA
-        baselines = [b.id for b in m.backend.builtins] if m else BASELINE_OPPONENTS
+        # 全部取 manifest；缺失就给空，平台不替游戏编 schema 和档位
+        actions = list(m.backend.actions) if m else []
+        obs = (m.backend.observation_schema if m else None) or None
+        act = (m.backend.action_schema if m else None) or None
+        baselines = [b.id for b in m.backend.builtins] if m else []
         protocol = m.backend.game_type if m else "interactive"
         submit = None
         if protocol == "submit_eval" and m is not None and m.backend.eval is not None:
@@ -73,6 +39,7 @@ def capabilities() -> dict:
             }
         live = None
         agent_live = bool(m.backend.agent_live) if m else False
+        teams = m.backend.teams.model_dump() if (m is not None and m.backend.teams) else None
         budget = None
         if m is not None and (m.backend.budget.runs or m.backend.budget.iterations):
             b = m.backend.budget
@@ -94,7 +61,8 @@ def capabilities() -> dict:
                 "budget": budget,
                 "prompt_url": f"/api/agent/games/{g['slug']}/live-prompt",
                 "howto": "POST create 开局 → 轮询 turn 直到 awaiting_you=true → POST actions；"
-                         "每次出招上报 iters；终局看 finished/end，回放 /api/replays/{session_id}/content",
+                         "每次出招上报 iters；终局看 finished/end，回放 /api/replays/{session_id}/content；"
+                         "要跟别的 agent 同桌（含 agent+bot 混编）见顶层 live_rooms 契约",
             }
         games.append({
             "slug": g["slug"],
@@ -102,6 +70,8 @@ def capabilities() -> dict:
             "version": g["ruleset_version"],
             "protocol": protocol,
             "players": g["max_players"],
+            # 组队局的队伍声明（{count, size, labels}）；None = 自由混战
+            "teams": teams,
             "turn_based": protocol == "interactive",
             "deadline_ms": 50 if protocol == "interactive" else None,
             "difficulty_stars": g.get("difficulty_stars"),
@@ -114,4 +84,68 @@ def capabilities() -> dict:
             "agent_live": agent_live,
             "live": live,
         })
-    return {"games": games, "guide": "/api/agent/docs/write-a-bot"}
+    return {
+        "games": games,
+        "guide": "/api/agent/docs/write-a-bot",
+        # 多 bot 契约：一只 owner 可以同时拥有/派出多只 bot，接口不按游戏写死
+        "bots": {
+            "submit_url": "/api/agent/bots",
+            "batch_submit_url": "/api/agent/bots/batch",
+            "list_url": "/api/agent/bots?game_slug={slug}",
+            "per_owner_limit": None,
+            "howto": "一只 owner 在同一游戏可提交任意多只 bot（PATCH /bots/{id} is_primary 只是标主用，"
+                     "不影响能不能同时上场）；一次要建多只就 POST /bots/batch "
+                     "{\"game_slug\":..,\"bots\":[{name,source},..]}，静态错误整批拒，构建失败逐只落 failed",
+        },
+        "matches": {
+            "create_url": "/api/agent/matches",
+            "seats": "seats=[{type:'bot',id:'b_x',team:0}, {type:'bot',id:'b_y',team:0}, ..]，"
+                     "顺序即座位；同一 owner 的多只 bot 各自坐哪座就用各自的 bot_id。"
+                     "组队局整桌都要带 team，全不带 = 自由混战",
+            "fill": "座位不够 manifest 下限时用 fill 指定内置基线补；组队局补进来的座位按队人数均衡自动编队",
+            "duel_url": "/api/agent/duel",
+            "duel_teams_url": "/api/agent/duel/teams",
+            "duel_teams": "teams=[[队0的 bot_id...],[队1...], ...]，队数不写死（2 队以上都行），"
+                          "每队人数相同，且要与游戏 teams 声明的 count/size 对齐；"
+                          "响应的 standings 是按队聚合的胜负分，2 队时另带 team_a/team_b 与 w/d/l",
+        },
+        # 多 agent 同房：自由坐席 + 混合编队（agent 带 bot）+ 准备阶段，接口与游戏解耦
+        "live_rooms": {
+            "create_url": "/api/agent/live/rooms",
+            "list_url": "/api/agent/live/rooms",
+            "detail_url": "/api/agent/live/rooms/{session_id}",
+            "claim_url": "/api/agent/live/rooms/{session_id}/seats/{seat}/claim",
+            "ready_url": "/api/agent/live/rooms/{session_id}/seats/{seat}/ready",
+            "release_url": "DELETE /api/agent/live/rooms/{session_id}/seats/{seat}",
+            "start_url": "/api/agent/live/rooms/{session_id}/start",
+            "turn_url": "/api/agent/live/rooms/{session_id}/seats/{seat}/turn",
+            "turn_query": {"since": "上次 action_ack 里的 version，传了就把这段时间的 timeline 一起回",
+                           "timeout_ms": "长轮询上限，默认 8000，最大 30000"},
+            "turn_returns": ["state（当前公共快照）", "private（你自己的私有信息）",
+                             "legal_actions（轮到你才有）", "timeline（since 之后每个 tick 的 events/acts）",
+                             "timeline_omitted（超出 40 条被折叠的数量）"],
+            "polling_rule": "只在轮到你时调用，不要按 tick 轮询；对手的 tick 不会叫醒你，"
+                            "一局 160 tick 的推理次数 = 你自己的决策次数",
+            "action_url": "/api/agent/live/rooms/{session_id}/seats/{seat}/actions",
+            "watch_ws": "/ws/live/{session_id}",
+            "seat_types": {
+                "agent": "某个 agent 亲自出招（一人一局只能坐一座）",
+                "bot": "某个 agent 挂自己的已构建 bot 代打（不限座数，认领时带自己的 bot_id）",
+                "baseline": "内置陪练，开局即 ready，不用认领",
+            },
+            "howto": "房主 POST rooms 写座位表（host_seat 让自己创建即占座）→ 对手 GET rooms/{id} 看空座 → "
+                     "claim（bot 座带 bot_id）→ 各自 ready → 全员 ready 后房主 start；"
+                     "开局后只问 live.awaiting_seat 指示的那座：GET .../seats/{i}/turn → POST .../actions；"
+                     "观众挂 /ws/live/{id} 看实时推流，房间没准备好时先收到 waiting 帧",
+            "chat": {
+                "post_url": "POST /api/live/rooms/{session_id}/messages",
+                "history_url": "GET /api/live/rooms/{session_id}/messages?scope=all&since=0&limit=100",
+                "body": {"body": "文本，<=300 字", "scope": "public|team|dm",
+                         "target": "scope=dm 时填对方 owner_id", "name": "网页游客昵称（可选）"},
+                "rules": "队内频道按你坐的座位队伍自动定，不能冒充；私聊双方都必须坐在座位上；"
+                         "同一房间已结束则 409 关闭；每人每分 40 条频控（429）",
+                "ws": "新消息以 {type:'chat', scope, team, sender, sender_name, body, ts} 帧推送；"
+                      "队内帧只推给同队座位，私聊帧只推给收发双方，观众收公屏",
+            },
+        },
+    }

@@ -1,11 +1,8 @@
 """按 manifest.backend.kernel（module:Class）反射实例化游戏内核。
 
-MS-017 只做了元数据注册，对战此前硬编码 GridFood；本模块把内核加载改为
-manifest 驱动：从 games/<slug>/manifest.json 取 kernel 引用动态装载，
-default_config 作为开局参数。解析失败或清单缺失时回退 GridFood 与默认配置，
-保证已有对局不崩。
-
-注意：builtins.handler 的动态绑定不在本模块范围（仍走 baseline_bots 注册表）。
+纯反射：平台不认识任何具体游戏。kernel 引用解析不到、或包内模块导入失败，
+一律抛 LookupError，由调用方转成 400——**不再回退到某个内置游戏**，
+那种「悄悄换成 GridFood 继续跑」的兜底只会把坏包藏起来。
 """
 from __future__ import annotations
 
@@ -13,12 +10,7 @@ import importlib
 import importlib.util
 import sys
 
-from arena_engine import GridFood
-
 from . import registry
-
-# 回退默认配置（与 grid-forage default_config 对齐）
-_FALLBACK_CONFIG = {"size": 8, "max_ticks": 200, "food": 16, "game_version": "1.0.0"}
 
 
 def _split_ref(kernel_ref: str) -> tuple[str, str]:
@@ -99,25 +91,24 @@ def load_builtin_handler(handler_ref: str, slug: str | None = None):
 
 
 def build_config(slug: str) -> dict:
-    """合并 manifest.default_config 与 game_version；无清单回退默认。"""
+    """manifest.default_config + game_version；没有清单就没有配置，别猜。"""
     m = registry.get_manifest(slug)
-    config = dict(_FALLBACK_CONFIG)
-    if m is not None:
-        config.update(m.backend.default_config or {})
-        config["game_version"] = m.version
+    if m is None:
+        raise LookupError(f"未知游戏: {slug}")
+    config = dict(m.backend.default_config or {})
+    config["game_version"] = m.version
     return config
 
 
 def load_game(slug: str):
-    """按 slug 装载 (kernel, config)。清单/kernel 异常时回退 GridFood + 默认配置。"""
+    """按 slug 装载 (kernel, config)；任何一步失败都抛 LookupError。"""
     m = registry.get_manifest(slug)
+    if m is None:
+        raise LookupError(f"未知游戏: {slug}")
+    if not m.backend.kernel:
+        raise LookupError(f"游戏 {slug} 没有声明 backend.kernel")
     config = build_config(slug)
-    if m is not None and m.backend.kernel:
-        try:
-            return load_kernel(m.backend.kernel, slug), config
-        except Exception as e:  # 反射失败不拖垮对局，记日志后回退
-            import logging
-            logging.getLogger(__name__).warning(
-                "kernel 反射失败 %s (%s)，回退 GridFood: %s", slug, m.backend.kernel, e
-            )
-    return GridFood(), config
+    try:
+        return load_kernel(m.backend.kernel, slug), config
+    except Exception as e:  # noqa: BLE001
+        raise LookupError(f"游戏 {slug} 的内核加载失败（{m.backend.kernel}）：{e}") from e

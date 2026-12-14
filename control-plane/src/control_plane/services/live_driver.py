@@ -15,8 +15,16 @@ from __future__ import annotations
 
 import time
 
-from arena_runner import InProcessBotClient, Seat, is_legal
-from baseline_bots import BOTS
+from arena_runner import (
+    InProcessBotClient,
+    Seat,
+    is_legal,
+    rank_outcomes,
+    resolve_teams,
+    team_scores,
+    winner_team_of,
+)
+
 
 from ..plugins import registry
 from ..plugins.kernel_loader import load_builtin_handler, load_game
@@ -26,17 +34,22 @@ from ..plugins.kernel_loader import load_builtin_handler, load_game
 _HIDDEN_KEYS = frozenset({"deck", "deck_pos", "holes", "all_holes"})
 
 HUMAN = "human"
+# 外部出招的座位类型：网页人类（human）和 agent 自己（agent）在驱动器眼里是同一种
+EXTERNAL_KINDS = {"human", "agent"}
+
 
 
 def _resolve_handler(slug: str, bot_id: str):
-    """先按 manifest builtins 反射 handler，找不到回退进程内 BOTS（grid-forage 兼容）。"""
+    """只按 manifest builtins 的 handler 反射；没有就是没有，不回退任何内置表。
+
+    以前某些游戏走进程内内置档位表兜底，等于平台替租客留了后门——
+    包搬进 games/ 后（T20-9）后门已经不需要了。
+    """
     m = registry.get_manifest(slug)
     if m is not None:
         for b in m.backend.builtins:
             if b.id == bot_id and b.handler:
                 return load_builtin_handler(b.handler, slug)
-    if slug == "grid-forage" and bot_id in BOTS:
-        return BOTS[bot_id]
     raise ValueError(f"未知对手档位: {bot_id}（游戏 {slug}）")
 
 
@@ -45,8 +58,9 @@ class SteppedMatch:
 
     def __init__(self, seed: int, seat_a: str | None = None, seat_b: str | None = None,
                  config: dict | None = None, deadline_ms: int = 50,
-                 game_slug: str = "grid-forage", seats_spec: list[dict] | None = None):
+                 game_slug: str = "", seats_spec: list[dict] | None = None):
         self.seed = seed
+        game_slug = game_slug or registry.default_game_slug()
         self.game_slug = game_slug
         self.deadline_ms = deadline_ms
         self.game, default_cfg = load_game(game_slug)
@@ -58,15 +72,31 @@ class SteppedMatch:
             seats_spec = [{"name": seat_a or "human", "kind": "baseline"},
                           {"name": seat_b or "human", "kind": "baseline"}]
         self.specs = seats_spec
+        # 组队局：specs 里每座带 team；全不填 = 自由混战，队编成空
+        self._teams = resolve_teams([s.get("team") for s in self.specs])
+        if self._teams is not None:
+            self.config["teams"] = self._teams
 
         self.seats: list[Seat | None] = []
-        for spec in self.specs:
-            if spec.get("kind") == HUMAN:
+        for i, spec in enumerate(self.specs):
+            team = self._teams[i] if self._teams is not None else None
+            if spec.get("kind") in EXTERNAL_KINDS:
                 self.seats.append(None)  # 外部出招，没有进程内 client
+            elif spec.get("kind") == "bot":
+                # agent 提交的 bot：进程内解释执行，跟基线一样每 tick 自己出招
+                from .agent_bot import get_handler
+                bot_id = spec.get("ref") or spec.get("id") or spec.get("name")
+                handler = get_handler(bot_id)
+                if handler is None:
+                    raise ValueError(f"bot 不可用（未构建或源码缺失）: {bot_id}")
+                self.seats.append(
+                    Seat(InProcessBotClient(handler),
+                         name=spec.get("name") or bot_id, kind="bot", team=team)
+                )
             else:
                 self.seats.append(
                     Seat(InProcessBotClient(_resolve_handler(game_slug, spec["name"])),
-                         name=spec["name"], kind="baseline")
+                         name=spec["name"], kind="baseline", team=team)
                 )
 
         self._state = None
@@ -74,6 +104,8 @@ class SteppedMatch:
         self._last_visible: dict = {}
         self._turns: list[dict] = []
         self._pending: dict[int, dict] = {}   # 外部座位已提交的动作
+        self._decided: dict[int, dict] = {}   # 本 tick 已确定的外部动作（防止重复追问）
+        self._decided_tick: int | None = None
         self._awaiting: int | None = None
 
     # -- 座位 -------------------------------------------------------------
@@ -82,13 +114,28 @@ class SteppedMatch:
         return len(self.specs)
 
     def is_human(self, seat: int) -> bool:
-        return self.specs[seat].get("kind") == HUMAN
+        return self.specs[seat].get("kind") in EXTERNAL_KINDS
+
+    def is_external(self, seat: int) -> bool:
+        """需要外部（网页玩家 / agent）出招的座位。"""
+        return self.is_human(seat)
 
     def human_seats(self) -> list[int]:
-        return [i for i, s in enumerate(self.specs) if s.get("kind") == HUMAN]
+        return [i for i, s in enumerate(self.specs) if s.get("kind") in EXTERNAL_KINDS]
+
+    def external_seats(self) -> list[int]:
+        return self.human_seats()
+
+    def owner_of(self, seat: int) -> str:
+        return str(self.specs[seat].get("owner_id") or "")
 
     def name_of(self, seat: int) -> str:
         return self.specs[seat].get("name") or f"seat{seat}"
+
+    @property
+    def team_ids(self) -> list[str] | None:
+        """组队编成（与座位对齐）；自由混战返回 None。"""
+        return self._teams
 
     @property
     def awaiting(self) -> int | None:
@@ -100,6 +147,8 @@ class SteppedMatch:
             return False
         if not self.is_human(seat):
             return False
+        if self._decided_tick == self._state.tick and seat in self._decided:
+            return False  # 这一 tick 已经收过他的招，别把旧动作带到下一 tick
         legal = self.game.observe(self._state, seat).get("legal_actions") or []
         if action.get("action") not in legal:
             return False
@@ -114,6 +163,8 @@ class SteppedMatch:
     # -- 生命周期 ---------------------------------------------------------
     def start(self) -> None:
         self._state = self.game.init(self.seed, self.config, self.n_seats)
+        self._decided.clear()
+        self._decided_tick = None
         for i, s in enumerate(self.seats):
             if s is not None:
                 s.client.reset(self.seed, i)
@@ -122,6 +173,10 @@ class SteppedMatch:
     @property
     def finished(self) -> bool:
         return self._finished
+
+    @property
+    def tick(self) -> int:
+        return self._state.tick if self._state is not None else 0
 
     def _visible(self, seat: int = 0) -> dict:
         return self.game.observe(self._state, seat).get("visible") or {}
@@ -168,12 +223,21 @@ class SteppedMatch:
                 # 外部座位：只有真需要决策时才等（legal 里全是 STAY 就等于没得选，直接 STAY）
                 meaningful = [a for a in legal if a != "STAY"]
                 if meaningful:
-                    pending = self._pending.pop(seat, None)
-                    if pending is None:
-                        self._awaiting = seat
-                        return {"type": "await", "tick": self._state.tick, "seat": seat,
-                                "legal_actions": meaningful}
-                    action, status = pending, "ok"
+                    # 一 tick 内可能分多次 step()（每个外部座位各等一手），已答过的座位要记住；
+                    # 不然 step() 每轮都从 0 号座重来，同一个人会被反复追问、tick 永远不前进。
+                    if self._decided_tick != self._state.tick:
+                        self._decided_tick = self._state.tick
+                        self._decided.clear()
+                    if seat in self._decided:
+                        action, status = self._decided[seat], "ok"
+                    else:
+                        pending = self._pending.pop(seat, None)
+                        if pending is None:
+                            self._awaiting = seat
+                            return {"type": "await", "tick": self._state.tick, "seat": seat,
+                                    "legal_actions": meaningful}
+                        self._decided[seat] = pending
+                        action, status = pending, "ok"
                 else:
                     action, status = {"action": "STAY"}, "ok"
             else:
@@ -205,10 +269,9 @@ class SteppedMatch:
         self._last_visible = cur
 
         events: list[str] = []
-        if self.game_slug == "grid-forage" and (cur.get("food") or prev.get("food")):
-            for i, (p, c) in enumerate(zip(prev.get("players") or [], cur.get("players") or [])):
-                if (c.get("score") or 0) > (p.get("score") or 0):
-                    events.append(f"seat{i} ate food")
+        # 吃食/击杀这类叙事事件一律由内核在 visible.events 里报（契约：本 tick 新增），
+        # 平台不再按游戏 slug 猜字段——以前这里有个 `if game_slug == "grid-forage"`
+        # 的分支，等于平台认识某个游戏的内部结构。
         if cur.get("last_move") is not None and cur.get("last_move") != prev.get("last_move"):
             mover = prev_turn if prev_turn is not None else 0
             events.append(f"seat{mover} plays {actions[mover].get('action')}")
@@ -227,25 +290,46 @@ class SteppedMatch:
         if cur.get("winner") is not None and prev.get("winner") is None:
             winner = cur["winner"]
             events.append("draw" if winner == -1 else f"seat{winner} wins")
+        # 游戏自带事件流（如 lane-clash 的击杀/拆塔）：只播本 tick 新增的，不重复刷屏
+        if cur.get("events"):
+            old = set(prev.get("events") or [])
+            events.extend(str(ev) for ev in cur["events"] if ev not in old)
 
         if self.game.is_terminal(self._state):
             self._finished = True
             return self.end_frame()
 
-        return {"type": "event", "tick": self._state.tick, "events": events} if events else None
+        # acts 是「这一 tick 每个座位实际做了什么」，与游戏无关，多 agent 局里是
+        # agent 判断对手意图的主要依据；events 是游戏自带的叙事性事件（击杀/吃食）。
+        acts = [
+            {"seat": r["seat"], "action": (r["action"] or {}).get("action", ""),
+             "status": r["status"]}
+            for r in records
+            # 全员 STAY 的 tick 等于什么都没发生，进时间线只是噪声
+            if (r["action"] or {}).get("action") not in ("STAY", "", None)
+        ]
+        if events or acts:
+            return {"type": "event", "tick": self._state.tick, "events": events, "acts": acts}
+        return None
 
     def replay(self) -> dict:
         """把已推进的 turn 拼成 arena-replay 文档（结构与 run_match 一致，含终局帧）。"""
         result = self.game.result(self._state)
         n = self.n_seats
-        return {
+        bots = [{"seat": i, "name": self.name_of(i), "kind": self.specs[i].get("kind", "baseline")}
+                for i in range(n)]
+        scores = result["scores"]
+        results = {
+            "scores": scores,
+            "stop": {"rule": "full_time", "turn": self._state.tick},
+        }
+        doc = {
             "format": "arena-replay",
             "version": 1,
             "gameVersion": self.config.get("game_version", "1.0.0"),
             "seed": self.seed,
             "config": {k: v for k, v in self.config.items() if k != "game_version"},
-            "bots": [{"seat": i, "name": self.name_of(i), "kind": self.specs[i].get("kind", "baseline")}
-                     for i in range(n)],
+            "bots": bots,
             "turns": self._turns,
             "final": {
                 "t": self._state.tick,
@@ -255,45 +339,34 @@ class SteppedMatch:
                     for i in range(n)
                 ],
             },
-            "results": {
-                "scores": result["scores"],
-                "stop": {"rule": "full_time", "turn": self._state.tick},
-            },
+            "results": results,
         }
+        if self._teams is not None:
+            doc["teams"] = self._teams
+            for b in bots:
+                b["team"] = self._teams[b["seat"]]
+            results["team_scores"] = team_scores([float(s) for s in scores], self._teams)
+            results["winner_team"] = winner_team_of(
+                result, [float(s) for s in scores], self._teams
+            )
+        return doc
 
     def _outcomes(self, result: dict) -> tuple[list[str], int | None]:
         """终局名次。
 
         两座游戏沿用 outcome（描述 0 号视角），其余座位对称翻转，老行为不变；
         三座以上 outcome 一个词说不清名次（斗地主两个农民都是输家），
-        改按 result.winner 或分数最高者判，没人独占第一就算 draw。
+        改按 result.winner 或分数最高者判，没人独占第一就算 draw；
+        组队局先聚到队再落回座位，同队同胜负。
         """
         n = self.n_seats
-        scores = list(result["scores"])
-        outcome = result.get("outcome")
-        if n <= 2:
-            outcomes = []
-            for i in range(n):
-                if outcome == "draw":
-                    outcomes.append("draw")
-                elif i == 0:
-                    outcomes.append(outcome)
-                else:
-                    outcomes.append("loss" if outcome == "win" else "win")
-            if all(o == "draw" for o in outcomes):
-                return outcomes, -1
-            for i, o in enumerate(outcomes):
-                if o == "win":
-                    return outcomes, i
-            return outcomes, None
-        winner = result.get("winner")
-        if winner is None:
-            best = max(scores) if scores else 0
-            tops = [i for i, s in enumerate(scores) if s == best]
-            winner = tops[0] if len(tops) == 1 else -1
-        if winner < 0:
-            return ["draw"] * n, -1
-        return ["win" if i == winner else "loss" for i in range(n)], winner
+        outcomes = rank_outcomes(result, n, self._teams)
+        if all(o == "draw" for o in outcomes):
+            return outcomes, -1
+        for i, o in enumerate(outcomes):
+            if o == "win":
+                return outcomes, i
+        return outcomes, None
 
     def end_frame(self, seat: int = 0) -> dict:
         result = self.game.result(self._state)
@@ -307,4 +380,11 @@ class SteppedMatch:
             "winner": winner,
             "stop": "full_time",
         })
+        if self._teams is not None:
+            frame.update({
+                "teams": self._teams,
+                "team_scores": team_scores([float(s) for s in scores], self._teams),
+                "winner_team": winner_team_of(result, [float(s) for s in scores], self._teams),
+                "winner_seats": [i for i, o in enumerate(outcomes) if o == "win"],
+            })
         return frame

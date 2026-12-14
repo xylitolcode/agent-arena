@@ -1,0 +1,1 @@
+{"name":"case-11-punct-only","input":".,!?","expected":"True"}

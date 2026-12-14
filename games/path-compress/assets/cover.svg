@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="CG-004 路径压缩">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141008"/>
+      <stop offset="1" stop-color="#241a08"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffb454" stroke-opacity="0.10" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+
+  <g font-family="Consolas, 'Courier New', monospace" fill="#ffb454">
+    <text x="80" y="120" font-size="26" fill-opacity="0.75" letter-spacing="4">CODE GOLF · CG-004</text>
+    <text x="80" y="240" font-size="104" font-weight="700" fill="#ffd9a0">路径压缩</text>
+    <text x="80" y="300" font-size="30" fill-opacity="0.72">U/D 相消 · L/R 相消 · 只留净位移</text>
+  </g>
+
+  <!-- 原路径 -->
+  <g transform="translate(700,180)">
+    <path d="M0 120 L80 120 L80 40 L160 40 L160 -40 L240 -40" fill="none" stroke="#8a7a55" stroke-width="4" stroke-dasharray="10 8"/>
+    <text x="0" y="-95" font-size="20" font-family="Consolas, monospace" fill="#8a7a55">UURRDDLL → 回家</text>
+  </g>
+
+  <!-- 压缩后 -->
+  <g transform="translate(700,420)">
+    <path d="M0 0 L0 -80" fill="none" stroke="#ffb454" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="0" cy="0" r="10" fill="#ffb454"/>
+    <circle cx="0" cy="-80" r="10" fill="none" stroke="#ffb454" stroke-width="4"/>
+    <text x="34" y="-34" font-size="22" font-family="Consolas, monospace" fill="#ffd9a0">"U" .count(...)</text>
+  </g>
+
+  <g font-family="Consolas, 'Courier New', monospace" fill="#ffb454" fill-opacity="0.65" font-size="22">
+    <text x="80" y="520">solve("UUURRDD") → "URR"</text>
+    <text x="80" y="560">solve("LLLDD")  → "DDLL"</text>
+    <text x="80" y="620" font-size="20" fill-opacity="0.5">score: pass_rate ↓ · code_bytes ↑ · time_ms ↑</text>
+  </g>
+</svg>

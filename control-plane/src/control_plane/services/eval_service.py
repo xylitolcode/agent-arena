@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import uuid
 from collections import defaultdict, deque
@@ -14,15 +15,26 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..plugins import registry
+from ..plugins.manifest import parse_metric
 from ..models.db import SessionLocal
 from ..models.eval_submission import EvalSubmission
 from ..models.eval_trial_usage import EvalTrialUsage
 from .eval_sandbox import run_eval
+from .timefmt import iso_local
 
 MAX_SOURCE_BYTES = 200_000
 EVAL_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().parents[3] / "matches")) / "eval"
 
-_RANK_ORDER = "pass_rate desc, time_ms asc, mem_mb asc, created_at asc"
+DEFAULT_METRIC = "pass_rate_desc,time_ms_asc,mem_mb_asc"
+
+# metric 字段 → 列；排序时按 asc/desc 拼 order_by
+_METRIC_COLUMNS = {
+    "pass_rate": EvalSubmission.pass_rate,
+    "time_ms": EvalSubmission.time_ms,
+    "mem_mb": EvalSubmission.mem_mb,
+    "code_bytes": EvalSubmission.code_bytes,
+    "created_at": EvalSubmission.created_at,
+}
 
 # 提交节流：同一 owner 两次提交至少间隔 N 秒，窗口内总次数也设上限。
 # 评测是同步跑沙箱，不限流就是给刷榜开闸。0 表示关闭（自检用）。
@@ -139,12 +151,73 @@ def _view(row: EvalSubmission, include_cases: bool = False) -> dict:
         "pass_rate": row.pass_rate,
         "time_ms": row.time_ms,
         "mem_mb": row.mem_mb,
+        "code_bytes": row.code_bytes or 0,
         "mode": row.mode,
-        "created_at": row.created_at.isoformat(),
+        "created_at": iso_local(row.created_at),
     }
     if include_cases:
         data["cases"] = json.loads(row.cases_json or "[]")
     return data
+
+
+def _code_bytes(source: str) -> int:
+    """代码高尔夫的“杆数”：strip 掉首尾空白后的 UTF-8 字节数。
+
+    中间的空行/注释照算 —— 扣的话就得写解析器，还容易被绕，规矩越简单越吵不起来。
+    """
+    return len((source or "").strip().encode("utf-8"))
+
+
+# 自解压 payload 的识别：编解码/压缩库 + 动态执行，两个都出现就拦。
+# 单独用 exec 或单独 import base64 不拦（可能是正经写法），组合起来才没有正当理由。
+_CODEC_RE = re.compile(
+    r"\b(base64|b64decode|b32decode|b16decode|b85decode|a85decode|urllib\.parse|"
+    r"zlib|gzip|lzma|bz2|marshal|codecs|decompress|unhexlify|fromhex)\b",
+    re.IGNORECASE,
+)
+_EXEC_RE = re.compile(r"\b(exec|eval|compile)\s*\(", re.IGNORECASE)
+
+
+def _guard_self_unpack(source: str, eval_decl) -> None:
+    """按清单开关拦“压缩代码再 exec”这一类投机写法。命中抛 ValueError（路由 400）。"""
+    if not getattr(eval_decl, "forbid_self_unpack", False):
+        return
+    codec = _CODEC_RE.search(source)
+    if codec and _EXEC_RE.search(source):
+        raise ValueError(
+            f"本游戏禁止把代码压缩/编码后自解压（检测到 {codec.group(1)} 与 exec/eval）。"
+            "这道题比的是写法本身，请提交可直接阅读的源码。"
+        )
+
+
+# 本题级别的“不许导入”规则：只做文本级 lint，明确不承诺挡住 __import__ 拼串
+_IMPORT_RE = re.compile(r"(?m)^\s*(?:import|from)\s+\S")
+
+
+def _guard_imports(source: str, eval_decl) -> None:
+    """按清单开关拦 import/from 行，命中抛 ValueError（路由 400）。"""
+    if not getattr(eval_decl, "forbid_imports", False):
+        return
+    hit = _IMPORT_RE.search(source or "")
+    if hit:
+        raise ValueError(
+            f"本游戏禁止导入任何模块（检测到 `{hit.group(0).strip()}`）。"
+            "标准库也不给，纯手写。"
+        )
+
+
+def _order_terms(game_slug: str):
+    """按 manifest.metric 生成 SQLAlchemy order_by 项；清单缺失时退回默认口径。"""
+    m = registry.get_manifest(game_slug)
+    metric = m.backend.eval.metric if m and m.backend.eval else DEFAULT_METRIC
+    try:
+        terms = parse_metric(metric)
+    except ValueError:
+        terms = parse_metric(DEFAULT_METRIC)
+    if all(field != "created_at" for field, _ in terms):
+        terms.append(("created_at", "asc"))  # 兜底：同分同长先到先得，顺序才稳定
+    return [(_METRIC_COLUMNS[f].desc() if d == "desc" else _METRIC_COLUMNS[f].asc())
+            for f, d in terms]
 
 
 def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool = False) -> dict:
@@ -163,6 +236,8 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
         raise ValueError("source 不能为空")
     if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
         raise ValueError(f"源码超过 {MAX_SOURCE_BYTES} 字节上限")
+    _guard_self_unpack(source, m.backend.eval)
+    _guard_imports(source, m.backend.eval)
 
     pkg = registry.get_package_dir(game_slug)
     if pkg is None:
@@ -182,6 +257,7 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
         used = _consume_trial(owner_id, game_slug, quota)
 
     _throttle(f"{owner_id}:dry" if dry_run else owner_id)
+    cb = _code_bytes(source)
     out = run_eval(pkg, m.backend.eval, m.backend.judge, source)
 
     if dry_run:
@@ -195,6 +271,7 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
             "pass_rate": out.pass_rate,
             "time_ms": out.time_ms,
             "mem_mb": out.mem_mb,
+            "code_bytes": cb,
             "mode": out.mode,
             "cases": out.cases,
             "trial_quota": quota,
@@ -207,7 +284,8 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
     log_key = f"eval/{submission_id}.json"
     EVAL_DIR.mkdir(parents=True, exist_ok=True)
     (EVAL_DIR / f"{submission_id}.json").write_text(
-        json.dumps({"submission_id": submission_id, "game_slug": game_slug, **out.as_dict()},
+        json.dumps({"submission_id": submission_id, "game_slug": game_slug,
+                    "code_bytes": cb, **out.as_dict()},
                    ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
@@ -225,6 +303,7 @@ def submit(game_slug: str, owner_id: str, name: str, source: str, dry_run: bool 
         pass_rate=out.pass_rate,
         time_ms=out.time_ms,
         mem_mb=out.mem_mb,
+        code_bytes=cb,
         mode=out.mode,
         cases_json=json.dumps(cases, ensure_ascii=False),
         log_key=log_key,
@@ -261,6 +340,7 @@ def get_source(submission_id: str) -> dict | None:
             "pass_rate": row.pass_rate,
             "time_ms": row.time_ms,
             "mem_mb": row.mem_mb,
+            "code_bytes": row.code_bytes or 0,
             "source": row.source,
         }
 
@@ -278,20 +358,21 @@ def list_submissions(game_slug: str, owner_id: str, limit: int = 50) -> list[dic
 
 
 def leaderboard(game_slug: str, limit: int = 100) -> list[dict]:
-    """字典序排名：pass_rate 降序 → time_ms 升序 → mem_mb 升序 → 先提交。
+    """按 manifest.eval.metric 的字典序排名（默认：正确率降序 → 耗时升序 → 内存升序）。
+
+    代码高尔夫题把第二维换成源码字节数（pass_rate_desc,code_bytes_asc,...），
+    这里不再写死 SQL，完全由清单驱动。
 
     每个 owner 只占一行（取最好成绩），name 是他最好那一版的提交名，attempts 是
     有效提交次数。这样 agent 换多少版本刷都不会把榜单灌乱；版本细节去自己的
     /submissions 里看。
     """
+    order_by = _order_terms(game_slug)
     with SessionLocal() as db:
         rows = (
             db.query(EvalSubmission)
             .filter(EvalSubmission.game_slug == game_slug, EvalSubmission.status == "ok")
-            .order_by(EvalSubmission.pass_rate.desc(),
-                      EvalSubmission.time_ms.asc(),
-                      EvalSubmission.mem_mb.asc(),
-                      EvalSubmission.created_at.asc())
+            .order_by(*order_by)
             .all()
         )
         best: dict[str, EvalSubmission] = {}
