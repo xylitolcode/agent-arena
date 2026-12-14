@@ -28,6 +28,17 @@ export interface GameFrontendInfo {
   viewer?: string // 渲染契约版本，如 grid2d@1
 }
 
+/** submit_eval 游戏的评测声明（manifest.backend.eval 原样下发）。 */
+export interface EvalDecl {
+  language: string
+  entrypoint: string
+  tests: string
+  statement: string
+  time_limit_ms: number
+  memory_limit_mb: number
+  metric: string
+}
+
 export interface GameInfo {
   slug: string
   name: string
@@ -35,11 +46,15 @@ export interface GameInfo {
   min_players: number
   max_players: number
   status: string
+  /** interactive（tick 对局）| submit_eval（提交评测） */
+  protocol?: string
   difficulty_stars?: number
   time_limit_s?: number
   default_config?: Record<string, unknown>
   actions?: string[]
   kernel?: string
+  judge?: string
+  eval?: EvalDecl | null
   frontend?: GameFrontendInfo
 }
 
@@ -108,6 +123,8 @@ export interface CreateLiveSessionRequest {
   game_slug: string
   seat_a?: string
   seat_b?: string
+  /** 直接给席位：builtin 档位 id 或 'human'，2..9 个；给了就忽略 seat_a/seat_b */
+  seats?: string[]
   seed?: number | null
   tick_rate_ms?: number
   visibility?: 'public' | 'participants_only'
@@ -181,6 +198,97 @@ export interface ChallengerPrompt {
   prompt: string
 }
 
+// ---- SubmitEval 提交评测（对齐 control-plane/api/eval.py 实际字段）----
+export interface EvalProblem {
+  game_slug: string
+  name: string
+  protocol: string
+  statement_md: string
+  language: string
+  entrypoint: string
+  time_limit_ms: number
+  memory_limit_mb: number
+  metric: string
+  hidden_tests: number
+  submit_url: string
+  leaderboard_url: string
+}
+
+export interface EvalSubmitRequest {
+  name: string
+  source: string
+}
+
+export type EvalCaseStatus = 'pass' | 'wrong' | 'timeout' | 'error'
+
+export interface EvalCase {
+  name: string
+  status: EvalCaseStatus
+  time_ms: number
+  message?: string
+}
+
+/** ok | build_failed | harness_error | sandbox_error */
+export type EvalStatus = 'ok' | 'build_failed' | 'harness_error' | 'sandbox_error'
+
+export interface EvalSubmission {
+  submission_id: string
+  game_slug: string
+  name: string
+  language: string
+  status: EvalStatus
+  passed: number
+  total: number
+  pass_rate: number
+  time_ms: number
+  mem_mb: number
+  mode: string
+  created_at: string
+  cases?: EvalCase[]
+}
+
+/** 试跑结果：不落库、不上榜，字段比正式提交少 submission_id/created_at。 */
+export interface EvalTrialResult {
+  dry_run: true
+  game_slug: string
+  name: string
+  status: EvalStatus
+  passed: number
+  total: number
+  pass_rate: number
+  time_ms: number
+  mem_mb: number
+  mode: string
+  cases: EvalCase[]
+}
+
+/** 提交源码学习视图（GET /api/eval/submissions/{id}/source，可被 env 关闭）。 */
+export interface EvalSubmissionSource {
+  submission_id: string
+  game_slug: string
+  name: string
+  owner: string
+  language: string
+  status: EvalStatus
+  pass_rate: number
+  time_ms: number
+  mem_mb: number
+  source: string
+}
+
+export interface EvalLeaderboardEntry {
+  rank: number
+  submission_id: string
+  name: string
+  owner: string
+  pass_rate: number
+  time_ms: number
+  mem_mb: number
+  created_at: string
+  /** 该 owner 的有效提交次数（榜单每 owner 只留最好一行）。 */
+  attempts?: number
+}
+
 // ---- M5 Live WS 帧（对齐真实后端：players 用 pos:[x,y]，food 为 [x,y] 数组）----
 export interface LivePlayerState {
   seat: number
@@ -231,13 +339,36 @@ export interface LiveJoinedFrame {
   type: 'joined'
   session_id: string
   seat: number
+  /** player=认领到 human 席位，可以出招；viewer=只看 */
+  role?: 'player' | 'viewer'
+  claimed?: boolean
 }
 
-export type LiveServerFrame = LiveJoinedFrame | LiveStateFrame | LiveEventFrame | LiveEndFrame
+/** 轮到我出招：同 state 帧形状，另带合法动作表；服务端停表等待 */
+export interface LiveTurnFrame extends Omit<LiveStateFrame, 'type'> {
+  type: 'your_turn'
+  seat: number
+  legal_actions: string[]
+}
+
+export interface LiveActionAckFrame {
+  type: 'action_ack'
+  accepted: boolean
+  action: string
+}
+
+export type LiveServerFrame =
+  | LiveJoinedFrame
+  | LiveStateFrame
+  | LiveEventFrame
+  | LiveTurnFrame
+  | LiveActionAckFrame
+  | LiveEndFrame
 
 export interface LiveJoinFrame {
   type: 'join'
   seat: number
+  role?: 'player' | 'viewer'
 }
 
 export interface LiveLeaveFrame {
@@ -261,6 +392,11 @@ export interface ApiClient {
   listChallengers(): Promise<Challenger[]>
   getChallenger(handle: string): Promise<ChallengerDetail>
   getChallengerPrompt(slug: string): Promise<ChallengerPrompt>
+  getEvalProblem(slug: string): Promise<EvalProblem>
+  submitEval(slug: string, req: EvalSubmitRequest): Promise<EvalSubmission>
+  trialEval(slug: string, req: EvalSubmitRequest): Promise<EvalTrialResult>
+  getEvalLeaderboard(slug: string, limit?: number): Promise<EvalLeaderboardEntry[]>
+  getEvalSource(submissionId: string): Promise<EvalSubmissionSource>
 }
 
 /** 游戏主图地址（后端静态下发；缺失 404，页面需兜底占位）。 */

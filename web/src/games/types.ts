@@ -1,6 +1,34 @@
 import type { LiveStateFrame } from '@/lib/api/types'
 import type { ReplayTurn } from '@/types'
 
+/** 牌桌类（board=poker）一个座位的公共信息。 */
+export interface PokerSeatView {
+  seat: number
+  stack: number
+  /** 本街已下注 */
+  bet: number
+  folded: boolean
+  allin: boolean
+  /** 已知底牌：摊牌后、回放、或本人视角 */
+  cards: string[]
+}
+
+export interface PokerFrame {
+  /** 公共牌 0..5 张，形如 "As" */
+  board: string[]
+  pot: number
+  /** 0 翻前 1 翻牌 2 转牌 3 河牌 4 摊牌 */
+  street: number
+  streetName: string
+  handNo: number
+  /** 庄家位，-1 表示无 */
+  button: number
+  /** 该谁说话 */
+  toAct: number | null
+  seats: PokerSeatView[]
+  lastResult?: { label?: string; winners?: number[]; deltas?: number[] } | null
+}
+
 /**
  * 统一可视帧：棋盘类(board=grid2d 等)渲染的唯一输入。
  * live WS 的 state 与 replay 的 turn 都归一到它（契约与后端 MS-017 对齐）。
@@ -15,6 +43,8 @@ export interface ViewFrame {
   lastMove?: [number, number] | null
   winLine?: [number, number][]
   turn?: number
+  /** 牌桌类（board=poker）的整桌快照。 */
+  poker?: PokerFrame
 }
 
 export interface BoardStyle {
@@ -25,6 +55,8 @@ export interface BoardStyle {
 export interface BoardRenderOptions {
   size: number
   style: BoardStyle
+  /** 座位显示名（seat -> 名字）；牌桌类渲染器用，缺省则显示「座位 N」。 */
+  seatNames?: Record<number, string>
 }
 
 /** 渲染器契约：平台把 ViewFrame 喂进来，渲染器只理解本 board 类型。 */

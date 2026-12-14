@@ -185,7 +185,11 @@ class SteppedMatch:
                         status = "illegal"
             actions.append(action)
             records.append({"seat": seat, "status": status, "action": action})
-            obs_frames.append({"seat": seat, "visible": obs.get("visible", {})})
+            # private 一并入回放：牌类游戏复盘要看底牌（实时帧里照旧按座位分发）
+            frame_obs = {"seat": seat, "visible": obs.get("visible", {})}
+            if obs.get("you") is not None:
+                frame_obs["private"] = obs["you"]
+            obs_frames.append(frame_obs)
 
         self._awaiting = None
         self._turns.append({
@@ -242,7 +246,11 @@ class SteppedMatch:
             "turns": self._turns,
             "final": {
                 "t": self._state.tick,
-                "obs": [{"seat": i, "visible": self._visible(i)} for i in range(n)],
+                "obs": [
+                    {"seat": i, "visible": self._visible(i),
+                     "private": self.game.observe(self._state, i).get("you")}
+                    for i in range(n)
+                ],
             },
             "results": {
                 "scores": result["scores"],

@@ -7,6 +7,9 @@ const BOT_NAMES: Record<string, string> = {
   gomoku_random: '随机',
   gomoku_greedy: '贪心',
   gomoku_minimax: '极小极大',
+  texas_random: '随机',
+  texas_tight: '紧手',
+  texas_aggressive: '激进',
 }
 
 export const DIFFICULTY_LABEL: Record<string, string> = {

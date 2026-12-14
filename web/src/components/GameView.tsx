@@ -9,14 +9,18 @@ import type { BoardRenderer, GameViewDescriptor, ViewFrame } from '@/games/types
 export function GameView({
   descriptor,
   frame,
+  seatNames,
 }: {
   descriptor: GameViewDescriptor
   frame: ViewFrame | null
+  /** 座位显示名（牌桌类渲染器用），缺省渲染器自己兜底。 */
+  seatNames?: Record<number, string>
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<BoardRenderer | null>(null)
   const frameRef = useRef<ViewFrame | null>(frame)
   frameRef.current = frame
+  const namesKey = JSON.stringify(seatNames ?? {})
 
   useEffect(() => {
     const board = getBoard(descriptor.board)
@@ -26,7 +30,7 @@ export function GameView({
     rendererRef.current = renderer
     let disposed = false
     void Promise.resolve(
-      renderer.mount(host, { size: descriptor.size, style: descriptor.style }),
+      renderer.mount(host, { size: descriptor.size, style: descriptor.style, seatNames }),
     ).then(() => {
       if (disposed) return
       if (frameRef.current) renderer.update(frameRef.current)
@@ -36,8 +40,8 @@ export function GameView({
       renderer.destroy()
       rendererRef.current = null
     }
-    // descriptor 的 board/size/配色变化需要重建渲染器
-  }, [descriptor.board, descriptor.size, descriptor.style.primary, descriptor.style.board])
+    // descriptor 的 board/size/配色变化需要重建渲染器；座位名变化也要重挂
+  }, [descriptor.board, descriptor.size, descriptor.style.primary, descriptor.style.board, namesKey])
 
   useEffect(() => {
     if (frame) rendererRef.current?.update(frame)

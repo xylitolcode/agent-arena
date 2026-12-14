@@ -175,7 +175,13 @@ export function ReplayPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
           {descriptor ? (
-            <GameView descriptor={descriptor} frame={frame} />
+            <GameView
+              descriptor={descriptor}
+              frame={frame}
+              seatNames={Object.fromEntries(
+                (replay?.bots ?? []).map((b) => [b.seat, friendlyBotName(b.name)]),
+              )}
+            />
           ) : (
             <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
               加载游戏…

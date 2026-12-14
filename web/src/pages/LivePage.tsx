@@ -100,7 +100,9 @@ export function LivePage() {
       })
       .then((session) => {
         if (runId !== runIdRef.current) return
-        setSeatNames(Object.fromEntries(session.seats.map((s) => [s.seat_index, s.bot_name])))
+        setSeatNames(
+          Object.fromEntries(session.seats.map((s) => [s.seat_index, friendlyBotName(s.bot_name)])),
+        )
         setStatus('running')
         connRef.current = connectLive(session.session_id, {
           onState,
@@ -111,24 +113,10 @@ export function LivePage() {
           onEnd: (f) => {
             if (runId !== runIdRef.current) return
             setScores(f.scores)
-            // 终局帧自带快照：补渲染最后一手/胜负线
-            if (f.board?.length) {
-              setFrame(
-                convert({
-                  type: 'state',
-                  tick: f.tick ?? 0,
-                  you: 0,
-                  players: f.players ?? [],
-                  food: f.food ?? [],
-                  ts: Date.now(),
-                  size: f.size,
-                  board: f.board,
-                  turn: f.turn,
-                  last_move: f.last_move,
-                  win_line: f.win_line,
-                  winner: f.winner,
-                }),
-              )
+            // 终局帧自带完整快照（服务端就是 state 帧 + 结算字段），整帧喂给渲染器，
+            // 否则牌桌的底池/街次/收池结果会在最后一帧丢掉
+            if (f.board?.length || f.players?.length) {
+              setFrame(convert({ ...f, type: 'state', you: 0, ts: Date.now() } as never))
             }
             setStatus('ended')
           },
@@ -204,7 +192,7 @@ export function LivePage() {
 
       <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
         {descriptor ? (
-          <GameView descriptor={descriptor} frame={frame} />
+          <GameView descriptor={descriptor} frame={frame} seatNames={seatNames} />
         ) : (
           <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
             加载游戏…
@@ -228,7 +216,9 @@ export function LivePage() {
                   />
                   {seatLabel(p.seat)}
                 </span>
-                <span className="font-medium">得分 {p.score}</span>
+                <span className="font-medium">
+                  {descriptor?.board === 'poker' ? `筹码 ${p.score}` : `得分 ${p.score}`}
+                </span>
               </div>
             ))}
             {players.length === 0 && <p className="text-xs text-muted-foreground">等待玩家…</p>}

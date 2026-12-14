@@ -9,6 +9,8 @@ export interface ReplayBot {
 export interface ReplayObservation {
   seat: number
   visible: Record<string, unknown>
+  /** 该座位视角的私有信息（牌类：底牌）。老回放没有这个字段。 */
+  private?: Record<string, unknown>
 }
 
 export interface ReplayAction {
