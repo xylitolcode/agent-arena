@@ -204,7 +204,8 @@ class Showhand:
     # --- 2) 观察（只给本座暗牌 + 各家明牌） ---
     def observe(self, state: ShowhandState, seat: int) -> dict:
         n = len(state.stacks)
-        your_turn = (not state.match_done) and state.to_act == seat
+        # 摊牌帧（street=SHOWDOWN）是纯展示帧：人人都没得选，等一拍再开下一手
+        your_turn = (not state.match_done) and state.to_act == seat and state.street < SHOWDOWN
         legal = self._legal(state, seat) if your_turn else ["STAY"]
         pot = sum(state.total)
         mine_hole = list(state.hole[seat]) if seat < n else []
@@ -283,6 +284,9 @@ class Showhand:
     def step(self, state: ShowhandState, actions: list[dict]) -> ShowhandState:
         if state.match_done:
             return state
+        if state.street == SHOWDOWN:
+            # 上一手已结算并让人看了一拍摊牌帧，这里才真正开下一手
+            return self._next_hand(state, self._seed_of(state), state.hand_no + 1)
         seat = state.to_act
         act = actions[seat] if seat < len(actions) else None
         name = act.get("action") if isinstance(act, dict) else None
@@ -586,7 +590,8 @@ class Showhand:
         )
         if done:
             return nxt
-        return self._next_hand(nxt, self._seed_of(state), state.hand_no + 1)
+        # 不在这里直接开下一手：把 street=SHOWDOWN 的结算帧留给外面观测一拍（观战/回放要亮牌）
+        return nxt
 
     def _seed_of(self, state: ShowhandState) -> int:
         """从牌堆指纹回推 seed（保证下一手洗牌仍可复现）。"""

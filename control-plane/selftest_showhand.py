@@ -106,28 +106,77 @@ def test_bots_legal() -> None:
 
     k, cfg, _mod = _engine()
     rng = random.Random(5)
-    st = k.init(seed=3, config=cfg, seats=3)
     handlers = [
         load_builtin_handler("bots:tier0_random", GAME),
         load_builtin_handler("bots:tier1_tight", GAME),
         load_builtin_handler("bots:tier2_aggressive", GAME),
     ]
     picked = 0
-    for _ in range(240):
+    showdowns = 0
+    real_showdowns = 0
+    for seed in (3, 4, 5):
+        st = k.init(seed=seed, config=cfg, seats=3)
+        for _ in range(240):
+            if k.is_terminal(st):
+                break
+            if st.street == 4:  # 摊牌展示帧：全员没得选，step 一拍就开下一手
+                showdowns += 1
+                vis = k.observe(st, 0)["visible"]
+                reveal = [len(p["cards"]) for p in vis["players"]]
+                if vis["last_result"]["label"] == "fold":
+                    assert max(reveal) == 0, f"弃牌收池不该亮牌：{reveal}"
+                else:
+                    assert max(reveal) == 5, f"摊牌帧没亮牌：{reveal}"
+                    real_showdowns += 1
+                st = k.step(st, [{"action": "STAY"}] * 3)
+                continue
+            seat = st.to_act
+            obs = k.observe(st, seat)
+            legal = obs["legal_actions"]
+            assert legal and legal[0] != "STAY", legal
+            act = handlers[seat % 3](obs, rng)
+            name = act.get("action")
+            assert name in legal, f"bot 吐了非法动作 {name}，legal={legal}"
+            picked += 1
+            st = k.step(st, [{"action": name}] * 3)
+    assert picked > 0
+    assert showdowns > 0, "整局没出现摊牌展示帧，观战/回放会看不到亮牌"
+    print(f"  bots: 三档各出手，{picked} 步全在 legal_actions 内；结算展示帧 {showdowns} 次")
+
+
+def test_showdown_frame() -> None:
+    """每手结束要留一拍 street=showdown 的展示帧：真摊牌亮满 5 张，弃牌收池一张不亮。
+    没有这一拍，观战和回放里「谁赢了什么牌」就只剩一行文字。"""
+    k, cfg, _mod = _engine()
+    st = k.init(seed=7, config=cfg, seats=3)
+    real, folds = 0, 0
+    for _ in range(400):
         if k.is_terminal(st):
             break
+        if st.street == 4:
+            vis = k.observe(st, 0)["visible"]
+            players = vis["players"]
+            if vis["last_result"]["label"] == "fold":
+                folds += 1
+                assert all(not p["cards"] for p in players), "弃牌收池不该亮牌"
+            else:
+                real += 1
+                for p in players:
+                    if p["folded"]:
+                        assert not p["cards"], f"座位 {p['seat']} 弃了牌却亮牌"
+                    else:
+                        assert len(p["cards"]) == 5, f"座位 {p['seat']} 摊牌只有 {len(p['cards'])} 张"
+            st = k.step(st, [{"action": "STAY"}] * 3)
+            continue
         seat = st.to_act
-        obs = k.observe(st, seat)
-        legal = obs["legal_actions"]
-        assert legal and legal[0] != "STAY", legal
-        handler = handlers[seat % 3]
-        act = handler(obs, rng)
-        name = act.get("action")
-        assert name in legal, f"bot 吐了非法动作 {name}，legal={legal}"
-        picked += 1
-        st = k.step(st, [{"action": name}] * 3)
-    assert picked > 0
-    print(f"  bots: 三档各出手，{picked} 步全部落在 legal_actions 内，末态 finished={k.is_terminal(st)}")
+        la = k.observe(st, seat)["legal_actions"]
+        pick = "CALL" if "CALL" in la else ("CHECK" if "CHECK" in la else la[0])
+        acts = [None] * 3
+        acts[seat] = {"action": pick}
+        st = k.step(st, acts)
+    assert real > 0, "一直跟注居然没走到真摊牌"
+    assert folds == 0, "一直跟注不该出现弃牌收池"
+    print(f"  showdown: 展示帧 {real + folds} 次，真摊牌 {real} 次亮满 5 张、弃牌收池 {folds} 次一张不亮")
 
 
 def test_live_three_seats() -> None:
@@ -198,6 +247,7 @@ def main() -> None:
     test_eval()
     test_match_2p_and_3p()
     test_bots_legal()
+    test_showdown_frame()
     test_live_three_seats()
     test_replay_private()
     test_sandbox_served()

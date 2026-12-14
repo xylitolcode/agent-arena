@@ -327,9 +327,11 @@ export const adapt = {
   live(raw, ctx) {
     const f = baseStudFrame(raw, ctx.size, ctx)
     const priv = raw && raw.private
-    const seatNo = Number(priv && priv.seat != null ? priv.seat : raw && raw.you != null ? raw.you : 0)
     const stud = f.extra.stud
-    const me = stud.seats.find((s) => s.seat === seatNo)
+    // 只认 private.seat 判「我是谁」：观战帧没有 private（平台只给座位发底牌），
+    // 用 raw.you 兜底会把观众误标成 0 号座位、还给他套蓝框。
+    const seatNo = priv && priv.seat != null ? Number(priv.seat) : null
+    const me = seatNo == null ? null : stud.seats.find((s) => s.seat === seatNo)
     if (me) {
       me.self = true
       me.down = (priv && priv.hole) || []
