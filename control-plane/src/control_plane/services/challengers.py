@@ -22,7 +22,7 @@ from ..models.db import SessionLocal
 from ..models.eval_submission import EvalSubmission
 from ..models.live import LiveSession
 from ..models.verify_budget import VerifyBudget
-from .ladder import game_ladder_maps
+from .ladder import PLACEMENT_ROUNDS, game_ladder_maps
 
 # 提速权重基准：30 分钟内交卷拿满 speed_bonus，超时递减到 0；仅展示加权，不动 ELO。
 _SPEED_BASE_S = 1800.0
@@ -280,6 +280,9 @@ def _bot_view(bot: AgentBot, ladders: dict[str, dict[str, dict]]) -> dict:
         "losses": le["losses"] if le else None,
         "draws": le["draws"] if le else None,
         "played": le["played"] if le else None,
+        # 定级赛：这一行是「还没打完初分」还是已经进池
+        "provisional": bool(le["provisional"]) if le else True,
+        "placement_left": (le.get("placement_left") if le else PLACEMENT_ROUNDS),
     }
 
 

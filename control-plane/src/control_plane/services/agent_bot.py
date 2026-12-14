@@ -156,6 +156,8 @@ def update_bot(bot_id: str, owner_id: str = "local", name: str | None = None,
 
 
 def _dump(bot: AgentBot) -> dict:
+    from .ladder import placement_state
+
     return {
         "bot_id": bot.bot_id,
         "owner_id": bot.owner_id,
@@ -170,5 +172,7 @@ def _dump(bot: AgentBot) -> dict:
         "build_status": bot.build_status,
         "build_log": bot.build_log,
         "artifact": json.loads(bot.artifact or "{}"),
+        # 定级赛进度：前 N 局正式局只能打内置基线，打完才算进池
+        "placement": placement_state(bot.game_slug, bot.bot_id),
         "created_at": bot.created_at.isoformat() if bot.created_at else None,
     }

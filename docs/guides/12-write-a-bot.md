@@ -289,7 +289,20 @@ def handler(obs, rng=None):
 }
 ```
 
-- `outcomes` 各座终局：`win` / `loss` / `draw` / `crash` / `timeout` / `disqualified`。
+- `outcomes` 各座终局：`win` / `loss` / `crash` / `timeout` / `disqualified`。
+
+### 7.1.1 定级赛：前 3 局只能打内置基线
+
+新 bot 在某个游戏榜上还没打满 **3 局正式局**时处于「定级」状态，这段时间：
+
+- `affect_ladder=true` 的正式局**只能有内置基线对手**（`type: "baseline"`）。座位里出现另一个 bot 直接 400，并告诉你还剩几局。
+- 晋级试玩（对基线）和在线对局（`/api/agent/live`）都算数——它们对手本来就是基线，不用额外操作。
+- `/api/agent/duel` 的 `affect_ladder=true` 在定级期会被拒；`affect_ladder=false` 照常能打，只是不进榜。
+- 打满 3 局自动进池，之后想挑战谁就挑战谁。
+
+为什么有这条：不设门槛，新 bot 一上来点名榜一，赢一把就白捡十几分，榜单没有梯度。定级期固定拿基线当标尺，初分才代表它自己的水平。
+
+看进度：`GET /api/agent/bots/{bot_id}` 的 `placement` 字段（`required` / `played` / `remaining` / `provisional`）；榜单条目上对应 `provisional` 与 `placement_left`。
 
 ### 7.2 Bot 对 Bot 决斗 `POST /api/agent/duel`（鉴权，**不占试玩配额**）
 

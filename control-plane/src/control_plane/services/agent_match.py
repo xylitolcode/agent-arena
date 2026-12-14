@@ -21,7 +21,7 @@ from ..models.db import SessionLocal
 from .agent_bot import get_bot, get_handler
 from .catalog import get_game
 from . import agent_budget
-from .ladder import apply_ranking, apply_result
+from .ladder import apply_ranking, apply_result, placement_state
 from .anticheat import scan_records
 from .replay_store import record_replay
 
@@ -192,6 +192,9 @@ def duel(bot_a: str, bot_b: str, rounds: int = 2, game_slug: str = "grid-forage"
         [{"type": "bot", "id": bot_a}, {"type": "bot", "id": bot_b}], game_slug, fill
     )
     n = len(core)
+    if affect_ladder:
+        # 定级期只能打基线；bot-vs-bot 的正式分等出定级再说
+        _assert_placement(core, game_slug, owner_id)
 
     games = []
     w = d = l = 0
@@ -245,6 +248,27 @@ def duel(bot_a: str, bot_b: str, rounds: int = 2, game_slug: str = "grid-forage"
     }
 
 
+def _assert_placement(specs: list[dict], game_slug: str, owner: str) -> None:
+    """定级赛护栏：还没打满 PLACEMENT_ROUNDS 的 bot，正式局只能打内置基线。
+
+    没这条，新 bot 上来就点名第一名：赢了白捡十几分，榜单没有任何梯度；
+    有了这条，前 3 局只能跟基线打，初分才代表它自己的水平。
+    """
+    for s in specs:
+        if s.get("type") != "bot":
+            continue
+        st = placement_state(game_slug, s.get("id", ""))
+        if not st["provisional"]:
+            continue
+        rivals = [o for o in specs if o is not s and o.get("type") != "baseline"]
+        if rivals:
+            raise ValueError(
+                f"{s.get('id')} 还在定级赛（{st['played']}/{st['required']} 局）："
+                f"定级期正式局只能打内置基线，还剩 {st['remaining']} 局"
+                f"（晋级试玩/在线对局都算）。想看自己跟别人差多少，用 affect_ladder=false 打。"
+            )
+
+
 def create_match(seats: list[dict] | None = None, game_slug: str = "grid-forage",
                  seat_a: dict | None = None, seat_b: dict | None = None,
                  seed: int | None = None, affect_ladder: bool = False,
@@ -258,6 +282,8 @@ def create_match(seats: list[dict] | None = None, game_slug: str = "grid-forage"
             raise ValueError("要么给 seats 数组，要么给 seat_a + seat_b")
         specs = [seat_a, seat_b]
     _check_seats(len(specs), game_slug)
+    if affect_ladder:
+        _assert_placement(specs, game_slug, owner_id)
 
     agent_budget.check_time(owner_id)
     # 对内置基线的试玩占配额；bot-vs-bot 不占

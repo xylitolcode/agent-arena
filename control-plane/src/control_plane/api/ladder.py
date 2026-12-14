@@ -5,7 +5,7 @@
 from fastapi import APIRouter, HTTPException
 
 from ..plugins import registry
-from ..services.ladder import leaderboard
+from ..services.ladder import PLACEMENT_ROUNDS, leaderboard
 
 router = APIRouter(prefix="/api", tags=["ladder"])
 
@@ -15,4 +15,10 @@ def get_ladder(game_slug: str | None = None) -> dict:
     if game_slug and registry.get_manifest(game_slug) is None:
         raise HTTPException(status_code=404, detail=f"未知游戏: {game_slug}")
     entries = leaderboard(game_slug)
-    return {"entries": entries, "game_slug": game_slug, "scope": "game" if game_slug else "all"}
+    return {
+        "entries": entries,
+        "game_slug": game_slug,
+        "scope": "game" if game_slug else "all",
+        # 条目里的 provisional 就是「定级赛还没打完」，前端照这个标
+        "placement_rounds": PLACEMENT_ROUNDS,
+    }

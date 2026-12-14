@@ -21,6 +21,34 @@ from ..models.ladder import Ladder, LadderEntry
 DEFAULT_LADDER = "default"
 GAME_LADDER_PREFIX = "g:"
 
+# 定级赛：新 bot 在某个游戏榜上前 N 局只跟内置基线打，算初分。
+# 3 局是拿 manifest 的验证预算换来的经验值——斗地主一局约 40~70 手，
+# 3 局足够把初分拉开，又不会吃掉 10 次 runs 的一半。
+PLACEMENT_ROUNDS = 3
+
+
+def placement_state(game_slug: str, bot_id: str) -> dict:
+    """该 bot 在这个游戏榜上的定级进度（派生算，不落库，老数据自动生效）。"""
+    with SessionLocal() as session:
+        ladder = session.execute(
+            select(Ladder).where(Ladder.name == game_ladder_name(game_slug))
+        ).scalar_one_or_none()
+        played = 0
+        if ladder is not None:
+            entry = session.execute(
+                select(LadderEntry).where(
+                    LadderEntry.ladder_id == ladder.id, LadderEntry.bot_name == bot_id
+                )
+            ).scalar_one_or_none()
+            played = entry.matches_played if entry is not None else 0
+    played = min(played, PLACEMENT_ROUNDS)
+    return {
+        "required": PLACEMENT_ROUNDS,
+        "played": played,
+        "remaining": max(0, PLACEMENT_ROUNDS - played),
+        "provisional": played < PLACEMENT_ROUNDS,
+    }
+
 
 def game_ladder_name(game_slug: str) -> str:
     return f"{GAME_LADDER_PREFIX}{game_slug}"
@@ -175,6 +203,12 @@ def leaderboard(game_slug: str | None = None) -> list[dict]:
                     "draws": e.draws,
                     "played": e.matches_played,
                     "game_slug": game_slug,
+                    # 定级只针对挑战者自己的 bot（b_xxx）；内置基线没有初分一说
+                    "provisional": e.bot_name.startswith("b_") and (e.matches_played or 0) < PLACEMENT_ROUNDS,
+                    "placement_left": (
+                        max(0, PLACEMENT_ROUNDS - (e.matches_played or 0))
+                        if e.bot_name.startswith("b_") else 0
+                    ),
                 }
                 for _, e in rows
             ]
@@ -243,5 +277,10 @@ def game_ladder_maps() -> dict[str, dict[str, dict]]:
                 "draws": e.draws,
                 "played": e.matches_played,
                 "game_slug": slug,
+                "provisional": e.bot_name.startswith("b_") and (e.matches_played or 0) < PLACEMENT_ROUNDS,
+                "placement_left": (
+                    max(0, PLACEMENT_ROUNDS - (e.matches_played or 0))
+                    if e.bot_name.startswith("b_") else 0
+                ),
             }
     return out

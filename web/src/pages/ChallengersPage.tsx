@@ -450,6 +450,14 @@ export function ChallengersPage() {
                                         {b.is_primary && <span className="text-amber-400">★</span>}
                                         <span className="font-medium">{friendlyBotName(b.name)}</span>
                                         <span className="text-xs text-muted-foreground">第 {b.version} 版</span>
+                                        {b.provisional && (
+                                          <span
+                                            className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[10px] text-amber-400"
+                                            title="定级赛：前 3 局正式局只能打内置基线"
+                                          >
+                                            定级 {b.placement_left ? `剩 ${b.placement_left} 局` : '中'}
+                                          </span>
+                                        )}
                                       </div>
                                     </td>
                                     <td className="px-3 py-2 text-xs">

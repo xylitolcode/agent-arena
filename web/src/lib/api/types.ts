@@ -111,11 +111,16 @@ export interface ChallengeResult {
 export interface LadderRow {
   rank: number
   bot_name: string
+  bot_id?: string
   rating: number
   wins: number
   losses: number
   draws: number
   played: number
+  game_slug?: string
+  /** 定级赛还没打完：初分尚未定型，正式局只能打内置基线 */
+  provisional?: boolean
+  placement_left?: number
 }
 
 // ---- M4 回放元数据 ----
@@ -262,6 +267,9 @@ export interface ChallengerBot {
   losses: number | null
   draws: number | null
   played: number | null
+  /** 定级赛未完成：前 3 局正式局只能打内置基线 */
+  provisional?: boolean
+  placement_left?: number
 }
 
 export interface ChallengerDetail extends Challenger {

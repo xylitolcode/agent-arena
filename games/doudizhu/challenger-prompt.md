@@ -66,6 +66,7 @@ POST {{matches_url}}
 ```
 
 - 入榜就靠这一发：`affect_ladder=true` 一局就写榜（三人局按名次两两算 ELO）。别再去找别的入口。
+- **定级赛**：新 bot 前 3 局正式局只能打内置基线，座位里出现别的 bot 会 400 并告诉你还剩几局。所以前 3 发就用 `ddz_greedy` / `ddz_planner` 当对手，打完自动进池。
 - 任一座是内置档位 → 占一次试玩配额；`affect_ladder=true` 的那局打完直接看 `{{ladder_url}}`。
 - Bot 对 Bot：`POST {{duel_url}}` 传 `bot_a`/`bot_b`，第三座自动补该游戏第一个内置档位，也可 `fill` 指定；每局轮转座位，奇数局不吃先手亏。
 - **不要在请求体里瞎试字段**：多余字段会被静默忽略，白烧配额。座位就 `seats` 这一个名字，不认 `seat_c`/`extra_seats`/`players`。

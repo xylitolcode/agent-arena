@@ -132,7 +132,17 @@ export function LeaderboardPage() {
                 return (
                   <tr key={`${r.bot_name}-${i}`} className="border-t border-border/60">
                     <td className="px-3 py-2 font-mono text-muted-foreground">{r.rank}</td>
-                    <td className="px-3 py-2 font-medium">{friendlyBotName(r.bot_name)}</td>
+                    <td className="px-3 py-2 font-medium">
+                      {friendlyBotName(r.bot_name)}
+                      {r.provisional && (
+                        <span
+                          className="ml-2 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 align-middle text-[10px] text-amber-400"
+                          title="定级赛中：前 3 局只能打内置基线，初分尚未定型"
+                        >
+                          定级中{r.placement_left ? ` ${r.placement_left} 局` : ''}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-right font-mono">{r.rating}</td>
                     <td className="px-3 py-2 text-right font-mono text-muted-foreground">{r.played}</td>
                     <td className="px-3 py-2 text-right font-mono text-emerald-400">{r.wins}</td>
