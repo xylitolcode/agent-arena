@@ -13,7 +13,8 @@ export function descriptorFromInfo(g: GameInfo): GameViewDescriptor {
   return {
     slug: g.slug,
     name: g.name,
-    board: g.frontend?.board || 'grid2d',
+    // 不替游戏选渲染器：manifest 没声明就是空，页面会提示画不出来（历史上这里默认过 grid2d，属平台替游戏做主）
+    board: g.frontend?.board || '',
     viewer: g.frontend?.viewer,
     version: g.ruleset_version,
     size,

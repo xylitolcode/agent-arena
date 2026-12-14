@@ -168,6 +168,14 @@ export function createGameRenderer(descriptor: GameViewDescriptor): BoardRendere
 }
 
 /**
+ * 这局能不能画：声明了沙盘，或 board 名命中平台 fallback 表。
+ * 平台页开局的守卫只问这一句，不许自己拿 board 字面量判断——新游戏自带沙盘时 board 名可以是任意的。
+ */
+export function hasGameRenderer(descriptor: GameViewDescriptor): boolean {
+  return Boolean(descriptor.sandbox?.url) || Boolean(getBoard(descriptor.board))
+}
+
+/**
  * 解析 descriptor 实际渲染层的文案钩子：沙盘优先（与渲染选择保持一致），
  * 沙盘未声明 / 契约不符 / 加载失败则回落 board；都没有返回 undefined（平台用默认文案）。
  * 只读沙盘模块的静态 labels，不创建实例，代价可忽略（模块由浏览器缓存）。

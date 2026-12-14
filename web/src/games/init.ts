@@ -1,7 +1,7 @@
-import { gomokuBoard } from './boards/gomoku'
+import { gomokuBoard } from './boards/gomoku' // platform-decoupling-ok: 内置 fallback 渲染器（P3 降级后仅兜底）
 import { grid2dBoard } from './boards/grid2d'
 import { pokerBoard } from './boards/poker'
-import { doudizhuBoard } from './boards/doudizhu'
+import { doudizhuBoard } from './boards/doudizhu' // platform-decoupling-ok: 内置 fallback 渲染器（P3 降级后仅兜底）
 import { laneBoard } from './boards/lane'
 import { registerBoard } from './boards/registry'
 

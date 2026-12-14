@@ -6,6 +6,7 @@ import { getBoard } from '@/games/boards/registry'
 import { useDefaultGameSlug, useGameViewDescriptor } from '@/games/descriptor'
 import {
   adaptViewFrameLive,
+  hasGameRenderer,
   loadGameAdapt,
   loadGameLabels,
   type GameAdapt,
@@ -239,9 +240,10 @@ export function LivePage() {
   // 创建模式：描述与座位就绪后开一局新的再连上。
   const start = useCallback(() => {
     if (!descriptor || !seats) return
-    if (!getBoard(descriptor.board)) {
+    // 能不能画只问适配器：声明了沙盘，或 board 命中平台 fallback 表（新游戏的 board 名可以是任意值）
+    if (!hasGameRenderer(descriptor)) {
       setStatus('error')
-      setError(`未知渲染类型: ${descriptor.board}`)
+      setError(`这局画不出来：${descriptor.slug} 既没声明沙盘，board 也不认识（${descriptor.board || '空'}）`)
       return
     }
     resetBoardState()
@@ -330,6 +332,7 @@ export function LivePage() {
     }
   }, [descriptor])
 
+  // 仅文案/单位的 fallback 用（沙盘 labels 缺席时兜底），不参与渲染决策
   const board = useMemo(() => (descriptor ? getBoard(descriptor.board) : undefined), [descriptor])
   const scoreUnit = gameLabels?.score ?? board?.labels?.score ?? '得分'
   const actLabel = (a: string) => gameLabels?.action?.(a) ?? board?.actionLabel?.(a) ?? a
