@@ -202,6 +202,23 @@ export function create() {
 }
 ```
 
+**raw 帧归一（`adapt`，可选但推荐）**：后端推来的是 raw 帧（WS `state` 帧、回放的原始 turn），
+把它翻译成 `ViewFrame` 这步要认游戏字段（手牌、棋盘、车道），属于游戏知识，**归沙盘**。
+
+```js
+export const adapt = {
+  live(raw, ctx) {},      // raw WS 帧 → ViewFrame；认不出就 throw
+  replay(rawTurn, ctx) {},// 回放原始 turn → ViewFrame；同上
+}
+```
+
+- 平台取值链：**沙盘 `adapt` → `frontend.board` 的 `frameFrom*`（fallback）→ 「沙盘不可用」占位**。
+  沙盘没导出 `adapt`、或 `adapt` 抛错，都静默回落到 board，并在控制台留一条 warn。
+- `adapt.*` 必须是同步纯函数：不改 raw、不碰 DOM、不发请求；`ctx` 给 `{ gameSlug, gameVersion, seatCount }`。
+- 产出必须严格是上面的 `ViewFrame` 公共字段，游戏私有数据只进 `extra`；不许自造平台类型。
+- 这一项**不升契约版本**：仍是 `arena.sandbox@1`，`adapt` 缺省即回落到 board。
+  `arena.sandbox@2` 留给将来真要破兼容的时候（比如改成沙盘接管 WS 连接），现在不做。
+
 **统一 ViewFrame 只保证公共字段**，私有数据一律进 `extra`，平台把它当不透明对象原样转发：
 
 ```ts
@@ -229,6 +246,7 @@ type ViewFrame = {
 8. **后端内核同样不许认识游戏**：`control-plane/src/control_plane/` 里不许出现游戏 slug 字面量、`if slug == "xxx"` 分支、`from baseline_bots import ...` 这类游戏级 import、也不许有「某游戏专属字段」的特判（比如按 `food` 涨没涨去推「吃了豆」）。内核、内置基线、配置一律从 `games/<slug>/` 的 manifest 反射：`backend.kernel: "engine:GridFood"` 解析到包内 `engine.py`，`builtins[].handler: "bots:tier1_rule"` 解析到包内 `bots.py`。解析不到就抛 `LookupError` 转 400/500，**不许回退到某个内置游戏继续跑**——那种兜底只会把坏包藏起来。
    检查入口：`python scripts/check_backend_decoupling.py`（B1 slug 字面量 / B2 游戏级 import / B3 写死默认值 / B4 按 slug 分支 / B5 内置档位表后门；行内豁免 `# platform-decoupling-ok: 理由`）。
 9. **缺省入口由游戏声明，平台不点名**：客户端不传 `game_slug` 时用 `backend.default_entry: true` 的那个包；平台代码里不许写 `game_slug: str = "grid-forage"` 这种默认值。多个包都声明时取 slug 排序第一个并在启动时告警，一个都没声明就取第一个 active 的（同协议优先）。
+10. **raw → ViewFrame 的翻译归沙盘**：沙盘导出 `adapt.live/replay` 就优先用；`frontend.board` 里的 `frameFromLiveState/frameFromReplayTurn` 只作 fallback，不许往里加新的游戏分支。新增游戏必须自己带 `adapt`，平台侧一行不改。
 
 ### 迁移路径（存量已漂，分三步收）
 
