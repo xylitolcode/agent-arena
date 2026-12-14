@@ -53,7 +53,7 @@ export interface AdaptCtx {
 
 /**
  * 沙盘可选顶层导出 `adapt`：把 raw WS / 回放 turn 归一成 ViewFrame 的游戏知识归游戏包。
- * 认不出就 throw，加载器 catch 后回落 board.frameFrom*（fallback）。
+ * 认不出就 throw：加载器 catch 后尝试 board 兜底；P4 起内置 board 已删 frameFrom* 副本，最终由页面占位兜底。
  * adapt 缺省 = 行为零变化，走 board。
  */
 export interface GameAdapt {
@@ -237,7 +237,7 @@ export async function loadGameAdapt(descriptor: GameViewDescriptor): Promise<Gam
 }
 
 /**
- * raw WS 帧 → ViewFrame：沙盘 adapt.live 优先，其次 board.frameFromLiveState（fallback）。
+ * raw WS 帧 → ViewFrame：沙盘 adapt.live 优先；个别老 board 若仍实现 frameFromLiveState 则兜底（P4 后内置板已无此副本）。
  * adapt 抛错静默回落 + warn，页面不白屏。
  */
 export function adaptViewFrameLive(
@@ -249,19 +249,19 @@ export function adaptViewFrameLive(
     try {
       return adapt.live(raw, buildAdaptCtx(descriptor))
     } catch (err) {
-      console.warn(`[sandbox] ${descriptor.slug} adapt.live 失败，回落 board.frameFromLiveState`, err)
+      console.warn(`[sandbox] ${descriptor.slug} adapt.live 失败，尝试 board 兜底（P4 后内置板不再归一）`, err)
     }
   }
   const board = getBoard(descriptor.board)
   if (!board) return null
   try {
-    return board.frameFromLiveState(raw, descriptor.size)
+    return board.frameFromLiveState ? board.frameFromLiveState(raw, descriptor.size) : null
   } catch {
     return null
   }
 }
 
-/** 回放 turn → ViewFrame：沙盘 adapt.replay 优先，其次 board.frameFromReplayTurn（fallback）。 */
+/** 回放 turn → ViewFrame：沙盘 adapt.replay 优先；个别老 board 若仍实现 frameFromReplayTurn 则兜底（P4 后内置板已无此副本）。 */
 export function adaptViewFrameReplay(
   descriptor: GameViewDescriptor,
   turn: ReplayTurn,
@@ -271,13 +271,13 @@ export function adaptViewFrameReplay(
     try {
       return adapt.replay(turn, buildAdaptCtx(descriptor))
     } catch (err) {
-      console.warn(`[sandbox] ${descriptor.slug} adapt.replay 失败，回落 board.frameFromReplayTurn`, err)
+      console.warn(`[sandbox] ${descriptor.slug} adapt.replay 失败，尝试 board 兜底（P4 后内置板不再归一）`, err)
     }
   }
   const board = getBoard(descriptor.board)
   if (!board) return null
   try {
-    return board.frameFromReplayTurn(turn, descriptor.size)
+    return board.frameFromReplayTurn ? board.frameFromReplayTurn(turn, descriptor.size) : null
   } catch {
     return null
   }

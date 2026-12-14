@@ -1,5 +1,3 @@
-import type { LiveStateFrame } from '@/lib/api/types'
-import type { ReplayTurn } from '@/types'
 import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '../types'
 
 const TARGET_PX = 352
@@ -106,44 +104,9 @@ class Grid2DRenderer implements BoardRenderer {
   }
 }
 
-type VisiblePlayer = { seat: number; pos: [number, number]; score?: number }
-type VisibleShape = {
-  players?: VisiblePlayer[]
-  food?: [number, number][]
-  pos?: [number, number] // 兼容单座视角帧（早期格式）
-}
-
-function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
-  const players: ViewFrame['players'] = []
-  let food: [number, number][] = []
-  for (const o of turn.obs ?? []) {
-    const v = o.visible as VisibleShape
-    if (v.players && v.players.length > 0 && players.length === 0) {
-      for (const p of v.players) {
-        players.push({ seat: p.seat, pos: [p.pos[0], p.pos[1]], score: p.score })
-      }
-    } else if (v.pos) {
-      players.push({ seat: o.seat, pos: v.pos })
-    }
-    if (v.food && food.length === 0) food = v.food
-  }
-  return { size, players, food }
-}
-
-// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
-function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
-  return {
-    size,
-    players: frame.players.map((p) => ({ seat: p.seat, pos: [p.pos[0], p.pos[1]], score: p.score })),
-    food: frame.food.map((f) => [f[0], f[1]] as [number, number]),
-  }
-}
-
 export const grid2dBoard: BoardType = {
   board: 'grid2d',
   createRenderer: () => new Grid2DRenderer(),
-  frameFromLiveState,
-  frameFromReplayTurn,
   actionLabel: (a) => GRID_ACTION_LABEL[a] ?? a,
   labels: { score: '得分' },
 }

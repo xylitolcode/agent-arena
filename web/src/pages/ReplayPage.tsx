@@ -109,7 +109,7 @@ export function ReplayPage() {
     if (playing && index >= total - 1) setPlaying(false)
   }, [playing, index, total])
 
-  // 沙盘 adapt（可选）：优先沙盘自带 replay 归一，回落 board.frameFromReplayTurn（fallback）。
+  // 沙盘 adapt（可选）：优先沙盘自带 replay 归一；无 adapt/失败则由页面占位兜底（P4 已删 board.frameFrom* 副本）。
   const [gameAdapt, setGameAdapt] = useState<GameAdapt | null>(null)
   useEffect(() => {
     let disposed = false

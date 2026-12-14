@@ -9,7 +9,7 @@
   EVENT     平台层写后端英文事件的正则翻译
   BOTID     平台层硬编码档位 / 内置 bot id
   BOARD     平台页按 board 字面量分支（board === 'poker' 这类）
-  FRAME-FB  board.frameFrom* 里出现游戏专属字段（TASK-112：应写沙盘 adapt；存量 fallback 白名单不报）
+  FRAME-FB  board.frameFrom* 里出现游戏专属字段（归一应写沙盘 adapt；P4 后内置板已无 frameFrom* 副本）
   ADAPT     沙盘导出了 adapt 但缺 live/replay，或函数体带 await/DOM/请求等副作用（TASK-113，只提示不拦）
 
 豁免：行内加注释 `// platform-decoupling-ok: 理由` 可放行该行。
@@ -61,9 +61,6 @@ BOARD_FRAME_FIELD = re.compile(
     r"\b(hand|hands|cards|bottom|last_play|to_act|street_name|win_line|last_move|"
     r"heroes|structures|landlord|role|cards_left|played|bid|mult|moba|poker|ddz)\b"
 )
-# 存量 fallback 渲染器（逻辑已迁 games/<slug>/sandbox 的 adapt，这些保留兜底副本，不算新增耦合）
-BOARD_FRAME_BASELINE = {"grid2d.ts", "gomoku.ts", "poker.ts", "doudizhu.ts", "lane.ts"}
-
 # TASK-113: 沙盘一旦导出 adapt，就该是 live+replay 双通道、且同步纯函数。只提示，不算耦合违规。
 ADAPT_DECL = re.compile(r"export\s+const\s+adapt\s*=\s*\{")
 ADAPT_KEY = re.compile(r"^\s*(live|replay)\s*(?:\(|:)", re.M)
@@ -149,11 +146,9 @@ def main() -> int:
             if EXEMPT not in line:
                 findings.append(("FRAME", "web/src/games/types.ts", ln, line[:140], "公共 ViewFrame 吸收游戏专属字段"))
 
-    # TASK-112：新 board 文件不许再往 frameFrom* 里塞游戏字段（归一写沙盘 adapt）；存量 fallback 在白名单。
+    # TASK-112/P4：board 不再保留 frameFrom* 归一副本（都搬去沙盘 adapt）；任何 board 出现游戏字段都算耦合。
     if BOARD_DIR.is_dir():
         for p in sorted(BOARD_DIR.glob("*.ts")):
-            if p.name in BOARD_FRAME_BASELINE:
-                continue
             try:
                 lines = p.read_text(encoding="utf-8").splitlines()
             except UnicodeDecodeError:
@@ -179,7 +174,9 @@ def main() -> int:
                 src = p.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 continue
-            m = ADAPT_DECL.search(src)
+            # 先抹掉行注释再找声明：沙盘文件头部常把契约写成注释（`// ... export const adapt = { live, replay }`）
+            cleaned = re.sub(r"(?m)^\s*//.*$", lambda mm: " " * len(mm.group(0)), src)
+            m = ADAPT_DECL.search(cleaned)
             if not m:
                 continue
             rel = p.relative_to(ROOT).as_posix()
@@ -194,7 +191,7 @@ def main() -> int:
                     if depth == 0:
                         end = j
                         break
-            body = src[m.start(): end + 1]
+            body = cleaned[m.start(): end + 1]
             keys = set(ADAPT_KEY.findall(body))
             for missing in ("live", "replay"):
                 if missing not in keys:

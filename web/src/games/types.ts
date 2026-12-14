@@ -64,8 +64,9 @@ export interface BoardLabels {
 export interface BoardType {
   board: string
   createRenderer(): BoardRenderer
-  frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame
-  frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame
+  /** @deprecated P4：归一逻辑已搬进沙盘 adapt，board 只留渲染兜底；frameFrom* 可缺省。 */
+  frameFromLiveState?(frame: LiveStateFrame, size: number): ViewFrame
+  frameFromReplayTurn?(turn: ReplayTurn, size: number): ViewFrame
   /**
    * 本 board 动作码 → 中文显示名（缺省原样显示动作码）。
    * 游戏专属招式文案属于「沙盘/渲染层」，不要写进平台页（LivePage），否则新增游戏要改平台。

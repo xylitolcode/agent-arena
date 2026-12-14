@@ -1,5 +1,3 @@
-import type { LiveStateFrame } from '@/lib/api/types'
-import type { ReplayTurn } from '@/types'
 import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '../types'
 
 const TARGET_PX = 352
@@ -134,43 +132,7 @@ class GomokuRenderer implements BoardRenderer {
   }
 }
 
-type GomokuVisible = {
-  size?: number
-  board?: string[]
-  last_move?: [number, number] | null
-  win_line?: [number, number][]
-  turn?: number
-}
-
-function frameFromVisible(v: GomokuVisible | undefined, fallbackSize: number): ViewFrame {
-  const size = Number(v?.size) > 0 ? Number(v?.size) : fallbackSize
-  return {
-    size,
-    players: [],
-    food: [],
-    board: v?.board?.length ? v.board : emptyBoard(size),
-    lastMove: v?.last_move ?? null,
-    winLine: v?.win_line ?? [],
-    turn: v?.turn,
-  }
-}
-
-function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
-  for (const o of turn.obs ?? []) {
-    const v = o.visible as GomokuVisible
-    if (v?.board?.length) return frameFromVisible(v, size)
-  }
-  return frameFromVisible(undefined, size)
-}
-
-// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
-function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
-  return frameFromVisible(frame, size)
-}
-
 export const gomokuBoard: BoardType = {
   board: 'gomoku',
   createRenderer: () => new GomokuRenderer(),
-  frameFromLiveState,
-  frameFromReplayTurn,
 }

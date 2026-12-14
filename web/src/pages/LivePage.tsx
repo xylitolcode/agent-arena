@@ -295,7 +295,7 @@ export function LivePage() {
     }
   }, [sessionParam, descriptor, seats, start, stopConn])
 
-  // 沙盘 adapt（可选顶层导出）：优先用沙盘自带 raw→ViewFrame 归一，回落 board.frameFrom*（fallback）。
+  // 沙盘 adapt（可选顶层导出）：优先用沙盘自带 raw→ViewFrame 归一；无 adapt/失败则由页面占位兜底（P4 已删 board.frameFrom* 副本）。
   const [gameAdapt, setGameAdapt] = useState<GameAdapt | null>(null)
   useEffect(() => {
     let disposed = false

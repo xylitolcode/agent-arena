@@ -1,5 +1,3 @@
-import type { LiveStateFrame } from '@/lib/api/types'
-import type { ReplayTurn } from '@/types'
 import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '../types'
 import type { DdzFrame } from './frames'
 
@@ -263,96 +261,8 @@ class DdzRenderer implements BoardRenderer {
   }
 }
 
-// ---- 帧归一 ---------------------------------------------------------------
-
-interface DdzSeatRaw {
-  seat?: number
-  role?: string
-  cards_left?: number
-  played?: number
-  score?: number
-}
-
-interface DdzVisible {
-  phase?: string
-  hand_no?: number
-  landlord?: number
-  base?: number
-  mult?: number
-  bid?: number
-  to_act?: number | null
-  bottom?: string[]
-  players?: DdzSeatRaw[]
-  last_play?: { seat?: number; cards?: string[]; type?: string } | null
-  last_result?: { winners?: number[]; label?: string; deltas?: number[]; mult?: number } | null
-}
-
-function build(
-  v: DdzVisible | undefined,
-  hands: Record<number, string[]>,
-  you: number,
-  size: number,
-): ViewFrame {
-  const seats = (v?.players ?? []).map((p, i) => ({
-    seat: typeof p.seat === 'number' ? p.seat : i,
-    role: p.role ?? '',
-    cardsLeft: Number(p.cards_left ?? 0),
-    played: Number(p.played ?? 0),
-    score: Number(p.score ?? 0),
-  }))
-  const ddz: DdzFrame = {
-    phase: v?.phase ?? '',
-    handNo: Number(v?.hand_no ?? NaN),
-    landlord: typeof v?.landlord === 'number' ? v.landlord : -1,
-    base: Number(v?.base ?? 0),
-    mult: Number(v?.mult ?? 1),
-    bid: Number(v?.bid ?? 0),
-    toAct: typeof v?.to_act === 'number' ? v.to_act : null,
-    bottom: v?.bottom ?? [],
-    seats,
-    lastPlay: v?.last_play
-      ? {
-          seat: Number(v.last_play.seat ?? -1),
-          cards: v.last_play.cards ?? [],
-          type: v.last_play.type ?? '',
-        }
-      : null,
-    lastResult: v?.last_result ?? null,
-    hands,
-    you,
-  }
-  return { size, players: [], food: [], extra: { ddz } }
-}
-
-// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
-function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
-  const priv = (frame as unknown as { private?: { seat?: number; hand?: string[] } }).private
-  const you = Number(priv?.seat ?? frame.you ?? 0)
-  const hands: Record<number, string[]> = {}
-  if (priv?.hand?.length) hands[you] = priv.hand
-  return build(frame as unknown as DdzVisible, hands, you, size)
-}
-
-function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
-  // 回放里每个座位都有一份自己视角的 obs：visible 相同、private 各不相同，
-  // 合起来就是上帝视角（三家手牌都能看）。
-  const hands: Record<number, string[]> = {}
-  let visible: DdzVisible | undefined
-  let you = 0
-  for (const o of turn.obs ?? []) {
-    const p = (o as unknown as { private?: { seat?: number; hand?: string[] } }).private
-    if (p?.seat != null) you = Number(p.seat)
-    if (p?.hand?.length) hands[Number(p.seat ?? o.seat)] = p.hand
-    const v = o.visible as DdzVisible | undefined
-    if (!visible && v?.players?.length) visible = v
-  }
-  return build(visible, hands, you, size)
-}
-
 export const doudizhuBoard: BoardType = {
   board: 'doudizhu',
   createRenderer: () => new DdzRenderer(),
-  frameFromLiveState,
-  frameFromReplayTurn,
   actionLabel: ddzActionLabel,
 }

@@ -212,11 +212,11 @@ export const adapt = {
 }
 ```
 
-- 平台取值链：**沙盘 `adapt` → `frontend.board` 的 `frameFrom*`（fallback）→ 「沙盘不可用」占位**。
-  沙盘没导出 `adapt`、或 `adapt` 抛错，都静默回落到 board，并在控制台留一条 warn。
+- 平台取值链（P4 后）：**沙盘 `adapt` → 「沙盘不可用」占位**。`board` 里不再有 `frameFrom*` 归一副本（都搬进了沙盘 `adapt`）。
+  沙盘没导出 `adapt`、或 `adapt` 抛错，都拿不到帧，页面显示占位并在控制台留一条 warn；交互游戏必须自带 `adapt` 才能画出来。
 - `adapt.*` 必须是同步纯函数：不改 raw、不碰 DOM、不发请求；`ctx` 给 `{ gameSlug, gameVersion, seatCount, size }`（`size` = `descriptor.size`，网格/棋盘类归一时要用，其余游戏可忽略）。
 - 产出必须严格是上面的 `ViewFrame` 公共字段，游戏私有数据只进 `extra`；不许自造平台类型。
-- 这一项**不升契约版本**：仍是 `arena.sandbox@1`，`adapt` 缺省即回落到 board。
+- 这一项**不升契约版本**：仍是 `arena.sandbox@1`；`adapt` 缺省就没有帧（占位），板子只留渲染器兜底。
   `arena.sandbox@2` 留给将来真要破兼容的时候（比如改成沙盘接管 WS 连接），现在不做。
 
 **统一 ViewFrame**（以 `web/src/games/types.ts` 为准，平台只保证这几个字段，私有数据一律进 `extra`）：
@@ -256,13 +256,14 @@ interface ViewFrame {
 8. **后端内核同样不许认识游戏**：`control-plane/src/control_plane/` 里不许出现游戏 slug 字面量、`if slug == "xxx"` 分支、`from baseline_bots import ...` 这类游戏级 import、也不许有「某游戏专属字段」的特判（比如按 `food` 涨没涨去推「吃了豆」）。内核、内置基线、配置一律从 `games/<slug>/` 的 manifest 反射：`backend.kernel: "engine:GridFood"` 解析到包内 `engine.py`，`builtins[].handler: "bots:tier1_rule"` 解析到包内 `bots.py`。解析不到就抛 `LookupError` 转 400/500，**不许回退到某个内置游戏继续跑**——那种兜底只会把坏包藏起来。
    检查入口：`python scripts/check_backend_decoupling.py`（B1 slug 字面量 / B2 游戏级 import / B3 写死默认值 / B4 按 slug 分支 / B5 内置档位表后门；行内豁免 `# platform-decoupling-ok: 理由`）。
 9. **缺省入口由游戏声明，平台不点名**：客户端不传 `game_slug` 时用 `backend.default_entry: true` 的那个包；平台代码里不许写 `game_slug: str = "grid-forage"` 这种默认值。多个包都声明时取 slug 排序第一个并在启动时告警，一个都没声明就取第一个 active 的（同协议优先）。
-10. **raw → ViewFrame 的翻译归沙盘**：沙盘导出 `adapt.live/replay` 就优先用；`frontend.board` 里的 `frameFromLiveState/frameFromReplayTurn` 只作 fallback，不许往里加新的游戏分支。新增游戏必须自己带 `adapt`，平台侧一行不改。
+10. **raw → ViewFrame 的翻译只归沙盘**：沙盘导出 `adapt.live/replay` 就用它；`board` 里**不再保留** `frameFromLiveState/frameFromReplayTurn` 归一副本（P4 已删，白名单清空）。新增交互游戏必须自带 `adapt`，平台侧一行不改；缺了 `adapt` 就没有帧、画面占位。
 
-### 迁移路径（存量已漂，分三步收）
+### 迁移路径（存量已漂，分四步收）
 
 - **P1 清污**：把 `LivePage` 的 `ACTION_LABEL`、`labels.ts` 的 `translateEvent` / `BOT_NAMES` 收回沙盘 `labels` 接口；平台只留兜底。目标：检查脚本为绿，行为不变。
 - **P2 试点**：后端放行 `frontend.sandbox`，挑一款（`lane-clash` 或 `grid-forage`）把沙盘搬进游戏包，验证动态加载、回放 seek、观战 patch 三条路径。
 - **P3 降级**：`web/src/games/boards/*` 整体降级为 fallback，`init.ts` 的静态注册只服务 fallback，不再作为新增游戏的正路。
+- **P4 收尾**：删掉 5 个 board 里残留的 `frameFromLiveState/frameFromReplayTurn`（adapt 的完整副本），白名单清空；board 只剩 `createRenderer` 渲染兜底，raw→ViewFrame 归一唯一来源是沙盘 `adapt`。
 
 > 历史教训：MSG-010 已约定「后端包 + 前端独立插件包 `GamePlugin(meta + createRenderer)`」，
 > 实做却退回成「平台内 board 类型库 + 共享 ViewFrame 塞游戏字段」，规范只写在注释里没人拦。
@@ -390,13 +391,13 @@ class GameKernel(Protocol):
 2. 实现内核类，填满六方法；先在目录内跑自带 `selftest_*.py` 冒烟，校验 seed 复现与终局结算。
 3. 写 `manifest.json`：填 backend（星级、限时、kernel 引用、actions、builtins）与 frontend（cover/tagline/colors/board/viewer）。
 4. 放主图到 `assets/`，路径写进 `frontend.cover`。
-5. （推荐）沙盘自己写：`games/<slug>/sandbox/index.js` 实现 `arena.sandbox@1`，写进 `frontend.sandbox`；不写则回落 `frontend.board` 的内置渲染器。
+5. 沙盘自己写：`games/<slug>/sandbox/index.js` 实现 `arena.sandbox@1`（含 `adapt.live/replay`），写进 `frontend.sandbox`；P4 后 board 不再有 raw→ViewFrame 归一，不带沙盘 `adapt` 的交互游戏画不出来（内置 board 渲染器只是渲染兜底）。
 6. 丢进 `games/` 后由扫描器自动注册，无需手改注册表；启动时看日志确认未被跳过。
 7. 用 `GET /api/games` 确认清单出现，`GET /api/opponents?game=<slug>` 确认 builtins，`GET /api/games/<slug>/cover` 确认主图 200。
 8. 跑 `python scripts/check_platform_decoupling.py`；这次上架若动过平台层文件，就是不合规，回去改沙盘。
 9. 跑 `python scripts/check_game_meta.py`：体检 manifest 与包内真实文件是否对得上（kernel/judge/handler 能否解析、提示词在不在、actions 与 action_schema 是否一致、插槽与协议是否自洽、沙盘 entry/assets 是否存在）。**错误必须清零**，告警逐条看一眼。
 10. 跑 `python scripts/check_backend_decoupling.py`：确认这次上架没往平台内核里塞游戏知识（slug 字面量、按游戏分支、写死默认值、平台内置档位表）。只在 `games/<slug>/` 里长东西，这个脚本就该是绿的。
-11. 沙盘导了 `adapt` 的，再跑一次 `python scripts/check_platform_decoupling.py` 看「提示」段：`ADAPT-MISS`（缺 `live` 或 `replay`，另一条通道会回落 board）和 `ADAPT-SE`（函数体里出现 `await`/`document`/`fetch` 等副作用，违反同步纯函数）。这两条只提示不算违规，但基本都该修——`live`/`replay` 只写了一头，等于线上和回放画出来不一样。
+11. 沙盘导了 `adapt` 的，再跑一次 `python scripts/check_platform_decoupling.py` 看「提示」段：`ADAPT-MISS`（缺 `live` 或 `replay`，另一条通道没帧、画面不全）和 `ADAPT-SE`（函数体里出现 `await`/`document`/`fetch` 等副作用，违反同步纯函数）。这两条只提示不算违规，但基本都该修——`live`/`replay` 只写了一头，等于线上和回放画出来不一样。
 
 ## 自检清单（上架前逐项过）
 

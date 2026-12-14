@@ -1,5 +1,3 @@
-import type { LiveStateFrame } from '@/lib/api/types'
-import type { ReplayTurn } from '@/types'
 import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '../types'
 import type { PokerFrame } from './frames'
 
@@ -302,98 +300,9 @@ class PokerRenderer implements BoardRenderer {
   }
 }
 
-// ---- 帧归一 ---------------------------------------------------------------
-
-interface PokerSeatRaw {
-  seat: number
-  stack?: number
-  bet?: number
-  total?: number
-  folded?: boolean
-  allin?: boolean
-  cards?: string[]
-  score?: number
-}
-
-interface PokerVisible {
-  board?: string[]
-  pot?: number
-  street?: number
-  street_name?: string
-  hand_no?: number
-  button?: number
-  to_act?: number | null
-  players?: PokerSeatRaw[]
-  last_result?: {
-    label?: string
-    winners?: number[]
-    deltas?: number[]
-    board?: string[]
-  } | null
-}
-
-function baseFrame(v: PokerVisible | undefined, size: number): ViewFrame {
-  const seats = (v?.players ?? []).map((p, i) => ({
-    seat: typeof p.seat === 'number' ? p.seat : i,
-    stack: Number(p.stack ?? p.score ?? 0),
-    bet: Number(p.bet ?? 0),
-    folded: Boolean(p.folded),
-    allin: Boolean(p.allin),
-    cards: p.cards ?? [],
-  }))
-  const poker: PokerFrame = {
-    board: v?.board ?? [],
-    pot: Number(v?.pot ?? 0),
-    street: Number(v?.street ?? 0),
-    streetName: v?.street_name ?? '',
-    handNo: Number(v?.hand_no ?? NaN),
-    button: typeof v?.button === 'number' ? v.button : -1,
-    toAct: typeof v?.to_act === 'number' ? v.to_act : null,
-    seats,
-    lastResult: v?.last_result ?? null,
-  }
-  return { size, players: [], food: [], extra: { poker } }
-}
-
-// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
-function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
-  const f = baseFrame(frame as unknown as PokerVisible, size)
-  // 自己坐的座位：服务端把底牌放在帧顶层的 private
-  const priv = (frame as unknown as { private?: { seat?: number; hole?: string[] } }).private
-  const pk = f.extra?.poker as PokerFrame | undefined
-  if (pk && priv?.hole?.length) {
-    const seat = Number(priv.seat ?? frame.you ?? 0)
-    const s = pk.seats.find((x) => x.seat === seat)
-    if (s && s.cards.length === 0) s.cards = priv.hole
-  }
-  return f
-}
-
-function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
-  // 回放里每个座位都有自己视角的 obs（含 private 底牌），拼起来就是「上帝视角」
-  const holes: Record<number, string[]> = {}
-  let visible: PokerVisible | undefined
-  for (const o of turn.obs ?? []) {
-    const v = o.visible as PokerVisible | undefined
-    if (!visible && v?.players?.length) visible = v
-    const p = (o as unknown as { private?: { hole?: string[] } }).private
-    if (p?.hole?.length) holes[o.seat] = p.hole
-  }
-  const f = baseFrame(visible, size)
-  const pk = f.extra?.poker as PokerFrame | undefined
-  if (pk) {
-    for (const s of pk.seats) {
-      if (s.cards.length === 0 && holes[s.seat]) s.cards = holes[s.seat]
-    }
-  }
-  return f
-}
-
 export const pokerBoard: BoardType = {
   board: 'poker',
   createRenderer: () => new PokerRenderer(),
-  frameFromLiveState,
-  frameFromReplayTurn,
   actionLabel: (a) => POKER_ACTION_LABEL[a] ?? a,
   labels: { score: '筹码' },
 }

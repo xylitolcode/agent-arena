@@ -57,8 +57,8 @@ web/
 平台层（`src/pages`、`src/lib`、`src/components`、`src/games/types.ts`）不得出现具体游戏知识（游戏 slug、档位 id、后端事件正则、游戏专属 frame 顶层字段）。游戏专属渲染与文案放这些地方：
 
 - 游戏自带沙盘：`games/<slug>/sandbox/`（`manifest.frontend.sandbox`，平台动态 import，不参与编译）；
-- 沙盘可选顶层导出 `adapt.live` / `adapt.replay`（`arena.sandbox@1`）：把 raw WS 帧 / 回放 turn 归一成 ViewFrame 的**归一逻辑**归沙盘。平台取值链 = 沙盘 `adapt` → `board.frameFrom*`（fallback）→「沙盘不可用」；adapt 没导出或抛错静默回落 + warn，页面不白屏。存量 `board.frameFrom*` 仅作降级兜底，不再新增游戏分支。
-- 内置回退渲染器：`src/games/boards/*`（**仅 fallback**，新增游戏不要再往这里加）；
+- 沙盘可选顶层导出 `adapt.live` / `adapt.replay`（`arena.sandbox@1`）：把 raw WS 帧 / 回放 turn 归一成 ViewFrame 的**归一逻辑**归沙盘。平台取值链（P4 后）= 沙盘 `adapt` →「沙盘不可用」；adapt 没导出或抛错就没帧、画面占位 + warn。5 个内置 board 的 `frameFrom*` 归一副本已在 P4 删除，白名单清空。
+- 内置回退渲染器：`src/games/boards/*`（**仅渲染兜底**，不再含 raw→ViewFrame 归一，新增游戏不要再往这里加）；
 - 渲染层文案：`src/games/boards/labels.ts`（bot 名 / 事件翻译）；游戏帧类型：`src/games/boards/frames.ts`。
 
 个别确需放行的行，加行内注释：`// platform-decoupling-ok: 理由`。详见 `GAME-DEV.md`「平台插槽与沙盘归属（硬约束）」。

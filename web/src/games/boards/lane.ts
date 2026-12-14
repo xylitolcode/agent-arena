@@ -1,9 +1,6 @@
-import type { LiveStateFrame } from '@/lib/api/types'
-import type { ReplayTurn } from '@/types'
 import type { BoardRenderOptions, BoardRenderer, BoardType, ViewFrame } from '../types'
-import type { MobaFrame, MobaHeroView, MobaStructureView } from './frames'
+import type { MobaFrame } from './frames'
 
-const DEFAULT_LENGTH = 21
 // 【fallback 渲染器】仅在游戏未声明 sandbox 或沙盘加载失败时由平台回落使用；
 // 新增游戏应自带 games/<slug>/sandbox/，不要再往这里加游戏专属逻辑。
 const TEAM_COLOR = ['#38bdf8', '#fb7185']
@@ -15,55 +12,6 @@ const LANE_ACTION_LABEL: Record<string, string> = {
   RETREAT: '后撤',
   ATTACK: '攻击',
   STAY: '过',
-}
-
-type MobaVisible = {
-  length?: number
-  tick?: number
-  max_ticks?: number
-  heroes?: {
-    seat: number
-    team: number
-    pos: number
-    hp: number
-    max_hp: number
-    alive?: boolean
-    respawn_in?: number
-    damage?: number
-  }[]
-  structures?: { team: number; kind: string; pos: number; hp: number; max_hp: number }[]
-  winner_team?: string | number | null
-}
-
-function toFrame(v: MobaVisible | undefined): MobaFrame | null {
-  if (!v?.heroes?.length) return null
-  const length = Number(v.length) > 1 ? Number(v.length) : DEFAULT_LENGTH
-  const heroes: MobaHeroView[] = v.heroes.map((h) => ({
-    seat: Number(h.seat),
-    team: Number(h.team) || 0,
-    pos: Number(h.pos) || 0,
-    hp: Number(h.hp) || 0,
-    maxHp: Number(h.max_hp) || 100,
-    alive: h.alive ?? Number(h.hp) > 0,
-    respawnIn: Number(h.respawn_in) || 0,
-    damage: Number(h.damage) || 0,
-  }))
-  const structures: MobaStructureView[] = (v.structures ?? []).map((s) => ({
-    team: Number(s.team) || 0,
-    kind: s.kind === 'base' ? 'base' : 'tower',
-    pos: Number(s.pos) || 0,
-    hp: Number(s.hp) || 0,
-    maxHp: Number(s.max_hp) || 1,
-  }))
-  const winner = v.winner_team
-  return {
-    length,
-    tick: Number(v.tick) || 0,
-    maxTicks: Number(v.max_ticks) || 0,
-    heroes,
-    structures,
-    winnerTeam: winner === null || winner === undefined || winner === '' ? null : Number(winner),
-  }
 }
 
 function esc(text: string): string {
@@ -201,25 +149,9 @@ class LaneRenderer implements BoardRenderer {
   }
 }
 
-// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
-function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
-  const moba = toFrame(frame as unknown as MobaVisible)
-  return { size, players: [], food: [], extra: { moba: moba ?? undefined } }
-}
-
-function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
-  for (const o of turn.obs ?? []) {
-    const moba = toFrame(o.visible as unknown as MobaVisible)
-    if (moba) return { size, players: [], food: [], extra: { moba } }
-  }
-  return { size, players: [], food: [] }
-}
-
 export const laneBoard: BoardType = {
   board: 'lane',
   createRenderer: () => new LaneRenderer(),
-  frameFromLiveState,
-  frameFromReplayTurn,
   actionLabel: (a) => LANE_ACTION_LABEL[a] ?? a,
   labels: { score: '得分' },
 }
