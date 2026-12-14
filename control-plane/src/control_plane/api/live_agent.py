@@ -50,6 +50,14 @@ class ActionRequest(BaseModel):
     action: str
 
 
+def _agent_live_games() -> list[str]:
+    """当前开放 agent 在线对战的游戏（manifest backend.agent_live=true）。"""
+    return [
+        g["slug"] for g in registry.list_games()
+        if (m := registry.get_manifest(g["slug"])) is not None and m.backend.agent_live
+    ]
+
+
 def _room_of(session_id: str, owner: str) -> live_room.LiveRoom:
     room = live_room.get_room(session_id)
     if room is None:
@@ -79,6 +87,13 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
         raise HTTPException(status_code=400, detail=f"未知游戏: {req.game_slug}")
     if getattr(m, "protocol", "interactive") != "interactive":
         raise HTTPException(status_code=400, detail="这个游戏是提交评测型，没有在线对战通道")
+    if not m.backend.agent_live:
+        raise HTTPException(status_code=400, detail={
+            "message": "该游戏未开放 agent 在线对战",
+            "game_slug": req.game_slug,
+            "why": "交互轮数太多，按游戏单独开放；改 games/<slug>/manifest.json 的 backend.agent_live 来开",
+            "live_games": [s for s in _agent_live_games()],
+        })
     if req.seat_index not in (0, 1):
         raise HTTPException(status_code=400, detail="seat_index 只能是 0 或 1")
 

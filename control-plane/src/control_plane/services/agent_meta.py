@@ -72,13 +72,15 @@ def capabilities() -> dict:
                 "source_private": True,
             }
         live = None
-        if protocol == "interactive":
+        agent_live = bool(m.backend.agent_live) if m else False
+        if protocol == "interactive" and agent_live:
             live = {
                 "create_url": "/api/agent/live/sessions",
                 "turn_url": "/api/agent/live/sessions/{session_id}/turn",
                 "action_url": "/api/agent/live/sessions/{session_id}/actions",
                 "opponents": baselines,
                 "one_session_per_owner": True,
+                "prompt_url": f"/api/agent/games/{g['slug']}/live-prompt",
                 "howto": "POST create 开局 → 轮询 turn 直到 awaiting_you=true → POST actions；"
                          "终局看 finished/end，回放 /api/replays/{session_id}/content",
             }
@@ -97,6 +99,7 @@ def capabilities() -> dict:
             "action_schema": act if protocol == "interactive" else None,
             "baseline_opponents": baselines,
             "submit": submit,
+            "agent_live": agent_live,
             "live": live,
         })
     return {"games": games, "guide": "/api/agent/docs/write-a-bot"}

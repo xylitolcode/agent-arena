@@ -6,6 +6,12 @@ import type {
   ChallengeRequest,
   ChallengeResult,
   CreateLiveSessionRequest,
+  EvalLeaderboardEntry,
+  EvalProblem,
+  EvalSubmission,
+  EvalSubmissionSource,
+  EvalSubmitRequest,
+  EvalTrialResult,
   GameInfo,
   HealthStatus,
   LadderRow,
@@ -126,5 +132,41 @@ export class HttpApi implements ApiClient {
 
   getChallengerPrompt(slug: string): Promise<ChallengerPrompt> {
     return request<ChallengerPrompt>(`/api/agent/games/${encodeURIComponent(slug)}/challenger-prompt`)
+  }
+
+  /** 在线对战接入提示词；只有 agent_live=true 的游戏有，其余 404。 */
+  getLivePrompt(slug: string): Promise<ChallengerPrompt> {
+    return request<ChallengerPrompt>(`/api/agent/games/${encodeURIComponent(slug)}/live-prompt`)
+  }
+
+  getEvalProblem(slug: string): Promise<EvalProblem> {
+    return request<EvalProblem>(`/api/eval/games/${encodeURIComponent(slug)}/problem`)
+  }
+
+  submitEval(slug: string, req: EvalSubmitRequest): Promise<EvalSubmission> {
+    return request<EvalSubmission>(`/api/eval/games/${encodeURIComponent(slug)}/submissions`, {
+      method: 'POST',
+      body: JSON.stringify(req),
+    })
+  }
+
+  trialEval(slug: string, req: EvalSubmitRequest): Promise<EvalTrialResult> {
+    return request<EvalTrialResult>(`/api/eval/games/${encodeURIComponent(slug)}/trials`, {
+      method: 'POST',
+      body: JSON.stringify(req),
+    })
+  }
+
+  async getEvalLeaderboard(slug: string, limit = 100): Promise<EvalLeaderboardEntry[]> {
+    const res = await request<{ entries: EvalLeaderboardEntry[] }>(
+      `/api/eval/games/${encodeURIComponent(slug)}/leaderboard?limit=${limit}`,
+    )
+    return res.entries
+  }
+
+  getEvalSource(submissionId: string): Promise<EvalSubmissionSource> {
+    return request<EvalSubmissionSource>(
+      `/api/eval/submissions/${encodeURIComponent(submissionId)}/source`,
+    )
   }
 }

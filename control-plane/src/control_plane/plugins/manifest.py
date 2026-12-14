@@ -61,6 +61,16 @@ class BackendDecl(BaseModel):
     builtins: list[BuiltinBot] = Field(default_factory=list)
     observation_schema: dict | None = None
     action_schema: dict | None = None
+    agent_live: bool = Field(
+        default=False,
+        description="是否开放 agent 在线对战（submit-eval 之外的 interactive 通道）。"
+        "默认关：轮数太多的游戏放出去只是烧 token，按游戏单独开。"
+    )
+    agent_live_prompt: str = Field(
+        default="",
+        description="包内 agent 在线对战接入提示词模板文件相对路径（如 agent-live-prompt.md）；"
+        "仅 agent_live=true 时有意义，含 {{base_url}} 等占位符"
+    )
     challenger_prompt: str = Field(
         description="包内挑战者接入提示词模板文件相对路径（如 challenger-prompt.md），必填；"
         "含 {{base_url}} 等占位符，平台下发时动态拼接连接信息后返回"

@@ -25,19 +25,22 @@
 - 合法性从 `legal_actions` 读，**别假设每个动作都可用**：面对下注才有 FOLD/CALL，
   没人下注时只有 CHECK。非法动作会被兜底成 check 或 fold，等于白让一手。
 
-## 观察字段
+## 观察字段（在线通道的快照：公共在 `state`，底牌在 `private`）
 
 ```
-you.hole      你自己两张底牌（对手的永远看不到）
-you.made_hand 当前成手牌型名（high_card/pair/two_pair/trips/straight/flush/full_house/quads/straight_flush）
-you.to_call   跟注要补多少
-you.stack     剩余筹码
-visible.board 公共牌 0..5 张
-visible.pot   底池
-visible.street 0 翻前 / 1 翻牌 / 2 转牌 / 3 河牌 / 4 摊牌
-visible.players[] 各座 stack/bet/folded/allin，摊牌后才有 cards
-visible.button 庄家位（单挑：庄家下小盲、翻前先动，翻后后动）
+private.hole      你自己两张底牌（对手的永远看不到）
+private.made_hand 当前成手牌型名（high_card/pair/two_pair/trips/straight/flush/full_house/quads/straight_flush）
+private.to_call   跟注要补多少
+private.stack     剩余筹码
+state.board       公共牌 0..5 张
+state.pot         底池
+state.street      0 翻前 / 1 翻牌 / 2 转牌 / 3 河牌 / 4 摊牌
+state.players[]   各座 stack/bet/folded/allin，摊牌后才有 cards
+state.button      庄家位（单挑：庄家下小盲、翻前先动，翻后后动）
 ```
+
+注意 `state.you` 是座位号（整数），不是对象；合法性只从 `legal_actions` 读。
+更细的轮询/GC 规则见 `/api/agent/games/texas-holdem/live-prompt`。
 
 ## 流程
 

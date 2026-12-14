@@ -137,6 +137,22 @@ def get_challenger_prompt_path(slug: str) -> Path | None:
     return cand if cand.is_file() else None
 
 
+def get_live_prompt_path(slug: str) -> Path | None:
+    """定位包内 agent 在线对战提示词模板；未开放在线或缺失返回 None。"""
+    m = _registry().get(slug)
+    if m is None or not m.backend.agent_live or not m.backend.agent_live_prompt:
+        return None
+    root = _games_root()
+    if root is None:
+        return None
+    cand = (root / slug / m.backend.agent_live_prompt).resolve()
+    try:
+        cand.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return cand if cand.is_file() else None
+
+
 def _game_view(m: GameManifest) -> dict:
     return {
         "slug": m.slug,
@@ -152,6 +168,7 @@ def _game_view(m: GameManifest) -> dict:
         "actions": m.backend.actions,
         "kernel": m.backend.kernel,
         "judge": m.backend.judge,
+        "agent_live": m.backend.agent_live,
         "eval": m.backend.eval.model_dump() if m.backend.eval else None,
         "frontend": {
             "cover": m.frontend.cover,

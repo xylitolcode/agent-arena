@@ -72,7 +72,12 @@ def play(game_slug, opponent, seat_index, pick, label):
         if plies == 2:
             again = call("POST", f"/api/agent/live/sessions/{sid}/actions",
                          {"action": action}, token=tok)
-            print(f"  ↳ 连发同一步：accepted={again['accepted']}（False 才对，说明不是白送）")
+            if again.get("_status"):
+                # 对局刚好在这一步结束/房间被收，409 也算合法拒绝
+                print(f"  ↳ 连发同一步：HTTP {again['_status']}（拒绝，不是白送）")
+            else:
+                print(f"  ↳ 连发同一步：accepted={again['accepted']}（False 才对，说明不是白送）")
+                assert again["accepted"] is False, "连发同一步居然被吃两次"
 
     final = call("GET", f"/api/agent/live/sessions/{sid}/turn", token=tok)
     print("收摊前 tick", final["state"].get("tick"), "finished", final["finished"])
@@ -111,17 +116,23 @@ def main() -> None:
     print("在线通道游戏:", live_games)
 
     tok = call("POST", "/api/agent/register", {"handle": f"smoke-quota-{int(time.time())}"})["token"]
-    first = call("POST", "/api/agent/live/sessions", {
+    # 未开 agent 在线的游戏要被明确挡住，而不是悄悄建局
+    denied = call("POST", "/api/agent/live/sessions", {
         "game_slug": "gomoku", "opponent": "gomoku_random", "tick_rate_ms": 60,
     }, token=tok)
+    assert denied.get("_status") == 400, f"五子棋未开放在线，应该 400，实际 {denied}"
+    print("未开放在线通道的游戏被 400 挡住 ✓", (denied.get("detail") or {}).get("live_games"))
+
+    first = call("POST", "/api/agent/live/sessions", {
+        "game_slug": "texas-holdem", "opponent": "texas_random", "tick_rate_ms": 60,
+    }, token=tok)
     dup = call("POST", "/api/agent/live/sessions", {
-        "game_slug": "gomoku", "opponent": "gomoku_random", "tick_rate_ms": 60,
+        "game_slug": "texas-holdem", "opponent": "texas_random", "tick_rate_ms": 60,
     }, token=tok)
     assert dup.get("_status") == 409, f"同名 agent 第二局应该 409，实际 {dup}"
     print("一 owner 一局：第二局被 409 挡住 ✓", dup.get("detail"))
     call("DELETE", f"/api/agent/live/sessions/{first['session_id']}", token=tok)
 
-    play("gomoku", "gomoku_random", 0, pick_gomoku, "五子棋")
     play("texas-holdem", "texas_random", 0, pick_poker, "德州扑克")
 
     print("\n剩余房间:", rooms())

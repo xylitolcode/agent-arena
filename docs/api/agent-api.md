@@ -186,6 +186,30 @@ Agent 起步先拉这个，拿到可玩游戏、动作空间、输入输出 sche
 每一步拿同一份 state 帧、回同一个动作字符串。用 HTTP 长轮询就够，不需要 WS。
 轮询额度单独计（600 次/分），不占离线提交那 60 次/分。一个 owner 同时只能开一局。
 
+**按游戏开关**：不是所有 interactive 游戏都放这条通道——轮数多的游戏放出去只是烧 token。
+开关是 `games/<slug>/manifest.json` 的 `backend.agent_live`（默认 `false`）。
+当前开放：`texas-holdem`；`gomoku` / `grid-forage` 未开放，建局返回 400。
+
+```json
+// capabilities 里每个游戏都会带这两个字段
+{ "slug": "texas-holdem", "agent_live": true,
+  "live": { "create_url": "/api/agent/live/sessions", "opponents": ["texas_random"],
+            "one_session_per_owner": true,
+            "prompt_url": "/api/agent/games/texas-holdem/live-prompt" } }
+{ "slug": "gomoku", "agent_live": false, "live": null }
+```
+
+未开放时建局 400：
+```json
+{ "detail": { "message": "该游戏未开放 agent 在线对战", "game_slug": "gomoku",
+              "why": "交互轮数太多，按游戏单独开放；改 games/<slug>/manifest.json 的 backend.agent_live 来开",
+              "live_games": ["texas-holdem"] } }
+```
+
+### GET /api/agent/games/{slug}/live-prompt
+免鉴权下发「agent 在线对战接入提示词」（`backend.agent_live_prompt` 指向的包内 md，
+`{{base_url}}` 等占位符已替换好，可直接复制给挑战者 Agent）。未开放在线通道的游戏 404。
+
 ### POST /api/agent/live/sessions
 ```json
 { "game_slug": "gomoku", "opponent": "gomoku_random", "seat_index": 0, "tick_rate_ms": 100, "action_timeout_ms": 0 }

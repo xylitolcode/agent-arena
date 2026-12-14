@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApi, gameCoverUrl } from '@/lib/api'
 import type { GameInfo, Opponent } from '@/lib/api'
+import { CopyPrompt } from '@/components/CopyPrompt'
 import { DIFFICULTY_LABEL } from '@/lib/labels'
 
 const DIFF_STYLE: Record<string, string> = {
@@ -40,66 +41,6 @@ function Cover({ slug, name, accent }: { slug: string; name: string; accent?: st
       className="aspect-[16/9] w-full rounded-md object-cover"
       style={{ background: '#0b1220' }}
     />
-  )
-}
-
-function CopyPrompt({ slug }: { slug: string }) {
-  const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'unavailable' | 'error'>('idle')
-  const [prompt, setPrompt] = useState('')
-  const [copied, setCopied] = useState(false)
-
-  async function ensure(): Promise<string | null> {
-    if (state === 'ready') return prompt
-    setState('loading')
-    try {
-      const res = await getApi().getChallengerPrompt(slug)
-      setPrompt(res.prompt)
-      setState('ready')
-      return res.prompt
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e)
-      setState(msg.includes('404') ? 'unavailable' : 'error')
-      return null
-    }
-  }
-
-  async function onCopy() {
-    const text = await ensure()
-    if (!text) return
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    } catch {
-      setState('error')
-    }
-  }
-
-  const disabled = state === 'loading' || state === 'unavailable'
-  const label =
-    state === 'loading'
-      ? '获取中…'
-      : state === 'unavailable'
-        ? '提示词接口未就绪'
-        : copied
-          ? '已复制 ✓'
-          : '复制挑战提示词'
-
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <button
-        type="button"
-        onClick={onCopy}
-        disabled={disabled}
-        className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
-      >
-        {label}
-      </button>
-      {state === 'unavailable' && (
-        <span className="text-xs text-muted-foreground">提示词暂不可用，稍后再试</span>
-      )}
-      {state === 'error' && <span className="text-xs text-destructive">复制失败，请重试</span>}
-    </div>
   )
 }
 
@@ -161,6 +102,7 @@ export function GamesPage() {
   }, [selected])
 
   const current = games.find((g) => g.slug === selected) ?? null
+  const isEval = current?.protocol === 'submit_eval'
   const defaultOpponent = opponents.find((o) => o.is_default) ?? opponents[0] ?? null
 
   return (
@@ -220,7 +162,13 @@ export function GamesPage() {
                       {g.frontend?.tagline ?? '—'}
                     </p>
                     <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
-                      <span>{g.min_players === g.max_players ? `${g.min_players} 人对战` : `${g.min_players}–${g.max_players} 人`}</span>
+                      <span>
+                        {g.protocol === 'submit_eval'
+                          ? '提交评测'
+                          : g.min_players === g.max_players
+                            ? `${g.min_players} 人对战`
+                            : `${g.min_players}–${g.max_players} 人`}
+                      </span>
                       <span className="text-border">·</span>
                       <span>限时 {g.time_limit_s ?? '—'} 秒</span>
                     </div>
@@ -243,74 +191,99 @@ export function GamesPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <CopyPrompt slug={current.slug} />
+                    {current.agent_live && (
+                      <CopyPrompt
+                        slug={current.slug}
+                        kind="live"
+                        variant="outline"
+                        label="复制在线对战提示词"
+                      />
+                    )}
                     <Link
-                      to="/challenge"
+                      to={isEval ? `/eval?game=${encodeURIComponent(current.slug)}` : '/challenge'}
                       className="rounded-md bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
                     >
-                      去挑战 →
+                      {isEval ? '去评测 →' : '去挑战 →'}
                     </Link>
                   </div>
                 </div>
 
                 <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <InfoTile label="难度" value={`${current.difficulty_stars ?? '—'} / 5`} />
-                  <InfoTile label="限时" value={`${current.time_limit_s ?? '—'} 秒`} />
-                  <InfoTile
-                    label="人数"
-                    value={
-                      current.min_players === current.max_players
-                        ? `${current.min_players} 人`
-                        : `${current.min_players}–${current.max_players} 人`
-                    }
-                  />
-                  <InfoTile label="默认对手" value={defaultOpponent?.label ?? '—'} />
+                  {isEval ? (
+                    <>
+                      <InfoTile label="单用例限时" value={`${current.eval?.time_limit_ms ?? '—'} ms`} />
+                      <InfoTile label="内存上限" value={`${current.eval?.memory_limit_mb ?? '—'} MB`} />
+                      <InfoTile label="评测语言" value={current.eval?.language ?? '—'} />
+                    </>
+                  ) : (
+                    <>
+                      <InfoTile label="限时" value={`${current.time_limit_s ?? '—'} 秒`} />
+                      <InfoTile
+                        label="人数"
+                        value={
+                          current.min_players === current.max_players
+                            ? `${current.min_players} 人`
+                            : `${current.min_players}–${current.max_players} 人`
+                        }
+                      />
+                      <InfoTile label="默认对手" value={defaultOpponent?.label ?? '—'} />
+                    </>
+                  )}
                 </dl>
 
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-medium">内置对手</span>
-                    {opponents.length > 0 && (
-                      <span className="text-xs text-muted-foreground">共 {opponents.length} 档</span>
+                {isEval ? (
+                  <div className="rounded-lg border border-border/60 bg-background/30 p-4 text-sm text-muted-foreground">
+                    提交单文件 {current.eval?.language ?? 'python'} 源码，平台在沙箱内跑隐藏用例，
+                    按正确率 → 总耗时 → 峰值内存排名。点「去评测」查看题面并提交。
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-medium">内置对手</span>
+                      {opponents.length > 0 && (
+                        <span className="text-xs text-muted-foreground">共 {opponents.length} 档</span>
+                      )}
+                    </div>
+                    {oppError ? (
+                      <div className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
+                        对手加载失败，请稍后重试
+                      </div>
+                    ) : oppLoading ? (
+                      <div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
+                        加载对手…
+                      </div>
+                    ) : opponents.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                        该游戏暂无内置对手
+                      </div>
+                    ) : (
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        {opponents.map((o) => (
+                          <div
+                            key={o.name}
+                            className="flex flex-col gap-2 rounded-lg border border-border/60 bg-background/30 p-3.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium">{o.label}</span>
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-xs ${DIFF_STYLE[o.difficulty] ?? 'border-border text-muted-foreground'}`}
+                              >
+                                {DIFFICULTY_LABEL[o.difficulty] ?? '自定义'}
+                              </span>
+                            </div>
+                            <p className="text-xs leading-relaxed text-muted-foreground">{o.desc}</p>
+                            {o.is_default && (
+                              <span className="mt-auto w-fit rounded bg-primary/15 px-1.5 py-0.5 text-xs text-primary">
+                                默认对手
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
-                  {oppError ? (
-                    <div className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
-                      对手加载失败，请稍后重试
-                    </div>
-                  ) : oppLoading ? (
-                    <div className="rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
-                      加载对手…
-                    </div>
-                  ) : opponents.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                      该游戏暂无内置对手
-                    </div>
-                  ) : (
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      {opponents.map((o) => (
-                        <div
-                          key={o.name}
-                          className="flex flex-col gap-2 rounded-lg border border-border/60 bg-background/30 p-3.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium">{o.label}</span>
-                            <span
-                              className={`rounded border px-1.5 py-0.5 text-xs ${DIFF_STYLE[o.difficulty] ?? 'border-border text-muted-foreground'}`}
-                            >
-                              {DIFFICULTY_LABEL[o.difficulty] ?? '自定义'}
-                            </span>
-                          </div>
-                          <p className="text-xs leading-relaxed text-muted-foreground">{o.desc}</p>
-                          {o.is_default && (
-                            <span className="mt-auto w-fit rounded bg-primary/15 px-1.5 py-0.5 text-xs text-primary">
-                              默认对手
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             </div>
           )}

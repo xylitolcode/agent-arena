@@ -125,7 +125,9 @@
       },
       "required": ["action"]
     },
-    "challenger_prompt": "challenger-prompt.md"
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
   },
   "frontend": {
     "cover": "assets/cover.svg",

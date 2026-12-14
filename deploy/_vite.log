@@ -1,0 +1,42 @@
+
+> agent-arena-web@0.0.0 dev
+> vite --port 5173
+
+[2m08:06:13[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m Re-optimizing dependencies because vite config has changed
+
+  [32m[1mVITE[22m v8.4.2[39m  [2mready in [0m[1m685[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5173[22m/[39m
+[2m  [32m➜[39m  [1mNetwork[22m[2m: use [22m[1m--host[22m[2m to expose[22m
+[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
+[2m08:07:03[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:07:06[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:07:30[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:07:57[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css, /src/pages/LeaderboardPage.tsx, /src/pages/ChallengePage.tsx, /src/pages/ReplayPage.tsx, /src/pages/ChallengersPage.tsx, /src/pages/GamesPage.tsx, /src/pages/LivePage.tsx[22m
+[2m08:07:57[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:08:08[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:08:26[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:08:54[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:09:17[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:09:41[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:10:28[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/ReplayPage.tsx, /src/index.css[22m
+[2m08:10:37[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:10:46[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:11:26[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css, /src/pages/LivePage.tsx[22m
+[2m08:11:54[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:17:54[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:18:04[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:18:22[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:25:27[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:25:31[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:25:37[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:25:41[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:25:44[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/games/boards/poker.ts[22m
+[2m08:25:47[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:30:03[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:30:06[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:30:09[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:30:15[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:30:22[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/LivePage.tsx, /src/index.css[22m
+[2m08:31:32[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css, /src/pages/LeaderboardPage.tsx, /src/pages/ChallengePage.tsx, /src/pages/ReplayPage.tsx, /src/pages/ChallengersPage.tsx, /src/pages/GamesPage.tsx, /src/pages/LivePage.tsx[22m
+[2m09:07:41[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css, /src/App.tsx, /src/pages/LeaderboardPage.tsx, /src/pages/ChallengePage.tsx, /src/pages/ReplayPage.tsx, /src/pages/ChallengersPage.tsx, /src/pages/EvalPage.tsx, /src/pages/GamesPage.tsx, /src/pages/LivePage.tsx, /src/components/CopyPrompt.tsx[22m

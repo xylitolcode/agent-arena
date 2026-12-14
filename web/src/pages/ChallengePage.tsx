@@ -7,6 +7,7 @@ import { friendlyBotName, outcomeLabel } from '@/lib/labels'
 
 export function ChallengePage() {
   const [games, setGames] = useState<GameInfo[]>([])
+  const [evalGames, setEvalGames] = useState<GameInfo[]>([])
   const [slug, setSlug] = useState('')
   const [opponents, setOpponents] = useState<Opponent[]>([])
   const [baseline, setBaseline] = useState('')
@@ -23,8 +24,10 @@ export function ChallengePage() {
       .listGames()
       .then((gs) => {
         if (!alive) return
-        setGames(gs)
-        setSlug((prev) => prev || gs[0]?.slug || '')
+        const playable = gs.filter((g) => g.protocol !== 'submit_eval')
+        setGames(playable)
+        setEvalGames(gs.filter((g) => g.protocol === 'submit_eval'))
+        setSlug((prev) => prev || playable[0]?.slug || '')
       })
       .catch((e: unknown) => {
         if (alive) setError(e instanceof Error ? e.message : '游戏列表加载失败')
@@ -35,7 +38,10 @@ export function ChallengePage() {
   }, [])
 
   useEffect(() => {
-    if (!slug) return
+    if (!slug) {
+      setOpponents([])
+      return
+    }
     let alive = true
     setLoadingOpp(true)
     setError(null)
@@ -90,9 +96,31 @@ export function ChallengePage() {
     <section className="mx-auto flex max-w-3xl flex-col gap-4 p-6 sm:p-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">挑战</h1>
-        <p className="text-sm text-muted-foreground">选择游戏与对手发起一局对局 · {gameName}</p>
+        <p className="text-sm text-muted-foreground">
+          选择游戏与对手发起一局对局{gameName ? ` · ${gameName}` : ''}
+        </p>
       </header>
 
+      {evalGames.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-2 text-xs text-muted-foreground">
+          <span>提交评测型题目不走对局：</span>
+          {evalGames.map((g) => (
+            <Link
+              key={g.slug}
+              to={`/eval?game=${encodeURIComponent(g.slug)}`}
+              className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-primary hover:opacity-80"
+            >
+              {g.name} · 去评测 →
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {games.length === 0 && !error ? (
+        <div className="rounded-lg border border-dashed border-border bg-card/40 p-10 text-center text-sm text-muted-foreground">
+          暂无可挑战的游戏。
+        </div>
+      ) : (
       <form
         onSubmit={onSubmit}
         className="flex flex-col gap-4 rounded-lg border border-border bg-card/40 p-5"
@@ -166,6 +194,7 @@ export function ChallengePage() {
           {loadingOpp && <span className="text-xs text-muted-foreground">对手加载中…</span>}
         </div>
       </form>
+      )}
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-card/40 p-4 text-sm text-destructive">

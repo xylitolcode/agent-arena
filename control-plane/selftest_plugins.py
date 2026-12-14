@@ -22,7 +22,7 @@ def main() -> None:
     g = registry.get_game("grid-forage")
     assert g is not None, "grid-forage 未被扫描"
     assert g["difficulty_stars"] == 3
-    assert g["time_limit_s"] == 200
+    assert g["time_limit_s"] == 1800
     assert g["actions"] == ["N", "S", "E", "W", "STAY"]
     assert g["frontend"]["cover"] == "assets/cover.svg"
     assert g["frontend"]["board"] == "grid2d"
@@ -35,7 +35,7 @@ def main() -> None:
     # HTTP：/api/games 带星级/限时/主图，/api/opponents 带 level
     rg = client.get("/api/games").json()["games"]
     gf = next(x for x in rg if x["slug"] == "grid-forage")
-    assert gf["difficulty_stars"] == 3 and gf["time_limit_s"] == 200
+    assert gf["difficulty_stars"] == 3 and gf["time_limit_s"] == 1800
     assert gf["frontend"]["cover"] == "assets/cover.svg"
     ro = client.get("/api/opponents?game=grid-forage").json()["opponents"]
     assert {o["name"]: o["difficulty"] for o in ro} == opp
@@ -61,6 +61,18 @@ def main() -> None:
     assert cg["actions"]["values"] == ["N", "S", "E", "W", "STAY"]
     assert cg["baseline_opponents"] == ["tier0_random", "tier1_rule", "tier2_heuristic"]
     assert cg["difficulty_stars"] == 3
+    # agent_live 只对德州开：capabilities 里只有它带 live 块，其余 agent_live=false 且无 live
+    assert cg["agent_live"] is False and cg["live"] is None
+    ct = next(x for x in cap if x["slug"] == "texas-holdem")
+    assert ct["agent_live"] is True and ct["live"]["prompt_url"] == "/api/agent/games/texas-holdem/live-prompt"
+
+    # 在线对战提示词：只有 agent_live 的游戏有，占位符全替换；未开放的游戏 404
+    lp = client.get("/api/agent/games/texas-holdem/live-prompt")
+    assert lp.status_code == 200, lp.status_code
+    lpt = lp.json()["prompt"]
+    assert "{{" not in lpt, "在线提示词残留未替换占位符"
+    assert "/api/agent/live/sessions" in lpt and "private.hole" in lpt
+    assert client.get("/api/agent/games/gomoku/live-prompt").status_code == 404
 
     # K1：内核 manifest 驱动——反射加载 grid-forage，config 来自 manifest，未知 slug 回退
     game, cfg = kernel_loader.load_game("grid-forage")

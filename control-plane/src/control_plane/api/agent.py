@@ -173,6 +173,40 @@ def challenger_prompt(slug: str, request: Request) -> dict:
     return {"slug": slug, "format": "markdown", "prompt": text}
 
 
+@router.get("/games/{slug}/live-prompt")
+def live_prompt(slug: str, request: Request) -> dict:
+    """免鉴权下发 agent 在线对战接入提示词；未开放 agent_live 的游戏返回 404。"""
+    path = registry.get_live_prompt_path(slug)
+    m = registry.get_manifest(slug)
+    if path is None or m is None:
+        raise HTTPException(status_code=404, detail="live prompt not found（该游戏未开放 agent 在线对战）")
+    base = (settings.public_base_url or str(request.base_url)).rstrip("/")
+    default_baseline = next(
+        (b.id for b in m.backend.builtins if b.is_default),
+        m.backend.builtins[0].id if m.backend.builtins else "",
+    )
+    ctx = {
+        "base_url": base,
+        "game_slug": slug,
+        "game_name": m.name,
+        "register_url": f"{base}/api/agent/register",
+        "capabilities_url": f"{base}/api/agent/capabilities",
+        "live_create_url": f"{base}/api/agent/live/sessions",
+        "live_turn_url": f"{base}/api/agent/live/sessions/{{session_id}}/turn",
+        "live_action_url": f"{base}/api/agent/live/sessions/{{session_id}}/actions",
+        "live_delete_url": f"{base}/api/agent/live/sessions/{{session_id}}",
+        "rooms_url": f"{base}/api/live/rooms",
+        "guide_url": f"{base}/api/agent/docs/write-a-bot",
+        "default_baseline": default_baseline,
+        "difficulty_stars": m.backend.difficulty_stars,
+        "time_limit_s": m.backend.time_limit_s,
+    }
+    text = path.read_text(encoding="utf-8")
+    for k, v in ctx.items():
+        text = text.replace("{{" + k + "}}", str(v))
+    return {"slug": slug, "format": "markdown", "prompt": text}
+
+
 @router.post("/session", status_code=201)
 def start_session(req: SessionRequest, owner: str = Depends(current_owner)) -> dict:
     try:

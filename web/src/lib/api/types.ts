@@ -55,6 +55,8 @@ export interface GameInfo {
   kernel?: string
   judge?: string
   eval?: EvalDecl | null
+  /** 是否开放 agent 在线对战（只有 true 的游戏才有 live-prompt 与在线建局通道） */
+  agent_live?: boolean
   frontend?: GameFrontendInfo
 }
 
@@ -392,6 +394,7 @@ export interface ApiClient {
   listChallengers(): Promise<Challenger[]>
   getChallenger(handle: string): Promise<ChallengerDetail>
   getChallengerPrompt(slug: string): Promise<ChallengerPrompt>
+  getLivePrompt(slug: string): Promise<ChallengerPrompt>
   getEvalProblem(slug: string): Promise<EvalProblem>
   submitEval(slug: string, req: EvalSubmitRequest): Promise<EvalSubmission>
   trialEval(slug: string, req: EvalSubmitRequest): Promise<EvalTrialResult>
