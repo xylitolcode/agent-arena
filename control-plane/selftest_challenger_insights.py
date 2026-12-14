@@ -12,6 +12,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from control_plane.main import app
+from control_plane.models.agent_bot import AgentBot
+from control_plane.models.agent_budget import AgentBudget
+from control_plane.models.agent_identity import AgentIdentity
+from control_plane.models.agent_token import AgentToken
 from control_plane.models.db import SessionLocal, init_db
 from control_plane.models.eval_submission import EvalSubmission
 from control_plane.models.ladder import Ladder, LadderEntry
@@ -22,6 +26,9 @@ init_db()
 client = TestClient(app)
 
 SRC = "def handler(obs, rng=None):\n    return {'action': obs['legal_actions'][0]}\n"
+
+# 自测统一账号，见根目录 GAME-DEV.md「自测账号」；这个用例跑完连人带数据一起清
+TEST_HANDLE = "test-official-insight"
 
 TEST_GAMES = ("doudizhu", "gomoku")
 
@@ -79,33 +86,57 @@ def _mk_live(owner_id: str, slug: str, *, result: str, actions: int, fallbacks: 
     return sid
 
 
-def _mk_eval(owner_id: str, slug: str, rate: float, status: str = "ok") -> None:
+def _mk_eval(owner_id: str, slug: str, rate: float, status: str = "ok") -> str:
+    sid = uuid.uuid4().hex[:12]
     with SessionLocal() as session:
         session.add(EvalSubmission(
-            submission_id=uuid.uuid4().hex[:12], game_slug=slug, owner_id=owner_id,
+            submission_id=sid, game_slug=slug, owner_id=owner_id,
             name="probe", language="python", source=SRC, status=status,
             passed=int(rate * 10), total=10, pass_rate=rate, time_ms=800, mem_mb=64.0,
             mode="local", cases_json="[]", log_key="",
         ))
         session.commit()
+    return sid
+
+
+def _purge(owner_ids: list[str]) -> None:
+    """自检造的账号连人带数据一起清。
+
+    eval_submissions 按 owner 取最好成绩上公开榜——留着这两条假的 90%/60%，
+    就是往真实榜单里塞了一个不存在的挑战者。顺带把 bot / token / 对局一起收走。
+    """
+    if not owner_ids:
+        return
+    with SessionLocal() as session:
+        for model in (EvalSubmission, LiveSession, AgentBot, AgentToken,
+                      AgentBudget, AgentIdentity):
+            session.query(model).filter(model.owner_id.in_(owner_ids)).delete(
+                synchronize_session=False)
+        session.commit()
+
+
+import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+selftest_clean.auto()
 
 
 def main() -> None:
     snap = _snap()
+    created: list[str] = []
     try:
-        _run()
+        _run(created)
     finally:
         _restore(snap)
-        print("已还原游戏榜（自检不留假战绩）")
+        _purge(created)
+        print("已还原游戏榜、清掉自检造的账号与提交（自检不留假数据）")
 
 
-def _run() -> None:
-    h = uuid.uuid4().hex[:6]
-    cx = client.post("/api/agent/register", json={"handle": f"cx_{h}"}).json()
-    other = client.post("/api/agent/register", json={"handle": f"dl_{h}"}).json()
+def _run(created: list[str]) -> None:
+    cx = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()
+    other = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-b"}).json()
     hx = {"Authorization": f"Bearer {cx['token']}"}
     ho = {"Authorization": f"Bearer {other['token']}"}
     me, them = cx["owner_id"], other["owner_id"]
+    created.extend([me, them])
 
     # 两个游戏各提一个 bot：斗地主（对战）+ pick-routes（评测）
     b_ddz = client.post("/api/agent/bots", json={"name": "ddz", "game_slug": "doudizhu",
@@ -147,7 +178,7 @@ def _run() -> None:
 
     # 4) 列表：新字段齐、明细不外露
     items = {c["handle"]: c for c in client.get("/api/challengers").json()["items"]}
-    v = items[f"cx_{h}"]
+    v = items[TEST_HANDLE]
     assert set(v["kinds"]) == {"interactive", "submit_eval"}, v["kinds"]
     assert v["primary_game"] == "doudizhu" and v["primary_kind"] == "interactive"
     assert v["last_active_at"] and v["active_days"] >= 1
@@ -160,7 +191,7 @@ def _run() -> None:
     assert verify["doudizhu"]["runs_limit"] == 10 and verify["doudizhu"]["iters_limit"] == 100000
 
     # 5) 详情：by_game 里两类游戏分开，斗地主带在线战绩与合法率，评测带通过率
-    d = client.get(f"/api/challengers/cx_{h}").json()
+    d = client.get(f"/api/challengers/{TEST_HANDLE}").json()
     games = {g["game_slug"]: g for g in d["by_game"]}
     assert games["doudizhu"]["kind"] == "interactive"
     assert games["doudizhu"]["live_record"]["wins"] == 1
@@ -177,7 +208,7 @@ def _run() -> None:
     # 6) 榜名约定没被写错
     assert game_ladder_name("doudizhu") == "g:doudizhu"
 
-    print(json.dumps({"handle": f"cx_{h}", "kinds": v["kinds"],
+    print(json.dumps({"handle": TEST_HANDLE, "kinds": v["kinds"],
                       "quality": v["quality"]}, ensure_ascii=False))
     print("OK: per-game ELO 隔离 / 合并视图 / 埋点聚合 / 评测字段 / 资源余量 / 粗粒度质量")
 

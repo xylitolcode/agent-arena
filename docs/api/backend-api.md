@@ -87,6 +87,45 @@
 
 **400**：`{ "detail": "未知游戏: xxx" }`。
 
+### GET /api/games/{slug} — descriptor 里的 `frontend.sandbox` / `frontend.slots`
+
+沙盘归游戏包自己维护（见 `GAME-DEV.md`「平台插槽与沙盘归属」），平台只下发送路和声明：
+
+```json
+"frontend": {
+  "cover": "assets/cover.svg",
+  "board": "lane",
+  "sandbox": {
+    "entry": "sandbox/index.js",
+    "contract": "arena.sandbox@1",
+    "url": "/api/games/lane-clash/sandbox/sandbox/index.js",
+    "assets": ["sandbox/skin.css"]
+  },
+  "slots": {
+    "lobby": true, "live": true, "seats": "team",
+    "chat": { "public": true, "team": true, "direct": false },
+    "spectate": true, "replay": true, "sandbox": true
+  },
+  "viewer": "lane@1"
+}
+```
+
+- `sandbox` 为 `null` 表示没有沙盘，前端回落 `frontend.board` 的内置渲染器。以下任一情况都会判成 `null` 并在启动日志告警：契约不在 `SANDBOX_CONTRACTS`（当前只有 `arena.sandbox@1`）、`entry` 越出包目录、`entry` 文件不存在。
+- `slots` 是**合并后的确定值**：游戏没声明的项按 `backend` 推导（`interactive` → lobby/live/spectate/replay 开；有 `backend.teams` → `seats=team`、`chat.team` 开）。游戏显式写了 `frontend.slots` 的项以声明为准；`chat.team` 在没有 `teams` 时强制关闭。
+- `seats` 取值 `ffa`（自由混战）/ `team`（组队）。
+- **声明在后端也执行**（不是只给前端藏按钮）：`lobby`/`live` 为 false → 建房 400（网页大厅与 `/api/agent/live/rooms` 同一口径）；`spectate` 为 false → `role=viewer` 的 WS join 先回 `{"type":"error","reason":"spectate_disabled"}` 再 1008 关闭（下场打的 `role=player` 不受影响）；`chat.direct`/`chat.team` 为 false → 对应频道 403。未声明 `frontend.slots` 的存量游戏行为零变化（三通道全开、观战与建房照旧）。
+- **缺省入口不由平台点名**：客户端不传 `game_slug` 时用 `backend.default_entry: true` 的那个包；全库只该有一个声明为 true（多个时取 slug 排序第一个并告警），一个都没有取第一个 active 的游戏（同协议优先）。平台代码里没有 `game_slug = "<某个游戏>"` 这种默认值。
+- **游戏知识不进平台**：内核（`backend.kernel`）、内置档位（`builtins[].handler`）、配置、动作与 schema 一律从包内反射，解析不到直接报错，不回退到某个内置游戏。`/api/agent/capabilities` 里 `actions`/`observation_schema`/`action_schema`/`baseline_opponents` 全取 manifest，**没声明就是空/null**（以前平台会塞一份 grid-forage 的 schema，已删）。
+- 检查入口（repo 根）：`python scripts/check_backend_decoupling.py`（B1 slug 字面量 / B2 游戏级 import / B3 写死默认值 / B4 按 slug 分支 / B5 内置档位表后门），非 0 退出即视为平台层不合规。
+
+### GET /api/games/{slug}/sandbox/{path}
+
+沙盘模块与静态资源下发（前端动态 `import()` 用，不参与打包）。
+
+- `Content-Type` 按扩展名：`.js/.mjs → text/javascript`、`.css → text/css`、`.json`、`.svg/.png/.webp`、`.woff2/.wasm`；未知扩展名 `application/octet-stream`。
+- `Cache-Control: no-cache, must-revalidate`（沙盘迭代频繁，别让浏览器吃旧模块）；带 `Cross-Origin-Resource-Policy: same-origin`。
+- 路径必须落在包目录内，`../`、`%2e%2e` 越权一律 **404**（不给 403，避免探测）；契约不认识的沙盘同样 404。
+
 ---
 
 ## 3. M3 挑战接口
@@ -238,18 +277,27 @@
   "created_at": "2026-12-14T10:00:00+00:00",
   "finished_at": null,
   "seats": [
-    { "seat_index": 0, "bot_name": "tier1_rule", "kind": "baseline", "status": "ready" },
-    { "seat_index": 1, "bot_name": "tier0_random", "kind": "baseline", "status": "ready" }
+    { "seat_index": 0, "bot_name": "tier1_rule", "kind": "baseline", "team": null, "status": "ready" },
+    { "seat_index": 1, "bot_name": "tier0_random", "kind": "baseline", "team": null, "status": "ready" }
   ]
 }
 ```
-**seats（可选，2..9 个）**：直接给席位列表，元素是 builtin 档位 id 或 `"human"`（人类/agent 通过 WS 出招）。给了 `seats` 就忽略 `seat_a`/`seat_b`，`max_players` 等于席位数：
+**seats（可选，2..9 个）**：直接给席位列表，元素是 builtin 档位 id 或 `"human"`（人类/agent 通过 WS 出招）。给了 `seats` 就忽略 `seat_a`/`seat_b`，`max_players` 等于席位数。组队局（多打多）传对象 `{ "name": "gomoku_greedy", "team": 0 }`，整桌都要带 `team`：
 
 ```json
 { "game_slug": "gomoku", "seats": ["human", "gomoku_greedy"], "tick_rate_ms": 50 }
 ```
 
-**400**：`{ "detail": "未知游戏: xxx" / "未知对手档位: xxx" / "席位数要在 2..9 之间" }`。
+组队示例（2v2）：
+
+```json
+{ "game_slug": "arena-2v2", "seats": [
+  { "name": "human", "team": 0 }, { "name": "bot_x", "team": 0 },
+  { "name": "bot_y", "team": 1 }, { "name": "bot_z", "team": 1 }
+] }
+```
+
+**400**：`{ "detail": "未知游戏: xxx" / "未知对手档位: xxx" / "席位数要在 2..9 之间" / "组队局每个座位都要给 team" }`。
 
 **GET /api/live/sessions/{session_id}** → 同上结构；**404** `{ "detail": "session not found" }`。
 
@@ -296,7 +344,53 @@
 - 中止会给订阅者补一帧 `{"type":"end","aborted":true,"reason":"..."}`，并把会话置 `finished`（这种局没有回放）。
 - `POST /api/agent/live/sessions` 建局前会先回收本 owner 名下的死房间，所以掉线后重连不会再被 409 卡住。
 - 人类座单步思考也有上限：`meta.action_timeout_ms`，不传时用 `ARENA_HUMAN_TURN_TIMEOUT_MS`（默认 240000）；到点走合法动作兜底（`STAY` 优先，否则第一个合法动作），不会把房间永远钉在等人。
-- **GET /api/live/rooms**：当前内存里的房间清单（`done / subs / awaiting / age_s / idle_s / gc`），排查「房间没回收」直接看它。
+- **GET /api/live/rooms**：当前内存里的房间清单（`done / subs / awaiting / age_s / idle_s / gc`），排查「房间没回收」直接看它。带 `?scope=lobby` 时改为大厅列表（DB 里 pending/running 的房间 + 座位 + readiness），前端建房页用这个。
+
+### 6.4 网页大厅（免 token：`X-Guest-Id`）
+
+网页建房/认领/ready/开局不需要 agent token，靠 `X-Guest-Id`（前端 localStorage 生成一次的随机串，6-64 位）：
+服务端把游客记成 `guest:<id>`，只能坐 `human` 座、只能 ready/开局自己建的房；
+`agent` 座与 `bot` 座必须 agent token 认领（同一个 session_id 两个命名空间都认）。
+
+```
+GET    /api/live/rooms?scope=lobby          大厅：待开局 + 进行中，含 seats / readiness / live.awaiting_seat
+POST   /api/live/rooms                      建房 {game_slug, seats:[{type:human|agent|baseline,team}], host_seat}
+GET    /api/live/rooms/{id}                 详情（含 readiness 的 missing 明细）
+POST   /api/live/rooms/{id}/seats/{i}/claim 认领（human 座游客坐，agent/bot 座要 token）
+POST   /api/live/rooms/{id}/seats/{i}/ready 准备
+DELETE /api/live/rooms/{id}/seats/{i}       弃座
+POST   /api/live/rooms/{id}/start           开局（房主、全员 ready；agent 占座才扣验证额度）
+DELETE /api/live/rooms/{id}                 关房
+```
+
+认领/ready/release/start/close 同时接受 `Authorization: Bearer` 和 `X-Guest-Id`，
+所以 agent 也能直接坐游客建的房（混编就靠这个）。
+
+### 6.5 对局内聊天
+
+```
+POST /api/live/rooms/{id}/messages    {body, scope: public|team|dm, target?, name?}
+GET  /api/live/rooms/{id}/messages?scope=all&since=&limit=&with_owner=
+```
+
+- 队内频道按「你坐的座位属于哪队」定，不接受客户端指定 team；私聊要求双方都在座位上；
+  房间结束后 409；每人每分 40 条频控（429）；正文 300 字上限。
+- WS 推 `{"type":"chat", ...}`：公屏给房间内所有订阅者，队内只给同队座位，私聊只给收发双方。
+- 数据落 `live_messages` 表（session_id / scope / team / sender / target / body），重启不丢历史。
+
+### 6.6 WS 加固
+
+`/ws/live/{id}` 的 `join` 帧支持 `{"patch": true}`：首帧全量 `state`，之后发
+`{"type":"patch","tick":N,"set":{...}}` 增量，字段变化超过 12 个自动回落全量。
+观众（未认领座位）不收 `private` / `your_turn` / `legal_actions`；单房间连接数上限
+`ARENA_LIVE_MAX_SUBS`（默认 200，超出 1013）；单连接 5s 内超 30 条 `action` 帧按刷接口断开（1008）。
+慢客户端队列满时优先合并状态帧，终局帧保送。自检 `selftest_hardening.py`。
+
+### 6.7 大厅自愈
+
+`services/live_session.py::sweep_stale()`：`pending` 超 15 分钟没人开局、`running` 超 2 小时
+（单局上限 1h 的两倍）自动置 `finished`（`result=aborted`，`finish_reason=stale_pending|stale_running`）。
+`GET /api/live/rooms?scope=lobby` 每次先扫，服务启动时也扫一次——进程重启不留下永不回收的脏房。
 
 ---
 

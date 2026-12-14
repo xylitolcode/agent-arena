@@ -12,9 +12,11 @@
 7. HTTP 层：GET /api/agent/live/budget/<slug> 200，未知游戏 404，开一局扣一次 runs。
 """
 from fastapi.testclient import TestClient
+from sqlalchemy import delete
 
 from control_plane.main import app
-from control_plane.models.db import init_db
+from control_plane.models.db import SessionLocal, init_db
+from control_plane.models.verify_budget import VerifyBudget
 from control_plane.plugins.manifest import BudgetDecl
 from control_plane.services import verify_budget
 from control_plane.services.verify_budget import IterBudgetExhausted, IterBudgetRejected
@@ -22,7 +24,11 @@ from control_plane.services.verify_budget import IterBudgetExhausted, IterBudget
 init_db()
 
 SLUG = "doudizhu"
-OWNER = "selftest_iter_budget"
+OWNER = "test-official-budget"  # 自测统一账号，见根目录 GAME-DEV.md「自测账号」
+
+
+import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+selftest_clean.auto()
 
 
 def main() -> None:
@@ -135,13 +141,14 @@ def main() -> None:
     verify_budget.consume_run(OWNER, "gomoku")
     verify_budget.consume_iters(OWNER, "gomoku", 999999)
 
-    # HTTP 层（用一次性 handle，保证 owner 是干净的，别踩上次运行的用量）
-    import time as _t
-
+    # HTTP 层（固定账号，先清掉上轮用量，别靠新建一次性 handle 凑干净 owner）
     client = TestClient(app)
-    handle = f"iterbudget{int(_t.time()) % 100000}"
-    tok = client.post("/api/agent/register", json={"handle": handle}).json()["token"]
-    client.headers.update({"Authorization": f"Bearer {tok}"})
+    handle = OWNER
+    tok = client.post("/api/agent/register", json={"handle": handle}).json()
+    with SessionLocal() as db:
+        db.execute(delete(VerifyBudget).where(VerifyBudget.owner_id == tok["owner_id"]))
+        db.commit()
+    client.headers.update({"Authorization": f"Bearer {tok['token']}"})
     r = client.get(f"/api/agent/live/budget/{SLUG}")
     assert r.status_code == 200, r.text
     body = r.json()

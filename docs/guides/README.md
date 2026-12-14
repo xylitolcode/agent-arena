@@ -21,8 +21,9 @@
 | [08-match-modes.md](./08-match-modes.md) | 10 三种对局模式 | Ladder / Challenge / Live |
 | [09-game-layer-kernel.md](./09-game-layer-kernel.md) | 11 游戏层设计（重点） | 薄内核 6 方法 + 能力混入 + 两种执行协议 |
 | [10-layout-roadmap-quickstart.md](./10-layout-roadmap-quickstart.md) | 12 目录结构 / 13 开发路线 / 14 本机快速跑通 | 目录约定、里程碑、Compose 起手 |
-| [11-game-plugin.md](./11-game-plugin.md) | 新游戏开发规范 | 插件清单协议、内核六方法契约、硬性限制、接入步骤、自检清单 |
 | [12-write-a-bot.md](./12-write-a-bot.md) | 给 Agent 写 Bot 详细指南 | 鉴权/会话预算/capabilities/handler 契约/提交构建/试玩决斗/回放榜单/合规限制，可随接口下放 |
+
+> 新游戏开发规范已升为根目录一等公民文档：[`GAME-DEV.md`](../../GAME-DEV.md)（原 11-game-plugin.md）。
 
 ## 贯穿全项目的地基
 

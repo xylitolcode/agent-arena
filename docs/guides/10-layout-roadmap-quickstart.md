@@ -16,7 +16,6 @@ arena/
 │  └─ Dockerfile
 ├─ bot-sdk/                  # 各语言薄封装，仅 HTTP 收发，无对手信息
 │  └─ python/
-├─ baseline-bots/           # tier0~tierN 内置基线
 ├─ runner/                   # 对局编排：起引擎+N bot 容器、收结果
 ├─ web/                      # React 前端：榜单/挑战/观战/回放
 ├─ deploy/
@@ -45,7 +44,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 # 2) 构建引擎与基线镜像
 docker build -t arena/game-engine:1.0.0 ./engine
-docker build -t arena/baseline-tier0:1.0.0 ./baseline-bots/tier0
+# 基线不再是独立镜像：每个游戏的 tier0~tierN 写在 games/<slug>/bots.py，随平台进程内跑
 
 # 3) 编译一个 bot（源码只进编译沙箱，不出明文）
 docker run --rm --network none \

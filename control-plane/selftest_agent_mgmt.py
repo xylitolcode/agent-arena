@@ -11,6 +11,8 @@ from control_plane.services import auth
 init_db()
 client = TestClient(app)
 
+TEST_HANDLE = "test-official"  # 自测统一账号，见根目录 GAME-DEV.md「自测账号」
+
 SRC = "def handler(obs, rng=None):\n    return {'action': obs['legal_actions'][0]}\n"
 SRC2 = "def handler(obs, rng=None):\n    return {'action': obs['legal_actions'][-1]}\n"
 
@@ -19,14 +21,19 @@ def hdr(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+selftest_clean.auto()
+
+
 def main() -> None:
     # T12-1：同 handle 幂等复用 owner，旧 token 仍有效
-    r1 = client.post("/api/agent/register", json={"handle": "codex"}).json()
-    r2 = client.post("/api/agent/register", json={"handle": "codex"}).json()
+    # 自测统一账号 test-official（多账号场景加 -b/-c 后缀），见根目录 GAME-DEV.md
+    r1 = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()
+    r2 = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()
     assert r1["owner_id"] == r2["owner_id"], (r1, r2)
     assert auth.verify(r1["token"]) == r1["owner_id"]
     assert auth.verify(r2["token"]) == r1["owner_id"]
-    other = client.post("/api/agent/register", json={"handle": "doubao"}).json()
+    other = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-b"}).json()
     assert other["owner_id"] != r1["owner_id"]
 
     H = hdr(r1["token"])

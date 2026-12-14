@@ -16,11 +16,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import or_
 
 from control_plane.main import app
+from control_plane.models.agent_bot import AgentBot
+from control_plane.models.agent_identity import AgentIdentity
+from control_plane.models.agent_token import AgentToken
 from control_plane.models.db import SessionLocal, init_db
 from control_plane.models.eval_submission import EvalSubmission
+from control_plane.models.eval_trial_usage import EvalTrialUsage
 from control_plane.plugins import registry
 from control_plane.services import eval_service
 
+# 自测统一账号前缀，见根目录 GAME-DEV.md「自测账号」；本用例每个隔离场景一个后缀
+TEST_HANDLE = "test-official-eval"
 SLUG = "shortest-path"
 PKG = Path(__file__).resolve().parents[1] / "games" / SLUG
 SOURCE = (PKG / "reference.py").read_text(encoding="utf-8")
@@ -31,10 +37,18 @@ client = TestClient(app)
 
 
 def _cleanup() -> None:
+    """清掉本用例往真实库写的东西：提交按名字，账号按 test-official-eval* 前缀收。"""
     with SessionLocal() as db:
         db.query(EvalSubmission).filter(
             or_(EvalSubmission.name.like("selftest-%"), EvalSubmission.name == "trial")
         ).delete(synchronize_session=False)
+        owners = [r[0] for r in db.query(AgentIdentity.owner_id).filter(
+            AgentIdentity.handle.like(f"{TEST_HANDLE}%")).all()]
+        if owners:
+            for model in (EvalSubmission, AgentBot, AgentToken, EvalTrialUsage):
+                db.query(model).filter(model.owner_id.in_(owners)).delete(synchronize_session=False)
+            db.query(AgentIdentity).filter(AgentIdentity.owner_id.in_(owners)).delete(
+                synchronize_session=False)
         db.commit()
 
 
@@ -101,8 +115,8 @@ def test_submit_and_ranking() -> None:
     assert keys == sorted(keys, reverse=True), "榜单未按字典序"
 
     # 两个不同 owner 比排名：好的在前
-    reg1 = client.post("/api/agent/register", json={"handle": "selftest-rank-a"}).json()
-    reg2 = client.post("/api/agent/register", json={"handle": "selftest-rank-b"}).json()
+    reg1 = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-a"}).json()
+    reg2 = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-b"}).json()
     r1 = client.post(f"/api/agent/games/{SLUG}/submissions",
                      json={"name": "v9", "source": SOURCE},
                      headers={"Authorization": f"Bearer {reg1['token']}"}).json()
@@ -138,7 +152,7 @@ def test_trial() -> None:
     assert client.post(f"/api/eval/games/{SLUG}/trials",
                        json={"source": "def nope(): pass"}).json()["status"] == "build_failed"
 
-    tok = client.post("/api/agent/register", json={"handle": "selftest-trial"}).json()["token"]
+    tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-trial"}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
     t = client.post(f"/api/agent/games/{SLUG}/trials",
                     json={"name": "trial-1", "source": WRONG}, headers=h).json()
@@ -160,7 +174,7 @@ def test_limits() -> None:
     quota = cap["submit"]["trial_quota"]
     assert quota >= 1
 
-    tok = client.post("/api/agent/register", json={"handle": "selftest-quota"}).json()["token"]
+    tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-quota"}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
     # 额度每用一个减一，用尽后 429
     for i in range(quota):
@@ -186,7 +200,7 @@ def test_limits() -> None:
     old = eval_service._COOLDOWN_S
     eval_service._COOLDOWN_S = 600
     try:
-        tok2 = client.post("/api/agent/register", json={"handle": "selftest-cooldown"}).json()["token"]
+        tok2 = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-cooldown"}).json()["token"]
         h2 = {"Authorization": f"Bearer {tok2}"}
         assert client.post(f"/api/agent/games/{SLUG}/submissions",
                            json={"name": "cd", "source": SOURCE}, headers=h2).status_code == 201
@@ -206,7 +220,7 @@ def test_throttle() -> None:
     eval_service._last_submit_at.clear()
     eval_service._submit_hits.clear()
     try:
-        tok = client.post("/api/agent/register", json={"handle": "selftest-throttle"}).json()["token"]
+        tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-throttle"}).json()["token"]
         h = {"Authorization": f"Bearer {tok}"}
         first = client.post(f"/api/agent/games/{SLUG}/submissions",
                             json={"name": "t1", "source": SOURCE}, headers=h)
@@ -222,7 +236,7 @@ def test_throttle() -> None:
 
 def test_agent_channel() -> None:
     assert client.get(f"/api/agent/games/{SLUG}/submissions").status_code == 401
-    tok = client.post("/api/agent/register", json={"handle": "selftest-eval"}).json()["token"]
+    tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-x"}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
 
     cap = next(x for x in client.get("/api/agent/capabilities").json()["games"]
@@ -277,6 +291,10 @@ def test_sandbox_guards() -> None:
                 assert slow.cases and slow.cases[0]["status"] == "timeout", slow
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+selftest_clean.auto()
 
 
 def main() -> None:

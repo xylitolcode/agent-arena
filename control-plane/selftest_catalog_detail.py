@@ -40,7 +40,8 @@ def main() -> None:
     assert body["game"]["frontend"]["category"] == "card"
     assert body["game"]["min_players"] == 3 and body["game"]["max_players"] == 3
     names = [o["name"] for o in body["opponents"]]
-    assert names == ["ddz_random", "ddz_greedy", "ddz_planner"], names
+    # 内置对手至少是清单声明的那三个；后续往包里加 promoted 基线不该打红这条
+    assert names[:3] == ["ddz_random", "ddz_greedy", "ddz_planner"], names
     assert body["opponents"][0]["is_default"] is True
     print("斗地主详情: 对手", names, "预算", body["game"]["budget"])
 

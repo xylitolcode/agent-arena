@@ -10,7 +10,8 @@ from control_plane.models.db import init_db
 init_db()
 client = TestClient(app)
 # P4：register 取 token 后挂默认头，全部受保护调用自动带
-_tok = client.post("/api/agent/register", json={"handle": "match"}).json()["token"]
+TEST_HANDLE = "test-official"  # 自测统一账号，见根目录 GAME-DEV.md
+_tok = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()["token"]
 client.headers.update({"Authorization": f"Bearer {_tok}"})
 
 GREEDY = (
@@ -18,6 +19,10 @@ GREEDY = (
     "    legal = obs['legal_actions']\n"
     "    return {'action': legal[0]}\n"
 )
+
+
+import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+selftest_clean.auto()
 
 
 def main() -> None:

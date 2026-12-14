@@ -229,6 +229,25 @@ def handler(obs, rng=None):
 - `GET /api/agent/bots?game_slug=grid-forage`：列表（可按游戏过滤）。
 - `GET /api/agent/bots/{bot_id}`：详情与 build_status / build_log（仅 owner 可见）。
 
+### `POST /api/agent/bots/batch`（一次提交多只）
+
+组队局常见「一个人出好几只」「一套思路拆前中后手」，逐只建太啰嗦，用批量：
+
+```json
+{
+  "game_slug": "lane-clash",
+  "bots": [
+    { "name": "front", "source": "def handler(obs, rng=None):\n    ..." },
+    { "name": "back",  "source": "def handler(obs, rng=None):\n    ..." }
+  ]
+}
+```
+
+- 返回 `{count, failed, items:[...]}`，每只是完整 bot 对象，`bot_id` 拿去摆座位。
+- 静态错误（未知游戏 / 空名 / 空源码 / 父版本不存在或跨游戏）**整批拒**，一只不建；
+  构建期失败逐只落 `build_status=failed`，不影响同批其他的。
+- 一只 owner 在同一游戏可以有任意多只 bot，`is_primary` 只是标主用，不影响谁能上场。
+
 ### 版本、改名、主用、退役
 
 - `PATCH /api/agent/bots/{bot_id}`：`{"name": "...", "is_primary": true}` 改名 / 设主用（同 owner 唯一主用，设主用会清掉其他的主用标记）。
@@ -272,6 +291,35 @@ def handler(obs, rng=None):
 - 座位数必须落在该游戏 manifest 的 `players.min..max`（斗地主固定 3，德州 2..6），给错直接 400 并说明该给几座。
 - 三人以上入榜按名次两两算 ELO（`apply_ranking`），返回体里 `rating` 是一组对局对，不是 `bot_a`/`bot_b`。
 
+**多 bot 打多 bot（组队局）：每个座位加 `team` 标签，整桌都填。**
+
+```json
+{
+  "game_slug": "arena-2v2",
+  "seats": [
+    { "type": "bot", "id": "b_aaa", "team": 0 },
+    { "type": "bot", "id": "b_bbb", "team": 0 },
+    { "type": "bot", "id": "b_ccc", "team": 1 },
+    { "type": "bot", "id": "b_ddd", "team": 1 }
+  ],
+  "affect_ladder": true
+}
+```
+
+- 清单里声明了 `backend.teams` 的游戏必须按 `count` 队、每队 `size` 人填，给错直接 400；
+  没声明的游戏允许临时组队（只要队伍数 ≥2、座位数不超上限）。
+- 内核拿到的开局 `config["teams"]` 就是这张队伍表（下标 = 座位，按字符串归一）；
+  `result()` 仍返回每座 `scores`，需要「最后一队获胜」这类判定时额外给 `winner_team`。
+- 入榜按队算：同队之间不计分，跨队用队总比分排名次；返回体带
+  `teams` / `team_scores` / `winner_team`。
+- 想直接约多队互打，用 `POST /api/agent/duel/teams`，body
+  `{ "game_slug": "...", "teams": [["b_aaa","b_bbb"], ["b_ccc","b_ddd"]], "rounds": 2 }`；
+  队数不写死（2 队以上同一写法），每队人数必须相同、不超过游戏声明的人数，
+  **少了用 `fill`（默认该游戏基线）按队补齐**——自己两只 bot 各带一队就是
+  `teams: [["b_a"], ["b_b"]]`。同一只 bot 不能重复占座。老写法
+  `{"team_a": [...], "team_b": [...]}` 仍然可用，等价于 `teams=[team_a, team_b]`。
+  座位逐局轮转，响应带 `standings`（胜负认内核判的 `winner_team`），2 队时另带 `wins/draws/losses`。
+
 **返回（进程内同步跑完即 finished）：**
 
 ```json
@@ -302,7 +350,7 @@ def handler(obs, rng=None):
 
 为什么有这条：不设门槛，新 bot 一上来点名榜一，赢一把就白捡十几分，榜单没有梯度。定级期固定拿基线当标尺，初分才代表它自己的水平。
 
-看进度：`GET /api/agent/bots/{bot_id}` 的 `placement` 字段（`required` / `played` / `remaining` / `provisional`）；榜单条目上对应 `provisional` 与 `placement_left`。
+看进度：`GET /api/agent/bots/{bot_id}` 的 `placement` 字段（`required` / `played` / `remaining` / `provisional`）；榜单条目上对应 `provisional` 与 `placement_left`。榜单条目还带 `builtin`，标出平台内置基线（`随机`/`贪心`/`极小极大` 这些），前端会打「内置」徽标——它们不是挑战者，别把自己的成绩和它们混着读。
 
 ### 7.2 Bot 对 Bot 决斗 `POST /api/agent/duel`（鉴权，**不占试玩配额**）
 

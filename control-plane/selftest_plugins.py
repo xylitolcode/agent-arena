@@ -74,26 +74,32 @@ def main() -> None:
     assert "/api/agent/live/sessions" in lpt and "private.hole" in lpt
     assert client.get("/api/agent/games/gomoku/live-prompt").status_code == 404
 
-    # K1：内核 manifest 驱动——反射加载 grid-forage，config 来自 manifest，未知 slug 回退
+    # K1：内核 manifest 驱动——纯反射，配置来自 manifest，未知游戏直接失败（不再回退某个内置游戏）
     game, cfg = kernel_loader.load_game("grid-forage")
     assert type(game).__name__ == "GridFood", type(game).__name__
     assert cfg["size"] == 8 and cfg["max_ticks"] == 200 and cfg["food"] == 16
     assert cfg["game_version"] == "1.0.0"
     m = registry.get_manifest("grid-forage")
-    direct = kernel_loader.load_kernel(m.backend.kernel)
+    # 包内模块 engine.py：必须带 slug 才解析得到（load_kernel 单参只走已安装包）
+    direct = kernel_loader.load_kernel(m.backend.kernel, "grid-forage")
     assert type(direct).__name__ == "GridFood"
-    fb, fcfg = kernel_loader.load_game("no-such-game")
-    assert type(fb).__name__ == "GridFood", "未知 slug 应回退 GridFood"
-    assert fcfg["size"] == 8
+    try:
+        kernel_loader.load_game("no-such-game")
+        raise AssertionError("未知游戏应抛 LookupError，不许回退")
+    except LookupError:
+        pass
+    # 协议层仍可直连：引擎包只剩基类（Protocol 不能实例化，只能验解析到类）
+    import arena_engine
+    assert arena_engine.GameKernel.__name__ == "GameKernel"
+    assert not hasattr(arena_engine, "GridFood"), "引擎包不该再带任何具体游戏"
 
-    # K2：builtins.handler（module:function）反射绑定，对象与 BOTS 同一；回退路径保留
-    from baseline_bots import BOTS
+    # K2：builtins.handler（module:function）反射绑定到包内 bots.py；没有 BOTS 后门
     from control_plane.services.agent_match import _resolve_builtin
     for b in m.backend.builtins:
-        assert kernel_loader.load_builtin_handler(b.handler) is BOTS[b.id], b.id
-    assert _resolve_builtin("tier1_rule", "grid-forage") is BOTS["tier1_rule"]
-    assert _resolve_builtin("ghost", "grid-forage") is None, "未知 id 应回退"
-    assert _resolve_builtin("tier0_random", None) is None, "无 slug 走 BOTS 回退"
+        assert kernel_loader.load_builtin_handler(b.handler, "grid-forage") is not None, b.id
+    assert _resolve_builtin("tier1_rule", "grid-forage") is not None
+    assert _resolve_builtin("ghost", "grid-forage") is None, "未知 id 应返回 None"
+    assert _resolve_builtin("tier0_random", None) is None, "无 slug 不给猜"
     try:
         kernel_loader.load_builtin_handler("badref")
         raise AssertionError("非法 handler 格式应抛 ValueError")
@@ -153,6 +159,8 @@ def main() -> None:
                           "handler": "bots:mini_handler", "is_default": True}],
             "challenger_prompt": "challenger-prompt.md",
         },
+        # 交互型必须有渲染入口（board 或 sandbox），否则 manifest 校验不过
+        "frontend": {"board": "cells"},
     }), encoding="utf-8")
     try:
         registry.reload()
@@ -161,8 +169,9 @@ def main() -> None:
         assert type(game).__name__ == "MiniKernel", type(game).__name__
         h = kernel_loader.load_builtin_handler("bots:mini_handler", "selftest-pkg")
         assert h(None, None) == {"action": "STAY"}
-        # 已安装包路径不受影响
-        assert type(kernel_loader.load_kernel("arena_engine:GridFood")).__name__ == "GridFood"
+        # 已安装包路径不受影响（引擎包只剩协议基类，游戏类都在 games/ 里）
+        import arena_engine as _ae
+        assert _ae.GameKernel.__name__ == "GameKernel"
     finally:
         shutil.rmtree(pkg, ignore_errors=True)
         registry.reload()

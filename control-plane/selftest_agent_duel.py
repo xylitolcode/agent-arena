@@ -11,7 +11,8 @@ from control_plane.main import app
 init_db()
 client = TestClient(app)
 # P4：register 取 token 挂默认头
-_tok = client.post("/api/agent/register", json={"handle": "duel"}).json()["token"]
+TEST_HANDLE = "test-official"  # 自测统一账号，见根目录 GAME-DEV.md
+_tok = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()["token"]
 client.headers.update({"Authorization": f"Bearer {_tok}"})
 
 A_SRC = (
@@ -23,17 +24,36 @@ B_SRC = (
     "    return {'action': obs['legal_actions'][-1]}\n"
 )
 BAD_SRC = "def not_a_handler(): pass\n"
+OWNER = "test-official"
+
+
+import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+selftest_clean.auto()
 
 
 def main() -> None:
-    a = agent_bot.submit_bot("grid-forage", "duel_a", A_SRC)
-    b = agent_bot.submit_bot("grid-forage", "duel_b", B_SRC)
+    # owner 统一挂在 test-official 名下，退出时由 selftest_clean 连榜单一并收走
+    a = agent_bot.submit_bot("grid-forage", "duel_a", A_SRC, owner_id=OWNER)
+    b = agent_bot.submit_bot("grid-forage", "duel_b", B_SRC, owner_id=OWNER)
     assert a["build_status"] == "built", a
     assert b["build_status"] == "built", b
 
+    # 先各打 3 局基线把定级赛打完：新 bot 上来就 bot-vs-bot 会被定级护栏拦掉，
+    # 这一步以前靠库里旧战绩混过去，账号固定后就成了必跑步骤。
+    from control_plane.plugins import registry
+    base = next(x.id for x in registry.get_manifest("grid-forage").backend.builtins
+                if x.is_default)
+    for bot_id in (a["bot_id"], b["bot_id"]):
+        for _ in range(3):
+            agent_match.create_match(
+                seat_a={"type": "bot", "id": bot_id},
+                seat_b={"type": "baseline", "id": base},
+                game_slug="grid-forage", affect_ladder=True, owner_id=OWNER,
+            )
+
     # 多局决斗，先手互换
     d = agent_match.duel(a["bot_id"], b["bot_id"], rounds=4, seed=42,
-                         affect_ladder=True)
+                         affect_ladder=True, owner_id=OWNER)
     assert d["rounds"] == 4 and len(d["games"]) == 4
     assert d["wins"] + d["draws"] + d["losses"] == 4, d
     # 奇数局（索引 1、3）互换先手，first=bot_b
@@ -50,7 +70,7 @@ def main() -> None:
     assert a["bot_id"] in entries and b["bot_id"] in entries, entries
 
     # 错误：未构建 -> LookupError(409)，不存在 -> LookupError(404)，非法 rounds -> ValueError
-    bad = agent_bot.submit_bot("grid-forage", "duel_bad", BAD_SRC)
+    bad = agent_bot.submit_bot("grid-forage", "duel_bad", BAD_SRC, owner_id=OWNER)
     try:
         agent_match.duel(bad["bot_id"], b["bot_id"], rounds=2)
         raise AssertionError("未构建应抛 LookupError")

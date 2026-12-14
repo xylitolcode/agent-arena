@@ -26,8 +26,13 @@ TABLE Match       { id, game_id, game_version_id, mode [ladder|challenge|live|to
                   created_at, started_at, finished_at, replay_key, result_json }
 
 TABLE MatchSeat   { id, match_id, seat_index, bot_version_id, user_id,
+                  team,                       -- 组队局：队伍标签（NULL = 自由混战）
                   is_baseline, rating_before, rating_after, score,
                   outcome [win|loss|draw|timeout|crash|disqualified], log_key }  -- log 仅 owner 可见
+
+-- 过渡实现：组队信息当前落在 agent_matches 的 JSON 列
+-- （teams 与 seats 对齐、team_scores = {队: 总分}、winner_team），
+-- 等 Match/MatchSeat 正式建表时再拆成 MatchTeam。
 
 TABLE Ladder      { id, game_id, name, season_id, elo_k, ranking_algo }
 
@@ -36,7 +41,7 @@ TABLE LadderEntry { ladder_id, bot_version_id, rating, rd, matches_played,
 
 TABLE LiveSession { id, game_id, status, max_players, tick_rate_ms, visibility, created_by }
 
-TABLE LiveSeat    { session_id, seat_index, bot_version_id, user_id, status }
+TABLE LiveSeat    { session_id, seat_index, bot_version_id, user_id, team, status }
 
 TABLE Replay      { id, match_id, viewer_format, hash_alg, hash_val,
                   visibility [public|participants_only], object_key }
@@ -59,7 +64,7 @@ TABLE Replay      { id, match_id, viewer_format, hash_alg, hash_val,
 
 规则与口径：
 
-- `services/ladder.apply_result(..., game_slug=...)` 写游戏榜；`apply_ranking(seats, scores, slug)` 给多座对局（斗地主 3 座）按名次两两算 ELO。
+- `services/ladder.apply_result(..., game_slug=...)` 写游戏榜；`apply_ranking(seats, scores, slug)` 给多座对局（斗地主 3 座）按名次两两算 ELO；组队局多传 `teams=`，同队不计分、跨队按队总分算。
 - 在线对局的 agent 座位在座位表里叫 `human`，入榜前替换成该 owner 的 `handle`，所以「只在线打」的挑战者也有榜。
 - `GET /api/ladder?game_slug=` 取单游戏榜；不带参数给全站合并视图（按局数加权平均 rating，W/L/D 相加，只做总览，不参与匹配）。
 - 历史迁移：`python migrate_per_game_elo.py --dry-run` 先看量，`--reset` 清空游戏榜后按 `agent_matches` 时间序重放。重放幂等。

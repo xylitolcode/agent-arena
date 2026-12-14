@@ -13,8 +13,14 @@ client = TestClient(app)
 GOOD = "def handler(obs, rng=None):\n    return {'action': obs['legal_actions'][0]}\n"
 
 # P4：先 register 取 Bearer token，受保护端点统一带
-_tok = client.post("/api/agent/register", json={"handle": "api"}).json()["token"]
+# 自测统一账号，见根目录 GAME-DEV.md「自测账号」
+TEST_HANDLE = "test-official"
+_tok = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()["token"]
 H = {"Authorization": f"Bearer {_tok}"}
+
+
+import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+selftest_clean.auto()
 
 
 def main() -> None:

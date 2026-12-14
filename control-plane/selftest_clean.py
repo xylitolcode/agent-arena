@@ -1,0 +1,79 @@
+"""自检收尸：把 `test-official*` 名下的 bot / 榜单行 / 对局 / 提交全删掉。
+
+自检直接打真实库，跑一次就在榜单上留一行灰。规矩是「游戏自测统一用
+test-official」（见根目录 GAME-DEV.md）。各 selftest 脚本开头 import 本模块
+并调用 `auto()`，进程退出时（含断言失败）自动收一遍；这条兜底比每个脚本
+自己写清理可靠得多。
+
+    import selftest_clean
+    selftest_clean.auto()
+
+也可以手动跑一次性清理：
+
+    python selftest_clean.py            # 只看
+    python selftest_clean.py --apply    # 真删
+"""
+from __future__ import annotations
+
+import atexit
+import sys
+
+import psycopg
+
+DSN = "postgresql://postgres@127.0.0.1:5432/postgres"
+HANDLE_LIKE = "test-official%"
+OWN = "any(string_to_array(%s, ','))"
+# 直接调 service 时 owner 可能就是 handle 字符串本身（不经过 token 换 owner_id），两边都要收
+OWN_MATCH = f"(owner_id = {OWN} or left(owner_id, 13) = 'test-official')"
+TABLES = ("eval_submissions", "live_sessions", "agent_bots", "agent_tokens",
+          "agent_budget", "verify_budget", "agent_matches")
+
+
+def _owners(conn) -> str:
+    rows = conn.execute(
+        "select distinct owner_id from agent_identities where handle like %s", (HANDLE_LIKE,)
+    ).fetchall()
+    return ",".join(r[0].decode() if isinstance(r[0], bytes) else r[0] for r in rows)
+
+
+def wipe(apply: bool = True, quiet: bool = True) -> dict:
+    """删掉自测账号名下的一切痕迹。返回各表删除行数。"""
+    with psycopg.connect(DSN) as conn:
+        conn.execute("set client_encoding to 'SQL_ASCII'")
+        # 没账号也要收：直接调 service 的测试可能只留下 owner=handle 的 bot
+        owners = _owners(conn) or "u_none"
+        stats: dict[str, int] = {}
+        with conn.transaction():
+            conn.execute("delete from live_seats where session_id in "
+                         f"(select session_id from live_sessions where {OWN_MATCH})", (owners,))
+            cur = conn.execute(
+                "delete from ladder_entries where bot_name in "
+                f"(select bot_id from agent_bots where {OWN_MATCH}) "
+                f"or bot_name in (select handle from agent_identities where {OWN_MATCH})",
+                (owners, owners))
+            stats["ladder_entries"] = cur.rowcount
+            for table in TABLES:
+                cur = conn.execute(f"delete from {table} where {OWN_MATCH}", (owners,))
+                stats[table] = cur.rowcount
+        if not quiet and any(stats.values()):
+            print("  收尸:", {k: v for k, v in stats.items() if v})
+        return stats
+
+
+def auto() -> None:
+    """进程退出时自动收尸（断言失败也收）。"""
+    atexit.register(lambda: wipe(quiet=True))
+
+
+if __name__ == "__main__":
+    if "--apply" in sys.argv:
+        print(wipe(quiet=False))
+    else:
+        with psycopg.connect(DSN) as conn:
+            conn.execute("set client_encoding to 'SQL_ASCII'")
+            print("owner:", _owners(conn) or "—")
+            for table in ("agent_bots", "eval_submissions", "agent_matches"):
+                n = conn.execute(f"select count(*) from {table} where {OWN_MATCH}",
+                                 (_owners(conn),)).fetchone()[0]
+                print(f"  {table}: {n}")
+        print("dry-run：加 --apply 才删")

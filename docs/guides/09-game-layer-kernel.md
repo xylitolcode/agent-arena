@@ -26,6 +26,12 @@ interface GameKernel {
 }
 ```
 
+**组队局（多打多）不改这 6 个方法**：平台把队伍编成放进 `config["teams"]`
+（如 `["0","0","1","1"]`，下标 = 座位，值 = 队标签），自由混战时该键不出现；
+`result()` 仍返每座 `scores`，需要非比分胜负时额外返回 `winner_team`。
+平台侧按队聚合名次、按队算 ELO，见 `runner.match.rank_outcomes` 与
+`ladder.apply_ranking(..., teams=...)`。
+
 ## 能力混入（Capability / Trait，按需声明，不强制实现）
 
 | 能力 | 含义 |

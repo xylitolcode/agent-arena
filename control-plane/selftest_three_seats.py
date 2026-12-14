@@ -36,17 +36,14 @@ def main() -> int:
     check("doudizhu 是 3..3", agent_match._required_players("doudizhu") == (3, 3))
     check("gomoku 是 2..2", agent_match._required_players("gomoku") == (2, 2))
 
-    print("[2] 两座打三人局要报错，且话说清楚")
-    try:
-        agent_match.create_match(
-            seats=[{"type": "baseline", "id": "ddz_random"},
-                   {"type": "baseline", "id": "ddz_greedy"}],
-            game_slug="doudizhu", affect_ladder=False, owner_id="local",
-        )
-        check("两座被拒", False)
-    except ValueError as e:
-        check("两座被拒", "3..3" in str(e), str(e))
-        check("错误里点了 seats", "seats" in str(e), str(e))
+    print("[2] 两座打三人局：自动补到三座（fill 缺省取该游戏首个内置基线）")
+    fillr = agent_match.create_match(
+        seats=[{"type": "baseline", "id": "ddz_random"},
+               {"type": "baseline", "id": "ddz_greedy"}],
+        game_slug="doudizhu", affect_ladder=False, owner_id="local",
+    )
+    check("自动补齐到三座", len(fillr["seats"]) == 3, json.dumps([s.get("id") for s in fillr["seats"]]))
+    check("补的是内置基线", fillr["seats"][2]["type"] == "baseline", json.dumps(fillr["seats"][2]))
 
     print("[3] 三座真跑一局（写库、写回放，不写榜）")
     r = agent_match.create_match(
@@ -69,8 +66,9 @@ def main() -> int:
     print("[5] N 座入榜走 apply_ranking，不是 apply_result")
     captured: dict = {}
 
-    def fake_ranking(names, scores, game_slug):
+    def fake_ranking(names, scores, game_slug, teams=None):
         captured["names"], captured["scores"], captured["slug"] = names, scores, game_slug
+        captured["teams"] = teams
         return [{"ladder": "g:" + game_slug, "game_slug": game_slug}]
 
     real = agent_match.apply_ranking
@@ -90,20 +88,29 @@ def main() -> int:
 
     print("[6] duel 在三人局自动补第三座并轮转")
     # duel 按 owner 取 bot，测试里两个 bot 不同 owner：临时放宽成按 id 取
-    real_get_bot = agent_match.get_bot
-    agent_match.get_bot = _get_bot_any_owner
-    try:
-        d = agent_match.duel(
-            bot_a="b_2b60a2c8", bot_b="b_71005960", rounds=3, game_slug="doudizhu",
-            affect_ladder=False, owner_id="u_7ec1c226",
-        )
-    finally:
-        agent_match.get_bot = real_get_bot
-    check("fill 补了一人", len(d["fill"]) == 1, json.dumps(d["fill"]))
-    check("w+d+l=3", d["wins"] + d["draws"] + d["losses"] == 3)
-    check("座位轮转过", len({g["bot_a_seat"] for g in d["games"]}) > 1,
-          json.dumps([g["bot_a_seat"] for g in d["games"]]))
-    check("每局都三座", all(len(g["scores"]) == 3 for g in d["games"]))
+    # 旧写法把两个历史 bot 的 id 写死，库一清红一片；现在先探活，不在就跳过这一段
+    DUEL_A, DUEL_B = "b_2b60a2c8", "b_71005960"
+    have = all(_get_bot_any_owner(b, "u_7ec1c226") for b in (DUEL_A, DUEL_B))
+    if not have:
+        print("  skip 两个历史 doudizhu bot 已不在库里（清理过），跳过 duel 轮转段；"
+              "[7] 的 challenge 补座仍覆盖自动补齐")
+        d = None
+    else:
+        real_get_bot = agent_match.get_bot
+        agent_match.get_bot = _get_bot_any_owner
+        try:
+            d = agent_match.duel(
+                bot_a=DUEL_A, bot_b=DUEL_B, rounds=3, game_slug="doudizhu",
+                affect_ladder=False, owner_id="u_7ec1c226",
+            )
+        finally:
+            agent_match.get_bot = real_get_bot
+    if d is not None:
+        check("fill 补了一人", len(d["fill"]) == 1, json.dumps(d["fill"]))
+        check("w+d+l=3", d["wins"] + d["draws"] + d["losses"] == 3)
+        check("座位轮转过", len({g["bot_a_seat"] for g in d["games"]}) > 1,
+              json.dumps([g["bot_a_seat"] for g in d["games"]]))
+        check("每局都三座", all(len(g["scores"]) == 3 for g in d["games"]))
 
     print("[7] challenge 三人局自动补齐")
     ch = challenge.challenge("ddz_random", "ddz_greedy", affect_ladder=False, game_slug="doudizhu")

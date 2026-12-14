@@ -22,7 +22,7 @@ def main() -> None:
     g = registry.get_game("gomoku")
     assert g is not None, "gomoku 未被扫描注册"
     assert g["difficulty_stars"] == 1
-    assert g["time_limit_s"] == 240
+    assert g["time_limit_s"] == 1800
     assert g["default_config"]["size"] == 15
     assert len(g["actions"]) == 225 and g["actions"][0] == "A1" and g["actions"][-1] == "O15"
     assert g["frontend"]["board"] == "gomoku"
@@ -30,7 +30,9 @@ def main() -> None:
     assert g["frontend"]["cover"] == "assets/cover.svg"
 
     opp = {o["name"]: o["difficulty"] for o in registry.list_opponents("gomoku")}
-    assert opp == {"gomoku_random": "easy", "gomoku_greedy": "medium", "gomoku_minimax": "hard"}, opp
+    # 基线会追加转正挑战者（如 gomoku_marvis_v5），这里只卡三档基础档位都在
+    assert {"gomoku_random": "easy", "gomoku_greedy": "medium",
+            "gomoku_minimax": "hard"}.items() <= opp.items(), opp
 
     # HTTP 元数据与静态资源
     games = client.get("/api/games").json()["games"]
@@ -50,7 +52,9 @@ def main() -> None:
     assert "gomoku_random" in prompt and "H8" in prompt
 
     cap = next(x for x in client.get("/api/agent/capabilities").json()["games"] if x["slug"] == "gomoku")
-    assert cap["baseline_opponents"] == ["gomoku_random", "gomoku_greedy", "gomoku_minimax"]
+    # 三档基础基线必须在列；转正挑战者会追加在后面，不卡全等
+    assert {"gomoku_random", "gomoku_greedy", "gomoku_minimax"} <= set(cap["baseline_opponents"]), \
+        cap["baseline_opponents"]
     assert cap["actions"]["values"][0] == "A1" and len(cap["actions"]["values"]) == 225
     assert cap["action_schema"]["properties"]["action"]["enum"][0] == "A1"
 
