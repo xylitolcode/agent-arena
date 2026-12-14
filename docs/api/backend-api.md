@@ -281,6 +281,23 @@
 - `end` 帧每座位一份（各自视角），终局后整局落成回放，`GET /api/replays/{session_id}/content` 可取。
 - `GET /api/live/sessions/{id}` 的 `turns` 在终局后回填（取自回放表）。
 
+### 6.2.1 房间生命周期与回收（GC）
+
+房间是进程内存对象，跑完或没人管会一直占着；后台每 `ARENA_LIVE_GC_INTERVAL_S`（默认 15s）扫一遍：
+
+| 情况 | 判定 | 处理 |
+| --- | --- | --- |
+| 已终局 | 过了 `ARENA_LIVE_DONE_TTL_S`（默认 300s，留给前端读 end/回放链接） | 摘掉房间，回放照常可读 |
+| 建了房间没人接入 | `ARENA_LIVE_PENDING_TTL_S`（默认 600s） | 置 finished 并摘掉 |
+| agent 对局主人不再轮询 | `ARENA_LIVE_AGENT_TTL_S`（默认 180s） | 中止 + 摘掉，**立刻释放「一 owner 一局」名额** |
+| 网页对局没订阅者 | `ARENA_LIVE_IDLE_TTL_S`（默认 120s） | 中止 + 摘掉 |
+| 单局超长 | `ARENA_LIVE_MAX_LIFE_S`（默认 3600s） | 中止 + 摘掉 |
+
+- 中止会给订阅者补一帧 `{"type":"end","aborted":true,"reason":"..."}`，并把会话置 `finished`（这种局没有回放）。
+- `POST /api/agent/live/sessions` 建局前会先回收本 owner 名下的死房间，所以掉线后重连不会再被 409 卡住。
+- 人类座单步思考也有上限：`meta.action_timeout_ms`，不传时用 `ARENA_HUMAN_TURN_TIMEOUT_MS`（默认 240000）；到点走合法动作兜底（`STAY` 优先，否则第一个合法动作），不会把房间永远钉在等人。
+- **GET /api/live/rooms**：当前内存里的房间清单（`done / subs / awaiting / age_s / idle_s / gc`），排查「房间没回收」直接看它。
+
 ---
 
 ## 7. 反作弊复核（M6）

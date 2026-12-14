@@ -5,7 +5,9 @@ WS 推送端点 /ws/live/{session_id} 在 T5-3 接入。
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..services import live_session
+import time
+
+from ..services import live_gc, live_room, live_session
 
 router = APIRouter(prefix="/api/live", tags=["live"])
 
@@ -43,3 +45,25 @@ def get_session(session_id: str) -> dict:
     if body is None:
         raise HTTPException(status_code=404, detail="session not found")
     return body
+
+
+@router.get("/rooms")
+def list_rooms() -> dict:
+    """当前内存里的房间 + GC 判定，排查「房间没回收」用。"""
+    now = time.monotonic()
+    rows = []
+    for room in live_room.all_rooms():
+        rows.append({
+            "session_id": room.session_id,
+            "game_slug": room.meta.get("game_slug"),
+            "owner": room.agent_owner,
+            "done": room.done,
+            "aborted": room.aborted_with,
+            "subs": len(room.subs),
+            "agent_seat": room.agent_seat,
+            "awaiting": room.driver.awaiting,
+            "age_s": round(now - room.created_at, 1),
+            "idle_s": round(now - room.last_seen, 1),
+            "gc": live_gc.verdict(room),
+        })
+    return {"count": len(rows), "rooms": rows}

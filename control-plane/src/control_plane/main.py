@@ -1,4 +1,5 @@
 """FastAPI 应用工厂与生命周期。M1：仅挂探针路由，启动时连本机 PG / Redis。"""
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -19,14 +20,19 @@ from .api.ws_live import router as ws_live_router
 from .api.live_agent import router as live_agent_router
 from .config import settings
 from .models.db import init_db
+from .services import live_gc
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
     clients.init_clients()
-    yield
-    clients.close_clients()
+    gc_task = asyncio.create_task(live_gc.gc_loop())
+    try:
+        yield
+    finally:
+        gc_task.cancel()
+        clients.close_clients()
 
 
 def create_app() -> FastAPI:

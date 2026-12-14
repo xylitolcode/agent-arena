@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..plugins import registry
-from ..services import live_room, live_session
+from ..services import live_gc, live_room, live_session
 from ..services import auth
 from .agent import current_owner
 
@@ -82,7 +82,9 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
     if req.seat_index not in (0, 1):
         raise HTTPException(status_code=400, detail="seat_index 只能是 0 或 1")
 
-    # 同一 owner 只允许一局在线
+    # 同一 owner 只允许一局在线；先收掉已经死掉的房间（掉线/走神留下的），
+    # 否则 agent 重连会一直撞 409 出不来。
+    live_gc.reap_owner(owner)
     for r in live_room.active_rooms(owner):
         if not r.done:
             raise HTTPException(status_code=409, detail={
