@@ -1,0 +1,145 @@
+{
+  "slug": "doudizhu",
+  "name": "斗地主",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "players": { "min": 3, "max": 3 },
+    "difficulty_stars": 4,
+    "time_limit_s": 1800,
+    "kernel": "engine:Doudizhu",
+    "default_config": {
+      "max_hands": 6,
+      "max_ticks": 900,
+      "max_redeals": 5
+    },
+    "actions": [
+      "BID:0",
+      "BID:1",
+      "BID:2",
+      "BID:3",
+      "PASS",
+      "PLAY:<点数串>",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "ddz_random",
+        "level": "easy",
+        "label": "随机（入门）",
+        "handler": "bots:tier0_random",
+        "desc": "合法动作随机挑，叫分一律不叫；用来验证接入与冒烟",
+        "is_default": true
+      },
+      {
+        "id": "ddz_greedy",
+        "level": "medium",
+        "label": "贪心（初级）",
+        "handler": "bots:tier1_greedy",
+        "desc": "按王/2/炸弹叫分，跟牌只挑最小可压，领出打最长链；不会配合队友",
+        "is_default": false
+      },
+      {
+        "id": "ddz_planner",
+        "level": "hard",
+        "label": "手数规划（进阶）",
+        "handler": "bots:tier2_planner",
+        "desc": "按出牌后剩余手数决策、农民不压队友、对手报单时不送单张、炸弹留关键手",
+        "is_default": false
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": { "type": "integer", "description": "已发生的动作数（含叫分与重发）" },
+        "you": {
+          "type": "object",
+          "properties": {
+            "seat": { "type": "integer" },
+            "hand": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "你自己的手牌，形如 [\"2\",\"A\",\"T\",\"x\"]；对手手牌永不在这里出现"
+            },
+            "role": { "type": "string", "description": "landlord / farmer；叫分阶段为空串" },
+            "cards_left": { "type": "integer" },
+            "your_turn": { "type": "boolean" },
+            "can_pass": { "type": "boolean", "description": "本轮已有人出牌，可以过" },
+            "hand_power": { "type": "integer", "description": "叫分参考分（王/2/炸弹加权），不是胜率" }
+          },
+          "required": ["seat", "hand", "your_turn"]
+        },
+        "visible": {
+          "type": "object",
+          "properties": {
+            "phase": { "type": "string", "description": "bid 叫分 / play 出牌 / over 本局结算" },
+            "hand_no": { "type": "integer", "description": "第几局（从 0 起）" },
+            "max_hands": { "type": "integer" },
+            "bid": { "type": "integer", "description": "当前最高叫分" },
+            "bidder": { "type": "integer", "description": "当前最高叫分者" },
+            "bids": { "type": "array", "items": { "type": "integer" }, "description": "每人叫分，-1 未叫" },
+            "landlord": { "type": "integer", "description": "地主座位，-1 未定" },
+            "base": { "type": "integer", "description": "底分（= 地主叫分）" },
+            "mult": { "type": "integer", "description": "倍率：炸弹/王炸每次 ×2，春天再 ×2" },
+            "bottom": { "type": "array", "items": { "type": "string" }, "description": "底牌 3 张，叫分结束后公开" },
+            "to_act": { "type": "integer", "description": "该谁行动" },
+            "must_beat": {
+              "type": ["object", "null"],
+              "description": "桌上待压的牌型 {type,main,size}；null 表示自由出牌",
+              "properties": {
+                "type": { "type": "string" },
+                "main": { "type": "integer" },
+                "size": { "type": "integer" }
+              }
+            },
+            "last_play": {
+              "type": ["object", "null"],
+              "description": "最近一手：{seat,cards,type,main,size}；pass 后仍保留，两家都过后清空"
+            },
+            "trick_leader": { "type": "integer", "description": "本轮先出者，两家都过后由他重新领出" },
+            "passes": { "type": "integer" },
+            "bombs": { "type": "integer", "description": "本局炸弹/王炸次数" },
+            "players": {
+              "type": "array",
+              "description": "各座公开信息：seat/role/landlord/cards_left/played/score",
+              "items": { "type": "object" }
+            },
+            "last_result": {
+              "type": ["object", "null"],
+              "description": "上一局结果：winners/label(spring|anti-spring|normal)/deltas/mult/unit/reveal(三家剩牌)"
+            },
+            "match_done": { "type": "boolean" }
+          },
+          "required": ["phase", "hand_no", "to_act", "players"]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "本步合法动作全集（可能上百条，已按张数/牌型/点数排好）；非当前手只有 [\"STAY\"]"
+        }
+      },
+      "required": ["tick", "you", "visible", "legal_actions"]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "pattern": "^(BID:[0-3]|PASS|PLAY:[3-9TJQKA2xX]+|STAY)$",
+          "description": "叫分 BID:0..3（0 不叫，其余必须高于当前最高）；出牌 PLAY:+点数字符串，降序升序都认，如 PLAY:TJQKA、PLAY:3335；跟牌可以让 PASS；非当前手 STAY"
+        }
+      },
+      "required": ["action"]
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "三人斗地主 · 叫分定地主 · 炸弹与春天翻倍 · 6 局定胜负",
+    "colors": { "primary": "#f0b64a", "board": "#2a1210" },
+    "board": "doudizhu",
+    "viewer": "doudizhu@1"
+  }
+}

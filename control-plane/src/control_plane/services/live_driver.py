@@ -220,7 +220,10 @@ class SteppedMatch:
             gain = max(deltas) if deltas else 0
             who = "/".join(f"seat{w}" for w in winners) or "?"
             label = res.get("label") or ""
-            events.append(f"hand {cur.get('hand_no')}: {who} wins {gain}" + (f" ({label})" if label else ""))
+            # 牌类内核会在 last_result 里带局号（从 0 起），优先用它，避免新局已发牌后的错位
+            hno = res.get("hand_no")
+            hno = hno + 1 if isinstance(hno, int) else cur.get("hand_no")
+            events.append(f"hand {hno}: {who} wins {gain}" + (f" ({label})" if label else ""))
         if cur.get("winner") is not None and prev.get("winner") is None:
             winner = cur["winner"]
             events.append("draw" if winner == -1 else f"seat{winner} wins")
@@ -258,27 +261,44 @@ class SteppedMatch:
             },
         }
 
+    def _outcomes(self, result: dict) -> tuple[list[str], int | None]:
+        """终局名次。
+
+        两座游戏沿用 outcome（描述 0 号视角），其余座位对称翻转，老行为不变；
+        三座以上 outcome 一个词说不清名次（斗地主两个农民都是输家），
+        改按 result.winner 或分数最高者判，没人独占第一就算 draw。
+        """
+        n = self.n_seats
+        scores = list(result["scores"])
+        outcome = result.get("outcome")
+        if n <= 2:
+            outcomes = []
+            for i in range(n):
+                if outcome == "draw":
+                    outcomes.append("draw")
+                elif i == 0:
+                    outcomes.append(outcome)
+                else:
+                    outcomes.append("loss" if outcome == "win" else "win")
+            if all(o == "draw" for o in outcomes):
+                return outcomes, -1
+            for i, o in enumerate(outcomes):
+                if o == "win":
+                    return outcomes, i
+            return outcomes, None
+        winner = result.get("winner")
+        if winner is None:
+            best = max(scores) if scores else 0
+            tops = [i for i, s in enumerate(scores) if s == best]
+            winner = tops[0] if len(tops) == 1 else -1
+        if winner < 0:
+            return ["draw"] * n, -1
+        return ["win" if i == winner else "loss" for i in range(n)], winner
+
     def end_frame(self, seat: int = 0) -> dict:
         result = self.game.result(self._state)
         scores = list(result["scores"])
-        outcome = result["outcome"]
-        outcomes = []
-        for i in range(self.n_seats):
-            if outcome == "draw":
-                outcomes.append("draw")
-            elif i == 0:
-                outcomes.append(outcome)
-            else:
-                outcomes.append("loss" if outcome == "win" else "win")
-        # winner 由 outcomes 反推：多座位/牌类游戏的 result 可能只给 outcome，没有 winner
-        winner = None
-        if all(o == "draw" for o in outcomes):
-            winner = -1
-        else:
-            for i, o in enumerate(outcomes):
-                if o == "win":
-                    winner = i
-                    break
+        outcomes, winner = self._outcomes(result)
         frame = self.state_frame(seat)
         frame.update({
             "type": "end",

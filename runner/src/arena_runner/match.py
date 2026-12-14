@@ -24,6 +24,28 @@ class MatchResult:
     outcomes: list[str] = field(default_factory=list)
 
 
+def _rank_outcomes(result: dict, n: int) -> list[str]:
+    """把结算翻成每个座位的胜负。
+
+    两座游戏沿用 outcome（0 号视角，其余对称翻转）；
+    三座以上 outcome 描述不了名次（斗地主两个农民都输），按 winner/分数判。
+    """
+    scores = list(result.get("scores") or [0] * n)
+    outcome = result.get("outcome")
+    if n <= 2:
+        if outcome == "draw":
+            return ["draw"] * n
+        return ["win" if (seat == 0) == (outcome == "win") else "loss" for seat in range(n)]
+    winner = result.get("winner")
+    if winner is None:
+        best = max(scores) if scores else 0
+        tops = [i for i, s in enumerate(scores) if s == best]
+        winner = tops[0] if len(tops) == 1 else -1
+    if winner < 0:
+        return ["draw"] * n
+    return ["win" if seat == winner else "loss" for seat in range(n)]
+
+
 def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int = 50) -> MatchResult:
     n = len(seats)
     state = game.init(seed, config, n)
@@ -62,6 +84,7 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
 
     result = game.result(state)
     scores = result["scores"]    # 汇总每个 seat 最后一条动作记录的状态，映射成终局 outcome
+    rank = _rank_outcomes(result, n)
     last_status: dict[int, str] = {}
     for t in turns:
         for r in t["actions"]:
@@ -74,10 +97,8 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
             outcomes[seat] = "crash"
         elif st == "illegal":
             outcomes[seat] = "disqualified"
-        elif result["outcome"] == "draw":
-            outcomes[seat] = "draw"
         else:
-            outcomes[seat] = "win" if (seat == 0) == (result["outcome"] == "win") else "loss"
+            outcomes[seat] = rank[seat]
 
     replay = {
         "format": "arena-replay",

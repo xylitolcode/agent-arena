@@ -17,6 +17,8 @@ export function descriptorFromInfo(g: GameInfo): GameViewDescriptor {
     viewer: g.frontend?.viewer,
     size,
     style: { primary: colors.primary, board: colors.board },
+    minPlayers: Number(g.min_players) || undefined,
+    maxPlayers: Number(g.max_players) || undefined,
   }
 }
 

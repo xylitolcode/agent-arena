@@ -10,6 +10,9 @@ const BOT_NAMES: Record<string, string> = {
   texas_random: '随机',
   texas_tight: '紧手',
   texas_aggressive: '激进',
+  ddz_random: '随机',
+  ddz_greedy: '贪心',
+  ddz_planner: '手数规划',
 }
 
 export const DIFFICULTY_LABEL: Record<string, string> = {
@@ -64,7 +67,14 @@ export function lifecycleLabel(status: string): string {
 }
 
 export function seatName(seat: number): string {
-  return seat === 0 ? '先手' : '后手'
+  // 两人局说先手/后手，三人以上（斗地主）直说座位号，别硬套先后手
+  return seat === 0 ? '先手' : seat === 1 ? '后手' : `座位 ${seat}`
+}
+
+const DDZ_LABEL: Record<string, string> = {
+  normal: '普通',
+  spring: '春天',
+  'anti-spring': '反春天',
 }
 
 /** 观战事件是后端英文串，这里翻成中文；未知格式原样返回。 */
@@ -73,6 +83,15 @@ export function translateEvent(raw: string): string {
   if (ate) return `${seatName(Number(ate[1]))}吃到食物`
   const play = /^seat(\d+) plays (\S+)$/.exec(raw)
   if (play) return `${seatName(Number(play[1]))}落子 ${play[2]}`
+  const hand = /^hand (\d+): (seat\d+(?:\/seat\d+)*) wins (-?\d+)(?: \(([\w-]+)\))?$/.exec(raw)
+  if (hand) {
+    const who = hand[2]
+      .split('/')
+      .map((s) => seatName(Number(s.replace('seat', ''))))
+      .join(' / ')
+    const tag = hand[4] ? `（${DDZ_LABEL[hand[4]] ?? hand[4]}）` : ''
+    return `第 ${hand[1]} 局：${who} 赢 ${hand[3]}${tag}`
+  }
   const win = /^seat(\d+) wins$/.exec(raw)
   if (win) return `${seatName(Number(win[1]))}获胜`
   if (raw === 'draw') return '和棋'

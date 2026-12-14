@@ -404,3 +404,76 @@ import `generator` 按 `gen` 确定性重建输入并缓存实例。`load_tests`
 答案不唯一、要按「质量」打分时，用「合法 + 指标 ≤ 阈值」而不是逐字比对；
 `expected` 里放重建参数与阈值，判题侧自带实例缓存与合法性校验。
 注意阈值不能高于参考解，否则自己的参考实现都过不了（`build_cases` 里已断言）。
+
+## 11.13 第五张题：doudizhu（三人局 · N 座 interactive）
+
+`games/doudizhu/` 是**第一张座位数 > 2 的 interactive 题**。协议没变，但平台里
+「两座」这个假设散落在三个地方，全部要拆掉，否则三座局的结果判定与建局都会错。
+
+### manifest 关键项
+
+```json
+{
+  "players": { "min": 3, "max": 3 },
+  "protocol": "interactive",
+  "agent_live": true,
+  "kernel": "engine:Doudizhu",
+  "default_config": { "max_hands": 6, "max_ticks": 900, "max_redeals": 5 },
+  "frontend": { "board": "doudizhu", "viewer": "doudizhu@1" }
+}
+```
+
+`players.min == players.max` 是「固定座位」的显式声明，建局侧据此决定开几桌位。
+
+### 平台侧三处必须一起改（少一处就出错）
+
+| 位置 | 原假设 | 改法 |
+| --- | --- | --- |
+| `services/live_driver.py` `end_frame` | outcome 只描述 0 号视角，其余取反 | 抽 `_outcomes(result)`：n≤2 走老逻辑，n>2 优先 `result["winner"]`，没有就按分数最高，并列 draw |
+| `runner/match.py` `run_match` | 同上（判题/排位链路） | 抽 `_rank_outcomes(result, n)`，timeout/crash/disqualified 优先级不变 |
+| `api/live_agent.py` `create_live` | 硬编码 2 座，`seat_index` 只允许 0/1 | 座位数取 manifest（固定座位取该值，否则维持 2），`seat_index 0..N-1`，`seats=[opponent]*N` 再换掉 agent 座位 |
+
+两座游戏零变化：老的 gomoku / texas-holdem / grid-forage 回归自检全绿
+（`selftest_live.py`、`selftest_driver.py` 在容器内跑通）。
+
+### 合法动作必须全量枚举
+
+`is_legal(action, legal_actions)` 只比对 `action["action"]` 字符串，不做语义校验。
+斗地主一手牌的可出组合是指数级的，所以只能在 `legal_plays()` 里穷举再塞进
+`legal_actions`。实测单次上限 **355** 条（20 张手牌、双三张带单的极端局面），
+平均几十条，`limit=4000` 只是保险丝。真采样会让合法动作被判非法。
+
+排序键固定为 `(张数, KIND_ORDER, 主牌, cards)`，保证同一局的动作池顺序确定，
+回放与前端按钮顺序才可复现。
+
+### 隐藏信息裁剪
+
+`live_driver` 的 `_HIDDEN_KEYS` 挡不住斗地主——手牌字段名是 `hand`，按座位放在
+`players[]` 里。所以引擎的 `observe()` 直接**不输出别人的 hand**，只给
+`cards_left / played / role / score`；自己的手牌与 `can_pass` 走 `private`。
+终局才在 `result` 里 reveal 三家手牌。自检里有一条专门断言「非终局帧不含他人手牌」。
+
+### 结算与赛制
+
+- 一轮叫分定地主（0 不叫、叫 3 立即收口），三家全不叫重发，最多 5 次后强制首位叫分者 1 分。
+- 炸弹/王炸每次 ×2；春天（地主赢且两农民 `played==0`）与反春天（农民赢且地主 `played<=1`）×2。
+- `unit = 底分 × 倍率`，地主 ±2unit、农民 ∓unit，6 局累计分，三家分数恒等于 0。
+- 非法动作不判负：叫分兜底 `BID:0`，出牌能过就过、否则打最小单张。
+
+### 前端渲染器
+
+`web/src/games/boards/doudizhu.ts`（DOM，660×416，铁红毡面 + 琥珀）：
+两侧对手 plate（角色 chip / 张数 / 得分 / 剩余牌扇），中央 `last_play` + 牌型标签，
+右上底牌，底部自家手牌 + 自己的角色与张数，meta 显示「第 N 局 · 底分 · 倍率」。
+`LivePage` 按 `min_players/max_players` 决定桌位数（2..9），动作池改成可滚动并显示
+「共 N 个合法动作」，动作标签把 `PLAY:TJQKA` 翻成「出 TJQKA」。
+
+### 基线强度（各 6 seed 三人混桌）
+
+| bot | 打法 | 对 random 胜率 |
+| --- | --- | --- |
+| `ddz_random` | 合法动作里随机 | — |
+| `ddz_greedy` | 最小可压牌 + 保炸弹 | 12/12 |
+| `ddz_planner` | 手数启发（`_min_hands`）+ 农民让牌 | 12/12 |
+
+单局平均 0.21s（CPU），`max_ticks=900` 足够 6 局跑完。

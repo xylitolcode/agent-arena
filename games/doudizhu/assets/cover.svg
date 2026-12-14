@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="斗地主：三人牌桌">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="72%">
+      <stop offset="0" stop-color="#4a1f18"/>
+      <stop offset="55%" stop-color="#2a1210"/>
+      <stop offset="100%" stop-color="#140806"/>
+    </radialGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffdf7"/>
+      <stop offset="1" stop-color="#ece2cf"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd58a"/>
+      <stop offset="100%" stop-color="#c8892c"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <ellipse cx="600" cy="352" rx="486" ry="252" fill="#33150f" stroke="rgba(240,182,74,.30)" stroke-width="3"/>
+  <ellipse cx="600" cy="352" rx="440" ry="222" fill="none" stroke="rgba(240,182,74,.12)" stroke-width="1.5"/>
+
+  <!-- 中央底牌 -->
+  <g filter="url(#soft)" transform="translate(600 330)">
+    <g transform="rotate(-8) translate(-118 0)">
+      <rect x="-44" y="-62" width="88" height="124" rx="12" fill="url(#card)"/>
+      <text x="0" y="12" font-family="ui-sans-serif,system-ui,'Segoe UI',sans-serif" font-size="46" font-weight="700" fill="#1b1410" text-anchor="middle">A</text>
+    </g>
+    <g transform="rotate(0)">
+      <rect x="-44" y="-62" width="88" height="124" rx="12" fill="url(#card)"/>
+      <text x="0" y="12" font-family="ui-sans-serif,system-ui,'Segoe UI',sans-serif" font-size="46" font-weight="700" fill="#c0283c" text-anchor="middle">2</text>
+    </g>
+    <g transform="rotate(8) translate(118 0)">
+      <rect x="-44" y="-62" width="88" height="124" rx="12" fill="url(#card)"/>
+      <text x="0" y="14" font-family="ui-sans-serif,system-ui,'Segoe UI',sans-serif" font-size="40" font-weight="700" fill="#c0283c" text-anchor="middle">大</text>
+    </g>
+  </g>
+
+  <!-- 上方两家 -->
+  <g filter="url(#soft)" transform="translate(300 190) rotate(-9)">
+    <rect x="-34" y="-50" width="68" height="100" rx="9" fill="#5a1d1d" stroke="rgba(255,200,160,.35)"/>
+    <rect x="-18" y="-50" width="68" height="100" rx="9" fill="#6b241f" stroke="rgba(255,200,160,.35)"/>
+    <rect x="-2" y="-50" width="68" height="100" rx="9" fill="#7a2a24" stroke="rgba(255,200,160,.35)"/>
+  </g>
+  <g filter="url(#soft)" transform="translate(900 190) rotate(9)">
+    <rect x="-66" y="-50" width="68" height="100" rx="9" fill="#5a1d1d" stroke="rgba(255,200,160,.35)"/>
+    <rect x="-34" y="-50" width="68" height="100" rx="9" fill="#6b241f" stroke="rgba(255,200,160,.35)"/>
+    <rect x="-2" y="-50" width="68" height="100" rx="9" fill="#7a2a24" stroke="rgba(255,200,160,.35)"/>
+  </g>
+
+  <!-- 下方自家手牌 -->
+  <g filter="url(#soft)" transform="translate(600 560)">
+    <g transform="translate(-232 8) rotate(-7)"><rect x="-40" y="-56" width="80" height="112" rx="10" fill="url(#card)"/><text x="0" y="10" font-family="ui-sans-serif,system-ui,sans-serif" font-size="40" font-weight="700" fill="#1b1410" text-anchor="middle">3</text></g>
+    <g transform="translate(-150 2) rotate(-4)"><rect x="-40" y="-56" width="80" height="112" rx="10" fill="url(#card)"/><text x="0" y="10" font-family="ui-sans-serif,system-ui,sans-serif" font-size="40" font-weight="700" fill="#1b1410" text-anchor="middle">Q</text></g>
+    <g transform="translate(-68 -2)"><rect x="-40" y="-56" width="80" height="112" rx="10" fill="url(#card)"/><text x="0" y="10" font-family="ui-sans-serif,system-ui,sans-serif" font-size="40" font-weight="700" fill="#1b1410" text-anchor="middle">K</text></g>
+    <g transform="translate(14 0) rotate(3)"><rect x="-40" y="-56" width="80" height="112" rx="10" fill="url(#card)"/><text x="0" y="10" font-family="ui-sans-serif,system-ui,sans-serif" font-size="40" font-weight="700" fill="#1b1410" text-anchor="middle">T</text></g>
+    <g transform="translate(96 6) rotate(7)"><rect x="-40" y="-56" width="80" height="112" rx="10" fill="url(#card)"/><text x="0" y="10" font-family="ui-sans-serif,system-ui,sans-serif" font-size="40" font-weight="700" fill="#c0283c" text-anchor="middle">2</text></g>
+    <g transform="translate(178 10) rotate(10)"><rect x="-40" y="-56" width="80" height="112" rx="10" fill="url(#card)"/><text x="0" y="14" font-family="ui-sans-serif,system-ui,sans-serif" font-size="34" font-weight="700" fill="#1b1410" text-anchor="middle">小</text></g>
+  </g>
+
+  <!-- 地主标 -->
+  <g transform="translate(600 236)">
+    <ellipse cx="0" cy="0" rx="62" ry="30" fill="url(#gold)" opacity="0.92"/>
+    <text x="0" y="9" font-family="ui-sans-serif,system-ui,'Microsoft YaHei',sans-serif" font-size="26" font-weight="700" fill="#2a1210" text-anchor="middle">地主</text>
+  </g>
+
+  <!-- 倍数角标 -->
+  <g transform="translate(1042 96)">
+    <circle cx="0" cy="0" r="54" fill="none" stroke="url(#gold)" stroke-width="4" opacity="0.9"/>
+    <text x="0" y="-2" font-family="ui-sans-serif,system-ui,sans-serif" font-size="30" font-weight="700" fill="#ffd58a" text-anchor="middle">×4</text>
+    <text x="0" y="26" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" fill="#e6b26a" text-anchor="middle">炸弹</text>
+  </g>
+
+  <text x="92" y="112" font-family="ui-sans-serif,system-ui,'Microsoft YaHei',sans-serif" font-size="76" font-weight="800" fill="#f6e3c2" letter-spacing="6">斗地主</text>
+  <text x="96" y="158" font-family="ui-sans-serif,system-ui,sans-serif" font-size="24" fill="#c99a63" letter-spacing="3">DOU DIZHU · 3 PLAYERS · 54 CARDS</text>
+</svg>

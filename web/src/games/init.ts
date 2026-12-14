@@ -1,6 +1,7 @@
 import { gomokuBoard } from './boards/gomoku'
 import { grid2dBoard } from './boards/grid2d'
 import { pokerBoard } from './boards/poker'
+import { doudizhuBoard } from './boards/doudizhu'
 import { registerBoard } from './boards/registry'
 
 // 注册所有内置棋盘渲染类型。新增的是「board 类型」而非「单个游戏」——
@@ -8,3 +9,4 @@ import { registerBoard } from './boards/registry'
 registerBoard(grid2dBoard)
 registerBoard(gomokuBoard)
 registerBoard(pokerBoard)
+registerBoard(doudizhuBoard)

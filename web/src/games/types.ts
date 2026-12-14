@@ -29,6 +29,37 @@ export interface PokerFrame {
   lastResult?: { label?: string; winners?: number[]; deltas?: number[] } | null
 }
 
+/** 斗地主类（board=doudizhu）一个座位的公开信息。 */
+export interface DdzSeatView {
+  seat: number
+  /** landlord | farmer | ""（还没定地主） */
+  role: string
+  cardsLeft: number
+  played: number
+  /** 累计积分 */
+  score: number
+}
+
+export interface DdzFrame {
+  /** bid 叫分 / play 出牌 / over 本局结算 */
+  phase: string
+  handNo: number
+  landlord: number
+  base: number
+  mult: number
+  bid: number
+  toAct: number | null
+  /** 底牌 3 张（定地主后公开） */
+  bottom: string[]
+  seats: DdzSeatView[]
+  lastPlay?: { seat: number; cards: string[]; type: string } | null
+  lastResult?: { winners?: number[]; label?: string; deltas?: number[]; mult?: number } | null
+  /** 已知手牌：实时只有自己，回放里是三家 */
+  hands: Record<number, string[]>
+  /** 当前视角座位 */
+  you: number
+}
+
 /**
  * 统一可视帧：棋盘类(board=grid2d 等)渲染的唯一输入。
  * live WS 的 state 与 replay 的 turn 都归一到它（契约与后端 MS-017 对齐）。
@@ -45,6 +76,8 @@ export interface ViewFrame {
   turn?: number
   /** 牌桌类（board=poker）的整桌快照。 */
   poker?: PokerFrame
+  /** 斗地主类（board=doudizhu）的整桌快照。 */
+  ddz?: DdzFrame
 }
 
 export interface BoardStyle {
@@ -86,4 +119,7 @@ export interface GameViewDescriptor {
   viewer?: string
   size: number
   style: BoardStyle
+  /** manifest 的座位数：min==max 的固定座位游戏（三人斗地主等）按它开桌 */
+  minPlayers?: number
+  maxPlayers?: number
 }

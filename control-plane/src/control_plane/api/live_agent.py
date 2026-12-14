@@ -127,8 +127,13 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
             "why": "交互轮数太多，按游戏单独开放；改 games/<slug>/manifest.json 的 backend.agent_live 来开",
             "live_games": [s for s in _agent_live_games()],
         })
-    if req.seat_index not in (0, 1):
-        raise HTTPException(status_code=400, detail="seat_index 只能是 0 或 1")
+    # 座位数：座位固定的游戏（players.min == max，比如三人斗地主）按固定值开局；
+    # 其余维持两座（单挑），别把 grid-forage 这类 2..4 座的游戏悄悄改成四座。
+    pmin, pmax = m.backend.players.min, m.backend.players.max
+    n_seats = pmax if pmin == pmax and pmax >= 2 else 2
+    n_seats = max(2, min(9, n_seats))
+    if not 0 <= req.seat_index < n_seats:
+        raise HTTPException(status_code=400, detail=f"seat_index 只能是 0..{n_seats - 1}")
 
     # 同一 owner 只允许一局在线；先收掉已经死掉的房间（掉线/走神留下的），
     # 否则 agent 重连会一直撞 409 出不来。
@@ -139,7 +144,7 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
                 "message": "已有一局在线对局，先打完或 DELETE 掉", "session_id": r.session_id,
             })
 
-    seats = [req.opponent, req.opponent]
+    seats = [req.opponent] * n_seats
     seats[req.seat_index] = "human"
     meta = live_session.create_session(
         game_slug=req.game_slug,

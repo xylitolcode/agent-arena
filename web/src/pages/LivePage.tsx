@@ -25,6 +25,17 @@ const ACTION_LABEL: Record<string, string> = {
   DOWN: '下',
   LEFT: '左',
   RIGHT: '右',
+  PASS: '不出',
+  'BID:0': '不叫',
+  'BID:1': '叫 1 分',
+  'BID:2': '叫 2 分',
+  'BID:3': '叫 3 分',
+}
+
+/** 牌类动作的可读说法：PLAY:TJQKA -> 出 TJQKA。其余按上面的词表，没映射的原样显示。 */
+function actionLabel(a: string): string {
+  if (a.startsWith('PLAY:')) return `出 ${a.slice(5)}`
+  return ACTION_LABEL[a] ?? a
 }
 
 type Status = 'connecting' | 'running' | 'ended' | 'error'
@@ -121,11 +132,15 @@ export function LivePage() {
       setFrame(convert(f))
     }
 
+    // 座位数按 manifest：min==max 的固定座位游戏（三人斗地主）整桌补齐同档对手，
+    // 其余还是两人单挑。下场时第一席留给人。
+    const nSeats = Math.max(2, Math.min(9, descriptor.maxPlayers ?? descriptor.minPlayers ?? 2))
+    const table = Array.from({ length: nSeats }, () => seats.a)
+    if (playMode) table[0] = 'human'
     getApi()
       .createLiveSession({
         game_slug: SLUG,
-        // 下场时第一席留给人类，对手用该游戏最菜的那档
-        seats: playMode ? ['human', seats.a] : undefined,
+        seats: nSeats > 2 || playMode ? table : undefined,
         seat_a: seats.a,
         seat_b: seats.b,
         tick_rate_ms: playMode ? 120 : 200,
@@ -291,9 +306,7 @@ export function LivePage() {
             ))}
             {players.length === 0 && <p className="text-xs text-muted-foreground">等待玩家…</p>}
             {scores && (
-              <p className="pt-1 text-xs text-emerald-400">
-                终局比分 {scores[0]} : {scores[1]}
-              </p>
+              <p className="pt-1 text-xs text-emerald-400">终局比分 {scores.join(' : ')}</p>
             )}
             {status === 'ended' && sessionId && (
               <Link
@@ -319,7 +332,8 @@ export function LivePage() {
                       ? `轮到你（第 ${myTurn.tick} 拍）`
                       : '等对手出招…'}
               </span>
-              <div className="flex flex-wrap gap-2">
+              {/* 斗地主一手能看到上百种合法出法，这里做成可滚动的动作池，别撑爆布局 */}
+              <div className="flex max-h-40 flex-wrap gap-2 overflow-auto">
                 {myActions.map((a) => (
                   <button
                     key={a}
@@ -328,10 +342,13 @@ export function LivePage() {
                     onClick={() => submit(a)}
                     className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent disabled:opacity-40"
                   >
-                    {ACTION_LABEL[a] ?? a}
+                    {actionLabel(a)}
                   </button>
                 ))}
               </div>
+              {myActions.length > 0 && (
+                <span className="text-[11px] text-muted-foreground">共 {myActions.length} 个合法动作</span>
+              )}
               {mySeat != null && (
                 <span className="text-[11px] text-muted-foreground">我坐 {mySeat} 号位</span>
               )}
