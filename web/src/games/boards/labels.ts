@@ -22,8 +22,6 @@ const BOT_NAMES: Record<string, string> = {
   ddz_planner: '手数规划',
 }
 
-/** 系统内置基线档位（挑战者页「系统内置机器人」卡片展示用）。 */
-export const BASELINE_BOTS = ['tier0_random', 'tier1_rule', 'tier2_heuristic']
 
 export function friendlyBotName(name: string): string {
   // human 是座位规格里的占位 id，回放/观战里给个人话名字

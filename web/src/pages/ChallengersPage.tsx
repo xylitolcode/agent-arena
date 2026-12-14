@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { getApi } from '@/lib/api'
 import type { Challenger, ChallengerDetail } from '@/lib/api'
 import { buildStatusLabel, friendlyBotName, gameKindLabel, lifecycleLabel } from '@/lib/labels'
-import { BASELINE_BOTS } from '@/games/boards/labels'
 
 function buildBadge(status: string): string {
   switch (status) {
@@ -129,12 +128,7 @@ export function ChallengersPage() {
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-2 text-xs text-muted-foreground">
         <span className="font-medium text-foreground">系统内置机器人</span>
-        {BASELINE_BOTS.map((b) => (
-          <span key={b} className="rounded-md border border-border/70 px-2 py-0.5">
-            {friendlyBotName(b)}
-          </span>
-        ))}
-        <span className="ml-1">· 系统提供，不属于挑战者</span>
+        <span>各游戏的内置基线由游戏包 manifest 声明，见「游戏库」对应游戏详情的对手列表</span>
       </div>
 
       {error ? (
