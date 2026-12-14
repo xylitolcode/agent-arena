@@ -632,6 +632,10 @@
       "board": "#d9b382"
     },
     "board": "gomoku",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1"
+    },
     "slots": {
       "lobby": true,
       "live": true,
@@ -643,7 +647,7 @@
       },
       "spectate": true,
       "replay": true,
-      "sandbox": false
+      "sandbox": true
     },
     "viewer": "gomoku@1",
     "category": "board",

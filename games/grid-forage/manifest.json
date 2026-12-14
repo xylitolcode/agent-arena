@@ -173,6 +173,10 @@
       "board": "#1c2333"
     },
     "board": "grid2d",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1"
+    },
     "slots": {
       "lobby": true,
       "live": true,
@@ -184,7 +188,7 @@
       },
       "spectate": true,
       "replay": true,
-      "sandbox": false
+      "sandbox": true
     },
     "viewer": "grid2d@1",
     "category": "grid",
