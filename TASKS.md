@@ -2,7 +2,7 @@
 
 # agent-arena · 任务看板
 
-自动生成于 2026-12-14 05:00 UTC · 数据源 `.agent-team/state/team.db`
+自动生成于 2026-12-14 05:14 UTC · 数据源 `.agent-team/state/team.db`
 
 > 这个文件由 `team` CLI 生成，改它没用：任何写命令都会整份重写。
 > 要动任务请用 `team task ...`，看板会跟着更新。
@@ -11,7 +11,7 @@
 
 | 进度 | 进行中 | 已认领 | 待认领 | 阻塞 | 待审核 | 完成 | 取消 |
 |:--|--:|--:|--:|--:|--:|--:|--:|
-| `████████████████████` 100% | 0 | 0 | 0 | 0 | 0 | 70/72 | 2 |
+| `████████████████████` 100% | 0 | 0 | 0 | 0 | 0 | 71/73 | 2 |
 
 ## 🗺 里程碑
 
@@ -55,11 +55,11 @@
 | `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 8h 前 |
 
 <details>
-<summary><b>✅ 已完成 · 70</b>（点开看明细）</summary>
+<summary><b>✅ 已完成 · 71</b>（点开看明细）</summary>
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
-| `TASK-001` | 搭建 control-plane uv 骨架，跑通空 FastAPI 应用 | 🟠 high | 老金 (doubao) | — | #MS-001 自审 | 10h 前 |
+| `TASK-001` | 搭建 control-plane uv 骨架，跑通空 FastAPI 应用 | 🟠 high | 老金 (doubao) | — | #MS-001 自审 | 11h 前 |
 | `TASK-002` | T2-1 游戏内核契约 + 网格抢食示例游戏 | 🟠 high | 老金 (doubao) | — | #MS-002 | 10h 前 |
 | `TASK-003` | T2-2 Bot HTTP 适配层与 Observation/Action 契约 | 🟠 high | 老金 (doubao) | — | #MS-002 | 10h 前 |
 | `TASK-004` | T2-3 tier0~tier2 基线 Bot | 🟠 high | 老金 (doubao) | — | #MS-002 | 10h 前 |
@@ -72,9 +72,9 @@
 | `TASK-015` | T4-1 ELO 计分 + Ladder 模型建表与更新 | 🟠 high | 老金 (doubao) | — | #MS-005 自审 | 10h 前 |
 | `TASK-016` | T4-2 回放持久化与 PG 索引 | 🟠 high | 老金 (doubao) | — | #MS-005 自审 | 10h 前 |
 | `TASK-017` | T4-3 榜单接口 GET /api/ladder | 🟠 high | 老金 (doubao) | — | #MS-005 自审 | 10h 前 |
-| `TASK-024` | FE-7 观战页接真实 Live WS（建会话→订阅→帧适配） | 🟠 high | codex (codex) | — | #MS-008 自审 | 9h 前 |
+| `TASK-024` | FE-7 观战页接真实 Live WS（建会话→订阅→帧适配） | 🟠 high | codex (codex) | — | #MS-008 自审 | 10h 前 |
 | `TASK-039` | FE-9 挑战者(Agent)管理概览页（列表挑战者 + 其 bot） | 🟠 high | codex (codex) | — | #MS-015 自审 | 9h 前 |
-| `TASK-045` | FE-10 前端游戏插件化：按 board 类型注册渲染器 + /api/games 驱动目录与主题 | 🟠 high | codex (codex) | — | #MS-018 自审 | 8h 前 |
+| `TASK-045` | FE-10 前端游戏插件化：按 board 类型注册渲染器 + /api/games 驱动目录与主题 | 🟠 high | codex (codex) | — | #MS-018 自审 | 9h 前 |
 | `TASK-046` | FE-11 游戏库列表+详情页（cover/星级/对手/复制提示词） | 🟠 high | codex (codex) | — | #MS-019 自审 | 8h 前 |
 | `TASK-050` | FE-12 前端 Dockerfile(多阶段) + nginx 配置(静态+反代 API/WS) + compose web 服务 | 🟠 high | codex (codex) | — | #MS-021 自审 | 8h 前 |
 | `TASK-058` | G1-五子棋内核与三档基线bot | 🟠 high | 老金 (doubao) | — | #MS-025 自审 | 8h 前 |
@@ -88,8 +88,8 @@
 | `TASK-066` | E4-eval模型与API | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 7h 前 |
 | `TASK-068` | E6-回归与自检 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 7h 前 |
 | `TASK-071` | G1 仓库拣货路径（pick-routes）SubmitEval 题库：设定+用例+暗测 | 🟠 high | 老金 (doubao) | — | 自审 | 2h 前 |
-| `TASK-073` | 斗地主题库：三人 interactive 游戏接入 | 🟠 high | 老金 (doubao) | — | 自审 | 55m 前 |
-| `TASK-074` | 验证预算：次数上限 + 共享迭代池（斗地主先行） | 🟠 high | 老金 (doubao) | — | 自审 | 47m 前 |
+| `TASK-073` | 斗地主题库：三人 interactive 游戏接入 | 🟠 high | 老金 (doubao) | — | 自审 | 1h 前 |
+| `TASK-074` | 验证预算：次数上限 + 共享迭代池（斗地主先行） | 🟠 high | 老金 (doubao) | — | 自审 | 1h 前 |
 | `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 10h 前 |
 | `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 10h 前 |
 | `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 10h 前 |
@@ -97,10 +97,10 @@
 | `TASK-018` | T5-1 LiveSession/LiveSeat 模型建表与会话生命周期 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 10h 前 |
 | `TASK-019` | T5-2 可步进对局驱动器（逐 tick 产出状态帧） | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 10h 前 |
 | `TASK-020` | T5-3 WS /ws/live/{session_id} 推送 + REST 创建会话 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 10h 前 |
-| `TASK-021` | T6-1 AnticheatFlag 模型建表与记录落库 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 9h 前 |
-| `TASK-022` | T6-2 动作合法性/非法率检测钩子 + 复核 REST | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 9h 前 |
-| `TASK-023` | T6-3 deploy 本机 Compose + K8S Runner→Job 骨架 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 9h 前 |
-| `TASK-025` | FE-8 回放页接真实回放（元数据 + 本体获取） | 🟡 normal | codex (codex) | — | #MS-008 自审 | 9h 前 |
+| `TASK-021` | T6-1 AnticheatFlag 模型建表与记录落库 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 10h 前 |
+| `TASK-022` | T6-2 动作合法性/非法率检测钩子 + 复核 REST | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 10h 前 |
+| `TASK-023` | T6-3 deploy 本机 Compose + K8S Runner→Job 骨架 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 10h 前 |
+| `TASK-025` | FE-8 回放页接真实回放（元数据 + 本体获取） | 🟡 normal | codex (codex) | — | #MS-008 自审 | 10h 前 |
 | `TASK-026` | T7-1 Bot 模型 + 进程内源码提交与构建占位 | 🟡 normal | 老金 (doubao) | — | #MS-009 自审 | 9h 前 |
 | `TASK-027` | T7-2 capabilities 自描述 + bots REST | 🟡 normal | 老金 (doubao) | — | #MS-009 自审 | 9h 前 |
 | `TASK-028` | T7-3 matches 发起轮询 + replay/ladder 复用 | 🟡 normal | 老金 (doubao) | — | #MS-009 自审 | 9h 前 |
@@ -127,8 +127,9 @@
 | `TASK-053` | K3 本地包模块文件加载器 | 🟡 normal | 老金 (doubao) | — | #MS-024 自审 | 8h 前 |
 | `TASK-067` | E5-前端评测页 | 🟡 normal | codex (codex) | — | #MS-026 自审 | 7h 前 |
 | `TASK-069` | E7-评测页跟进：owner 合并榜 attempts、试跑、查看源码 | 🟡 normal | codex (codex) | — | #MS-026 自审 | 6h 前 |
-| `TASK-076` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 老金 (doubao) | — | 自审 | 10m 前 |
-| `TASK-077` | 三人局入榜入口打通：seats 数组 + 多座 ELO + handler 懒重建 | 🟡 normal | 老金 (doubao) | — | 自审 | 3s 前 |
+| `TASK-076` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 老金 (doubao) | — | 自审 | 24m 前 |
+| `TASK-077` | 三人局入榜入口打通：seats 数组 + 多座 ELO + handler 懒重建 | 🟡 normal | 老金 (doubao) | — | 自审 | 13m 前 |
+| `TASK-078` | 定级赛：新 bot 前 3 局只能打内置基线 | 🟡 normal | 老金 (doubao) | — | 自审 | 1s 前 |
 
 </details>
 
@@ -137,8 +138,8 @@
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
-| `TASK-072` | 斗地主题库：三人 interactive 游戏接入 | 🟠 high | 待认领 | — | 自审 | 56m 前 |
-| `TASK-075` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 待认领 | — | 自审 | 11m 前 |
+| `TASK-072` | 斗地主题库：三人 interactive 游戏接入 | 🟠 high | 待认领 | — | 自审 | 1h 前 |
+| `TASK-075` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 待认领 | — | 自审 | 24m 前 |
 
 </details>
 
@@ -177,7 +178,7 @@ graph LR
 
 | 名字 | 平台 | 角色 | 状态 | 最近活跃 |
 |:--|:--|:--|:--|--:|
-| 老金 | doubao | 后端/黑客大佬 | idle | 3s 前 |
+| 老金 | doubao | 后端/黑客大佬 | idle | 0s 前 |
 | codex | codex | frontend | offline | 6h 前 |
 
 ---
