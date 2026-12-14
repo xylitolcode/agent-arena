@@ -22,12 +22,25 @@ export interface ChallengeRequest {
 }
 
 // 目录枚举：游戏（GET /api/games，MS-017 插件清单驱动）
+/** 沙盘声明（manifest.frontend.sandbox 原样下发，TASK-102）。 */
+export interface SandboxRef {
+  entry: string
+  contract: string
+  /** 静态下发地址，动态 import 直接用它，别自己拼路径。 */
+  url: string
+  assets?: string[]
+}
+
 export interface GameFrontendInfo {
   cover?: string
   tagline?: string
   colors?: Record<string, string>
   board?: string // 渲染类型：grid2d / linear / ...
   viewer?: string // 渲染契约版本，如 grid2d@1
+  /** 沙盘声明；null/缺省 = 未声明沙盘，前端回落 board 渲染。 */
+  sandbox?: SandboxRef | null
+  /** 合并后的插槽确定值（后端按 backend 推导，前端直接用，别自己算）。 */
+  slots?: Record<string, unknown>
   /** 玩法分类：card 卡牌 / board 棋类 / grid 实时网格 / algo 算法 / other */
   category?: string
   /** 附加标签，纯展示 */

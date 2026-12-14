@@ -21,6 +21,7 @@ export function descriptorFromInfo(g: GameInfo): GameViewDescriptor {
     maxPlayers: Number(g.max_players) || undefined,
     teams: g.teams ? { count: Number(g.teams.count) || 0, size: Number(g.teams.size) || 0 } : undefined,
     teamLabels: g.teams?.labels?.length ? [...g.teams.labels] : undefined,
+    sandbox: g.frontend?.sandbox ?? null,
   }
 }
 

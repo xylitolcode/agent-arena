@@ -1,4 +1,4 @@
-import type { LiveStateFrame } from '@/lib/api/types'
+import type { LiveStateFrame, SandboxRef } from '@/lib/api/types'
 import type { ReplayTurn } from '@/types'
 
 /**
@@ -90,4 +90,6 @@ export interface GameViewDescriptor {
   teams?: { count: number; size: number }
   /** 队伍显示名（与 teams.count 对齐，来自 manifest backend.teams.labels） */
   teamLabels?: string[]
+  /** 沙盘声明；缺省/null = 无沙盘，前端回落 board 渲染。 */
+  sandbox?: SandboxRef | null
 }

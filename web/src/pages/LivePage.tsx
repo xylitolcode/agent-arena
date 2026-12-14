@@ -137,6 +137,12 @@ export function LivePage() {
           onClose: () => {
             /* 连接状态由 onConnectionState 反映；终局由 onEnd 收尾 */
           },
+          onServerError: (reason, detail) => {
+            if (runId !== runIdRef.current) return
+            // 开闸拒绝（如 spectate=false）：显示原因并停重连，别当断线。
+            setStatus('error')
+            setError(reason === 'spectate_disabled' ? '该局不开放观战' : detail || `连接被拒绝：${reason}`)
+          },
         },
         { role, autoReconnect: true, seat: seatOpt, guest: guestOpt },
       )

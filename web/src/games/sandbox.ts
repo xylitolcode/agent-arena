@@ -1,0 +1,133 @@
+/**
+ * 沙盘加载器（TASK-104，契约 arena.sandbox@1）。
+ *
+ * 平台从「board 类型库」升级为「沙盘容器」：游戏包可在 manifest.frontend.sandbox 声明
+ * 自己的沙盘入口，平台按 descriptor.sandbox.url 动态 import，校验契约后适配成与 BoardType
+ * 同形的渲染器；未声明或加载失败则回落内置 board 渲染，再失败显示「沙盘不可用」占位
+ * （事件流 / 聊天在平台侧，不受影响）。
+ *
+ * 硬约束：动态 import 用 descriptor.sandbox.url 字段，别自己拼路径（见 GAME-DEV.md）。
+ */
+import type { BoardRenderer, BoardRenderOptions, GameViewDescriptor, ViewFrame } from './types'
+import { getBoard } from './boards/registry'
+
+export const SANDBOX_CONTRACT = 'arena.sandbox@1'
+
+/** 游戏包沙盘实例需要实现的接口（mount/update/destroy 必需，seek 可选）。 */
+interface SandboxInstance {
+  mount(host: HTMLElement, ctx: BoardRenderOptions): void | Promise<void>
+  update(frame: ViewFrame): void
+  seek?(tick: number, frame?: ViewFrame): void
+  destroy(): void
+}
+
+interface SandboxLabels {
+  action?: (action: string) => string
+  score?: string
+  event?: (raw: string) => string | null
+}
+
+interface SandboxModule {
+  contract?: string
+  create?: () => SandboxInstance | Promise<SandboxInstance>
+  labels?: SandboxLabels
+  default?: unknown
+}
+
+function pickSandbox(mod: SandboxModule): {
+  factory: () => SandboxInstance | Promise<SandboxInstance>
+  labels?: SandboxLabels
+} | null {
+  if (mod && mod.contract === SANDBOX_CONTRACT && typeof mod.create === 'function') {
+    return { factory: () => mod.create!(), labels: mod.labels }
+  }
+  const def = mod?.default as SandboxModule | undefined
+  if (def && def.contract === SANDBOX_CONTRACT && typeof def.create === 'function') {
+    return { factory: () => def.create!(), labels: def.labels }
+  }
+  return null
+}
+
+/**
+ * 自适应渲染器：优先沙盘；沙盘未声明/加载失败回落 board；board 也没有则占位「沙盘不可用」。
+ * 平台（GameView）只认这个适配器，不直接碰 getBoard 或具体 board。
+ */
+class AdaptiveRenderer implements BoardRenderer {
+  private inner: BoardRenderer | null = null
+  private last: ViewFrame | null = null
+  private disposed = false
+  private readonly descriptor: GameViewDescriptor
+
+  constructor(descriptor: GameViewDescriptor) {
+    this.descriptor = descriptor
+  }
+
+  async mount(host: HTMLElement, opts: BoardRenderOptions): Promise<void> {
+    const sb = this.descriptor.sandbox
+    if (sb?.url) {
+      try {
+        const mod = (await import(/* @vite-ignore */ sb.url)) as SandboxModule
+        const picked = pickSandbox(mod)
+        if (!picked) throw new Error(`沙盘契约不匹配（需 ${SANDBOX_CONTRACT}）`)
+        const instance = await picked.factory()
+        if (typeof instance?.mount !== 'function') throw new Error('沙盘缺少 mount')
+        if (this.disposed) {
+          try {
+            instance.destroy()
+          } catch {
+            /* ignore */
+          }
+          return
+        }
+        this.inner = {
+          mount: (h, o) => instance.mount(h, o),
+          update: (f) => instance.update(f),
+          seek: instance.seek ? (tick) => instance.seek!(tick, this.last ?? undefined) : undefined,
+          destroy: () => instance.destroy(),
+        }
+        await this.inner.mount(host, opts)
+        if (this.last) this.inner.update(this.last)
+        return
+      } catch (err) {
+        // 沙盘坏了不白屏：先回落 board，再没有就占位
+        console.warn('[sandbox] 加载失败，回落 board 渲染', err)
+      }
+    }
+
+    const board = getBoard(this.descriptor.board)
+    if (board) {
+      this.inner = board.createRenderer()
+      await this.inner.mount(host, opts)
+      if (this.last) this.inner.update(this.last)
+      return
+    }
+
+    this.renderUnavailable(host)
+  }
+
+  update(frame: ViewFrame): void {
+    this.last = frame
+    this.inner?.update(frame)
+  }
+
+  seek(tick: number): void {
+    this.inner?.seek?.(tick)
+  }
+
+  destroy(): void {
+    this.disposed = true
+    this.inner?.destroy()
+    this.inner = null
+  }
+
+  private renderUnavailable(host: HTMLElement): void {
+    host.innerHTML =
+      '<div style="width:100%;min-height:200px;display:flex;align-items:center;justify-content:center;' +
+      'color:#94a3b8;font-family:system-ui,sans-serif;font-size:13px">沙盘不可用（渲染器加载失败）</div>'
+  }
+}
+
+/** 平台统一入口：按 descriptor 产出渲染器（沙盘 → board → 占位）。 */
+export function createGameRenderer(descriptor: GameViewDescriptor): BoardRenderer {
+  return new AdaptiveRenderer(descriptor)
+}

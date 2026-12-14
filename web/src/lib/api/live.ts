@@ -37,6 +37,8 @@ export interface LiveConnHandlers {
   onChat?(frame: ChatMessage): void
   /** 增量状态帧（join 带 patch:true 才有）：合并 set 到本地 state */
   onPatch?(frame: LivePatchFrame): void
+  /** 服务端主动拒绝（如该游戏 spectate=false 的 spectate_disabled）；此后连接关闭且不再重连。 */
+  onServerError?(reason: string, detail?: string): void
   onError?(err: Event): void
   onClose?(code: number): void
   /** 连接状态变化（含重连次数），页面据此显示「重连中…」等 */
@@ -82,6 +84,19 @@ function openLive(sessionId: string, handlers: LiveConnHandlers, opts: LiveConnO
   let timer: number | null = null
 
   const dispatch = (frame: LiveServerFrame) => {
+    const raw = frame as unknown as { type: string; reason?: string; detail?: string }
+    if (raw.type === 'error' && raw.reason) {
+      // 开闸拒绝（如观战未开）：直接关断并停止自动重连，别当网络断线。
+      closedByUser = true
+      handlers.onServerError?.(raw.reason, raw.detail)
+      handlers.onConnectionState?.('closed', attempt)
+      try {
+        ws?.close()
+      } catch {
+        /* ignore */
+      }
+      return
+    }
     switch (frame.type) {
       case 'joined':
         handlers.onJoined?.(frame.seat, frame.role === 'player' ? 'player' : 'viewer', {
