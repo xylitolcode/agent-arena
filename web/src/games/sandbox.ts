@@ -18,12 +18,24 @@ interface SandboxInstance {
   mount(host: HTMLElement, ctx: BoardRenderOptions): void | Promise<void>
   update(frame: ViewFrame): void
   seek?(tick: number, frame?: ViewFrame): void
+  /** 文案钩子（动作 / 分数 / 事件），见 arena.sandbox@1 契约；平台「有就用、没有就原样」。 */
+  labels?: SandboxLabels
   destroy(): void
 }
 
 interface SandboxLabels {
   action?: (action: string) => string
   score?: string
+  event?: (raw: string) => string | null
+}
+
+/**
+ * 渲染层文案钩子（与 BoardLabels 同形，动作名统一叫 action）。
+ * 平台页（LivePage 等）只消费这组函数，不 import 具体游戏 / board。
+ */
+export interface GameLabels {
+  score?: string
+  action?: (action: string) => string
   event?: (raw: string) => string | null
 }
 
@@ -130,4 +142,40 @@ class AdaptiveRenderer implements BoardRenderer {
 /** 平台统一入口：按 descriptor 产出渲染器（沙盘 → board → 占位）。 */
 export function createGameRenderer(descriptor: GameViewDescriptor): BoardRenderer {
   return new AdaptiveRenderer(descriptor)
+}
+
+/**
+ * 解析 descriptor 实际渲染层的文案钩子：沙盘优先（与渲染选择保持一致），
+ * 沙盘未声明 / 契约不符 / 加载失败则回落 board；都没有返回 undefined（平台用默认文案）。
+ * 只读沙盘模块的静态 labels，不创建实例，代价可忽略（模块由浏览器缓存）。
+ */
+export async function loadGameLabels(
+  descriptor: GameViewDescriptor,
+): Promise<GameLabels | undefined> {
+  const sb = descriptor.sandbox
+  if (sb?.url) {
+    try {
+      const mod = (await import(/* @vite-ignore */ sb.url)) as SandboxModule
+      const picked = pickSandbox(mod)
+      if (picked) {
+        // labels 挂在 create() 返回的实例上（arena.sandbox@1 契约），需实例化后读取；
+        // 兼顾个别模块顶层直接导出 labels 的写法。读完即销毁，不 mount。
+        const inst = await picked.factory()
+        const labels = inst?.labels ?? picked.labels
+        try {
+          inst?.destroy?.()
+        } catch {
+          /* ignore */
+        }
+        return labels
+          ? { score: labels.score, action: labels.action, event: labels.event }
+          : undefined
+      }
+    } catch (err) {
+      console.warn('[sandbox] 文案钩子加载失败，回落 board', err)
+    }
+  }
+  const board = getBoard(descriptor.board)
+  if (!board) return undefined
+  return { score: board.labels?.score, action: board.actionLabel, event: board.labels?.event }
 }

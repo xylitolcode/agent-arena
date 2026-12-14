@@ -4,6 +4,7 @@ import { ChatPanel, type ChatSeat } from '@/components/ChatPanel'
 import { GameView } from '@/components/GameView'
 import { getBoard } from '@/games/boards/registry'
 import { useDefaultGameSlug, useGameViewDescriptor } from '@/games/descriptor'
+import { loadGameLabels, type GameLabels } from '@/games/sandbox'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ChatMessage, LiveSeatInfo, LiveStateFrame, LivePlayerState } from '@/lib/api/types'
@@ -298,10 +299,27 @@ export function LivePage() {
     }
   }, [raw, descriptor])
 
-  // 渲染层（board 插件）负责本游戏的招式文案/分数单位，平台页只做通用渲染
+  // 渲染层文案钩子（招式 / 分数 / 事件翻译）：优先沙盘自带，回落 board，再回落平台默认。
+  // 平台页只消费这组函数，不 import 任何具体游戏或 board。
+  const [gameLabels, setGameLabels] = useState<GameLabels | undefined>(undefined)
+  useEffect(() => {
+    let disposed = false
+    if (!descriptor) {
+      setGameLabels(undefined)
+      return
+    }
+    void loadGameLabels(descriptor).then((labels) => {
+      if (!disposed) setGameLabels(labels)
+    })
+    return () => {
+      disposed = true
+    }
+  }, [descriptor])
+
   const board = useMemo(() => (descriptor ? getBoard(descriptor.board) : undefined), [descriptor])
-  const scoreUnit = board?.labels?.score ?? '得分'
-  const actLabel = (a: string) => board?.actionLabel?.(a) ?? a
+  const scoreUnit = gameLabels?.score ?? board?.labels?.score ?? '得分'
+  const actLabel = (a: string) => gameLabels?.action?.(a) ?? board?.actionLabel?.(a) ?? a
+  const eventLabel = (e: string) => gameLabels?.event?.(e) ?? translateEvent(e)
 
   const statusText =
     status === 'ended'
@@ -527,7 +545,7 @@ export function LivePage() {
               {events.length === 0 ? (
                 <span>—</span>
               ) : (
-                events.map((e, i) => <div key={i}>{translateEvent(e)}</div>)
+                events.map((e, i) => <div key={i}>{eventLabel(e)}</div>)
               )}
             </div>
           </div>
