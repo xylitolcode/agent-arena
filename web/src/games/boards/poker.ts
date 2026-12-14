@@ -12,6 +12,8 @@ import type { PokerFrame } from './frames'
  */
 
 type Suit = 's' | 'h' | 'd' | 'c'
+// 【fallback 渲染器】仅在游戏未声明 sandbox 或沙盘加载失败时由平台回落使用；
+// 新增游戏应自带 games/<slug>/sandbox/，不要再往这里加游戏专属逻辑。
 
 // 动作码 → 中文（德州招式文案属于渲染层，别写进平台页）
 const POKER_ACTION_LABEL: Record<string, string> = {

@@ -5,8 +5,8 @@ import { doudizhuBoard } from './boards/doudizhu'
 import { laneBoard } from './boards/lane'
 import { registerBoard } from './boards/registry'
 
-// 注册所有内置棋盘渲染类型。新增的是「board 类型」而非「单个游戏」——
-// 同为 grid2d 的新游戏无需改这里；新 board 类型才在此追加一行。
+// 静态注册内置 board 渲染器——【仅服务 fallback】：游戏未声明 sandbox 或沙盘加载失败时回落用。
+// 新增游戏请自带 games/<slug>/sandbox/ 走动态加载，不要往这里加；此表仅作降级兜底。
 registerBoard(grid2dBoard)
 registerBoard(gomokuBoard)
 registerBoard(pokerBoard)

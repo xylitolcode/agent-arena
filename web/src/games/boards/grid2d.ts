@@ -4,6 +4,8 @@ import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '..
 
 const TARGET_PX = 352
 const DEFAULT_SIZE = 16
+// 【fallback 渲染器】仅在游戏未声明 sandbox 或沙盘加载失败时由平台回落使用；
+// 新增游戏应自带 games/<slug>/sandbox/，不要再往这里加游戏专属逻辑。
 
 // 动作码 → 中文（网格类方向键；游戏招式文案属于渲染层）
 const GRID_ACTION_LABEL: Record<string, string> = {

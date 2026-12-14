@@ -4,6 +4,8 @@ import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '..
 
 const TARGET_PX = 352
 const DEFAULT_SIZE = 15
+// 【fallback 渲染器】仅在游戏未声明 sandbox 或沙盘加载失败时由平台回落使用；
+// 新增游戏应自带 games/<slug>/sandbox/，不要再往这里加游戏专属逻辑。
 
 function hexToInt(hex: string | undefined, fallback: number): number {
   if (!hex) return fallback

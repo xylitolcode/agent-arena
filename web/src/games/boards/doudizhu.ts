@@ -4,6 +4,8 @@ import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '..
 import type { DdzFrame } from './frames'
 
 // 动作码 → 中文（斗地主招式文案属于渲染层，别写进平台页）
+// 【fallback 渲染器】仅在游戏未声明 sandbox 或沙盘加载失败时由平台回落使用；
+// 新增游戏应自带 games/<slug>/sandbox/，不要再往这里加游戏专属逻辑。
 const DDZ_ACTION_LABEL: Record<string, string> = {
   'BID:0': '不叫',
   'BID:1': '叫 1 分',

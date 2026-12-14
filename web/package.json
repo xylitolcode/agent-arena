@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "check:decouple": "python ../scripts/check_platform_decoupling.py",
+    "build": "npm run check:decouple && npm run build:app",
+    "build:app": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },

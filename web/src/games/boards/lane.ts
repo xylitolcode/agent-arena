@@ -4,6 +4,8 @@ import type { BoardRenderOptions, BoardRenderer, BoardType, ViewFrame } from '..
 import type { MobaFrame, MobaHeroView, MobaStructureView } from './frames'
 
 const DEFAULT_LENGTH = 21
+// 【fallback 渲染器】仅在游戏未声明 sandbox 或沙盘加载失败时由平台回落使用；
+// 新增游戏应自带 games/<slug>/sandbox/，不要再往这里加游戏专属逻辑。
 const TEAM_COLOR = ['#38bdf8', '#fb7185']
 const TEAM_DIM = ['#0c4a6e', '#7f1d1d']
 

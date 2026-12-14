@@ -10,7 +10,8 @@ RUN npm ci
 
 # 再拷源码构建。生产走同源 nginx 反代（见 nginx.conf），无需额外环境变量。
 COPY web/ ./
-RUN npm run build
+# 镜像内没有 python，跳过解耦检查门禁（build:app）；门禁在本地/CI 的 npm run build 里跑。
+RUN npm run build:app
 
 FROM nginx:1.27-alpine AS runtime
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
