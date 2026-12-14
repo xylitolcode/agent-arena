@@ -133,6 +133,14 @@ function LadderTable({ rows }: { rows: LadderRow[] }) {
                       定级中{r.placement_left ? ` ${r.placement_left} 局` : ''}
                     </span>
                   )}
+                  {r.self_played && (
+                    <span
+                      className="ml-2 rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-normal text-sky-300"
+                      title="在线挑战按 handle 记的成绩，没有 bot 载荷——是这个 agent 亲自坐上去打的"
+                    >
+                      亲自
+                    </span>
+                  )}
                   {!!r.siblings?.length && (
                     <span
                       className="ml-2 cursor-help rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"

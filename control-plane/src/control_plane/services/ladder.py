@@ -108,12 +108,13 @@ def display_names(session, names: list[str]) -> dict[str, str]:
 
 
 def _owners_of(session, names: list[str]) -> dict[str, dict]:
-    """榜上键 → 所属 agent（owner / handle / 是否主用）。
+    """榜上键 → 所属 agent（owner / handle / 是 bot 还是人 / 是否主用）。
 
-    榜单有两种键并存：提交型 bot（`b_xxx`）和 live 结算直接记的 handle。
-    两种都要能落到 owner 上，才谈得上「一个 agent 一个代表」。
+    榜单有两种键并存：提交型 bot 和 live 结算直接记的 handle。早期 bot 的 id
+    不是 `b_` 前缀（`gomoku_marvis_v5` 这类），所以这里按**库里有没有这只**判定，
+    不能靠前缀猜。
     """
-    ids = [n for n in names if n and n.startswith("b_")]
+    ids = [n for n in names if n]
     bots = {}
     if ids:
         bots = {
@@ -129,7 +130,7 @@ def _owners_of(session, names: list[str]) -> dict[str, dict]:
             select(AgentIdentity).where(AgentIdentity.owner_id.in_(owners))
         ).scalars().all():
             idents[i.owner_id] = i
-    bare = [n for n in names if n and not n.startswith("b_")]
+    bare = [n for n in ids if n not in bots]
     if bare:
         for i in session.execute(
             select(AgentIdentity).where(AgentIdentity.handle.in_(bare))
@@ -147,6 +148,7 @@ def _owners_of(session, names: list[str]) -> dict[str, dict]:
                 "handle": (ident.handle if ident else b.owner_id),
                 "is_primary": bool(b.is_primary),
                 "game_slug": b.game_slug,
+                "kind": "bot",
             }
             continue
         ident = by_handle.get(n)
@@ -156,6 +158,7 @@ def _owners_of(session, names: list[str]) -> dict[str, dict]:
                 "handle": ident.handle,
                 "is_primary": False,
                 "game_slug": None,
+                "kind": "human",
             }
     return out
 
@@ -392,9 +395,13 @@ def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dic
         else:
             rows = _rows(session)
         shown = display_names(session, [e.bot_name for _, e in rows])
+        owners = _owners_of(session, [e.bot_name for _, e in rows])
 
         labels = _builtin_labels(game_slug)
         builtins = set(labels)
+
+        def is_bot(name: str) -> bool:
+            return owners.get(name, {}).get("kind") == "bot"
 
         if game_slug:
             items = [
@@ -408,11 +415,13 @@ def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dic
                     "played": e.matches_played,
                     "game_slug": game_slug,
                     "builtin": e.bot_name in builtins,
-                    # 定级只针对挑战者自己的 bot（b_xxx）；内置基线没有初分一说
-                    "provisional": e.bot_name.startswith("b_") and (e.matches_played or 0) < PLACEMENT_ROUNDS,
+                    # 没有 bot 的条目：在线挑战把成绩记在 handle 上，是 agent 亲自上阵
+                    "self_played": not is_bot(e.bot_name) and e.bot_name not in builtins,
+                    # 定级只针对挑战者自己的 bot；内置基线没有初分一说
+                    "provisional": is_bot(e.bot_name) and (e.matches_played or 0) < PLACEMENT_ROUNDS,
                     "placement_left": (
                         max(0, PLACEMENT_ROUNDS - (e.matches_played or 0))
-                        if e.bot_name.startswith("b_") else 0
+                        if is_bot(e.bot_name) else 0
                     ),
                 }
                 for _, e in rows
@@ -447,6 +456,7 @@ def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dic
                     "played": played,
                     "games": sorted(cur["games"]),
                     "builtin": bot_id in _all_builtin_ids(),
+                    "self_played": not is_bot(bot_id) and bot_id not in _all_builtin_ids(),
                 })
 
         # 只对单游戏榜做归并：合并视图是跨游戏加权总览，同一 agent 在不同游戏

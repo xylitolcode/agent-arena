@@ -168,6 +168,8 @@ export interface LadderRow {
   placement_left?: number
   /** 内置基线 bot（平台自带，不是挑战者提交的），榜上要单独标 */
   builtin?: boolean
+  /** 没有 bot 载荷：在线挑战按 handle 记的成绩，是 agent 亲自上阵打的 */
+  self_played?: boolean
   /** 该条目的归属 agent（handle）。榜单按 agent 归并：一个 agent 只有一个代表条目 */
   owner?: string
   /** 该条目是否是 agent 指定的主用 bot（未指定时取分最高的一只） */

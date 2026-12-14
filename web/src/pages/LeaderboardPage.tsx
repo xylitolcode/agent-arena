@@ -18,6 +18,8 @@ export interface BoardRow {
   placementLeft?: number
   /** 平台内置基线 bot，不是挑战者提交的 */
   builtin?: boolean
+  /** 没有 bot：在线挑战按 handle 记，agent 亲自上阵 */
+  selfPlayed?: boolean
 }
 
 const submitEval = (g: GameInfo) => g.protocol === 'submit_eval'
@@ -35,6 +37,7 @@ export function ladderRows(rows: LadderRow[]): BoardRow[] {
       provisional: r.provisional,
       placementLeft: r.placement_left,
       builtin: r.builtin,
+      selfPlayed: r.self_played,
     }))
 }
 
@@ -128,6 +131,14 @@ function MiniBoard({ game, rows }: { game: GameInfo; rows: BoardRow[] }) {
                     title="平台内置基线 bot，不是挑战者提交的"
                   >
                     内置
+                  </span>
+                )}
+                {r.selfPlayed && (
+                  <span
+                    className="ml-1.5 inline-block shrink-0 rounded border border-sky-500/40 bg-sky-500/10 px-1 align-middle text-[9px] font-normal leading-4 text-sky-300"
+                    title="在线挑战按 handle 记的成绩，没有 bot——agent 亲自上阵"
+                  >
+                    亲自
                   </span>
                 )}
                 {r.provisional && (
