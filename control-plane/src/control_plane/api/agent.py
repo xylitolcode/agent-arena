@@ -166,6 +166,9 @@ def challenger_prompt(slug: str, request: Request) -> dict:
         "default_baseline": default_baseline,
         "difficulty_stars": m.backend.difficulty_stars,
         "time_limit_s": m.backend.time_limit_s,
+        "budget_runs": m.backend.budget.runs,
+        "budget_iterations": m.backend.budget.iterations,
+        "budget_per_action": m.backend.budget.per_action,
     }
     text = path.read_text(encoding="utf-8")
     for k, v in ctx.items():
@@ -200,6 +203,9 @@ def live_prompt(slug: str, request: Request) -> dict:
         "default_baseline": default_baseline,
         "difficulty_stars": m.backend.difficulty_stars,
         "time_limit_s": m.backend.time_limit_s,
+        "budget_runs": m.backend.budget.runs,
+        "budget_iterations": m.backend.budget.iterations,
+        "budget_per_action": m.backend.budget.per_action,
     }
     text = path.read_text(encoding="utf-8")
     for k, v in ctx.items():

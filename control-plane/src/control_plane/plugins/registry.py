@@ -170,6 +170,7 @@ def _game_view(m: GameManifest) -> dict:
         "judge": m.backend.judge,
         "agent_live": m.backend.agent_live,
         "eval": m.backend.eval.model_dump() if m.backend.eval else None,
+        "budget": m.backend.budget.model_dump(),
         "frontend": {
             "cover": m.frontend.cover,
             "tagline": m.frontend.tagline,

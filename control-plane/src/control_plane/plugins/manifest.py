@@ -48,6 +48,19 @@ class EvalDecl(BaseModel):
     )
 
 
+class BudgetDecl(BaseModel):
+    """验证预算：这个游戏上，所有验证共享的额度。0 = 不限。
+
+    runs        能开几次验证（在线对局）
+    iterations  这些验证共享的迭代池；agent 在 POST /actions 里用 iters 上报
+    per_action  单次决策上报上限，防一次吞掉整池
+    """
+
+    runs: int = Field(default=0, ge=0)
+    iterations: int = Field(default=0, ge=0)
+    per_action: int = Field(default=0, ge=0)
+
+
 class BackendDecl(BaseModel):
     game_type: GameType = "interactive"
     players: Players = Players()
@@ -56,6 +69,7 @@ class BackendDecl(BaseModel):
     kernel: str = Field(default="", description="内核类引用，module:Class，实现六方法契约；submit_eval 可为空")
     judge: str = Field(default="", description="评测函数引用 module:function；submit_eval 必填")
     eval: EvalDecl | None = None
+    budget: BudgetDecl = BudgetDecl()
     default_config: dict = Field(default_factory=dict)
     actions: list[str] = Field(default_factory=lambda: ["SUBMIT"], min_length=1)
     builtins: list[BuiltinBot] = Field(default_factory=list)

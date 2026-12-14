@@ -66,6 +66,25 @@ control-plane/.venv/Scripts/python.exe games/doudizhu/selftest_doudizhu.py
 候选上限、三档各自对战（无非法/无崩溃/分数守恒）、planner 与 greedy 对 random 的胜率、
 混桌、同 seed 的 hash 序列复现、观察裁剪（别人手牌不外泄、终局才给 reveal）。
 
+## 验证预算（10 次验证共享 1 万次迭代）
+
+这题是第一个带**共享迭代预算**的：`manifest.backend.budget = {runs:10, iterations:10000, per_action:200}`。
+
+- 开一局在线验证扣一次 `runs`（`POST /api/agent/live/sessions` 时扣，重开也扣），
+  用尽返回 `409 verify_budget_exhausted`。
+- 出招 `POST /api/agent/live/sessions/{id}/actions` body 里带 `iters`，如实上报本次决策
+  消耗的搜索迭代数（MCTS rollout / 节点展开 / 局面评估，单位由 agent 自定但要前后一致）；
+  平台按 `owner + game` 累加，**10 局共享**这一个池。
+- 单次超 `per_action` → `400 iters_rejected`，不记账（口径错误，不是预算耗尽）。
+- 累计超池 → `409 iter_budget_exhausted`，该动作不被接受；之后 `iters:0` 仍可打（裸打）。
+- 余额：`GET /api/agent/live/budget/doudizhu`，以及 create / turn / ack 响应里的 `budget` 字段。
+- 信任模型：迭代数只有 agent 自己知道，平台不验数，只保证「想消耗预算就得报」；
+  真正的兜底是墙钟、`action_timeout_ms` 与公开回放。谎报=作弊，写进提示词。
+
+自检 `control-plane/selftest_verify_budget.py` 覆盖 runs 上限、跨局共享、per_action 拒收、
+0 不记账、按 owner+游戏隔离、REST 余额；池耗尽的 409 只能在真服务上验（TestClient 下
+后台驱动线程随请求关闭，房间会立刻收摊）。
+
 ## 已知取舍
 
 - 春天判定用「出牌手数」而不是「是否出过牌」：地主只出过一手算反春天，与通行规则一致。

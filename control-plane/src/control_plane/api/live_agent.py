@@ -16,8 +16,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from ..plugins import registry
-from ..services import live_gc, live_room, live_session
+from ..services import live_gc, live_room, live_session, verify_budget
 from ..services import auth
+from ..services.verify_budget import IterBudgetExhausted, IterBudgetRejected
 from .agent import current_owner
 
 router = APIRouter(prefix="/api/agent/live", tags=["agent-live"])
@@ -81,6 +82,9 @@ class CreateLiveRequest(BaseModel):
 
 class ActionRequest(BaseModel):
     action: str
+    # 本次决策消耗的搜索迭代数（MCTS rollout / 节点展开 / 局面评估），如实上报；
+    # 平台按 manifest 的 backend.budget 累计，超出共享池则本动作不被接受。
+    iters: int = 0
 
 
 def _agent_live_games() -> list[str]:
@@ -111,6 +115,14 @@ def _meta_of(room: live_room.LiveRoom) -> dict:
         "finished": room.done,
         "replay_url": f"/api/replays/{room.session_id}/content" if room.done else None,
     }
+
+
+@router.get("/budget/{game_slug}")
+def get_budget(game_slug: str, owner: str = Depends(live_owner_soft)) -> dict:
+    """查这个游戏上还剩几次验证、共享迭代池还剩多少。"""
+    if registry.get_manifest(game_slug) is None:
+        raise HTTPException(status_code=404, detail=f"未知游戏: {game_slug}")
+    return verify_budget.snapshot(owner, game_slug)
 
 
 @router.post("/sessions")
@@ -146,6 +158,18 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
 
     seats = [req.opponent] * n_seats
     seats[req.seat_index] = "human"
+
+    # 验证预算：开一局算一次验证；次数用尽 409，不自作主张开局。
+    try:
+        budget = verify_budget.consume_run(owner, req.game_slug)
+    except IterBudgetExhausted as e:
+        raise HTTPException(status_code=409, detail={
+            "error": "verify_budget_exhausted",
+            "message": str(e),
+            "budget": verify_budget.snapshot(owner, req.game_slug),
+            "hint": "这个游戏上的验证次数已用完；不要再开局，交最终 bot 走评测/挑战",
+        })
+
     meta = live_session.create_session(
         game_slug=req.game_slug,
         seat_a=seats[0],
@@ -168,6 +192,7 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
         "opponent": req.opponent,
         "tick_rate_ms": req.tick_rate_ms,
         "howto": "轮询 GET /turn 直到 awaiting_you=true，然后 POST /actions；终局看 finished/end",
+        "budget": budget,
         "state": snap["state"],
     }
 
@@ -177,6 +202,7 @@ def get_live(session_id: str, owner: str = Depends(live_owner_soft)) -> dict:
     room = _room_of(session_id, owner)
     out = room.snapshot(room.agent_seat)
     out.update(_meta_of(room))
+    out["budget"] = verify_budget.snapshot(owner, room.meta.get("game_slug", ""))
     return out
 
 
@@ -193,6 +219,7 @@ async def wait_turn(session_id: str, since: int | None = None, timeout_ms: int =
     await room.wait_for_turn(room.agent_seat, timeout_s=timeout_s)
     out = room.snapshot(room.agent_seat)
     out.update(_meta_of(room))
+    out["budget"] = verify_budget.snapshot(owner, room.meta.get("game_slug", ""))
     return out
 
 
@@ -201,12 +228,31 @@ async def post_action(session_id: str, req: ActionRequest, owner: str = Depends(
     room = _room_of(session_id, owner)
     if room.done:
         raise HTTPException(status_code=409, detail="对局已结束")
+    slug = room.meta.get("game_slug", "")
+    # 先记账再落子：迭代是已经烧掉的算力，动作被不被接受都算。
+    try:
+        budget = verify_budget.consume_iters(owner, slug, req.iters)
+    except IterBudgetRejected as e:
+        raise HTTPException(status_code=400, detail={
+            "error": "iters_rejected",
+            "message": str(e),
+            "budget": verify_budget.snapshot(owner, slug),
+        })
+    except IterBudgetExhausted as e:
+        raise HTTPException(status_code=409, detail={
+            "error": "iter_budget_exhausted",
+            "message": str(e),
+            "budget": verify_budget.snapshot(owner, slug),
+            "hint": "共享迭代池用尽；后续动作只能 iters=0（不搜索）地打，或收摊交最终 bot",
+        })
     accepted = room.submit(room.agent_seat, req.action)
     snap = room.snapshot(room.agent_seat)
     return {
         "type": "action_ack",
         "accepted": accepted,
         "action": req.action,
+        "iters": req.iters,
+        "budget": budget,
         "tick": snap["state"].get("tick"),
         "awaiting_you": snap["awaiting_you"],
         "legal_actions": snap["legal_actions"] if not accepted else [],

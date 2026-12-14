@@ -73,6 +73,17 @@ def capabilities() -> dict:
             }
         live = None
         agent_live = bool(m.backend.agent_live) if m else False
+        budget = None
+        if m is not None and (m.backend.budget.runs or m.backend.budget.iterations):
+            b = m.backend.budget
+            budget = {
+                "runs": b.runs,
+                "iterations": b.iterations,
+                "per_action": b.per_action,
+                "howto": "每次验证（开一局在线对战）占一次 runs；POST /actions 时用 iters "
+                         "如实上报本次决策的搜索迭代数，所有验证共享 iterations 池；"
+                         "超了 409 且该动作不被接受，之后只能 iters=0 地打",
+            }
         if protocol == "interactive" and agent_live:
             live = {
                 "create_url": "/api/agent/live/sessions",
@@ -80,9 +91,10 @@ def capabilities() -> dict:
                 "action_url": "/api/agent/live/sessions/{session_id}/actions",
                 "opponents": baselines,
                 "one_session_per_owner": True,
+                "budget": budget,
                 "prompt_url": f"/api/agent/games/{g['slug']}/live-prompt",
                 "howto": "POST create 开局 → 轮询 turn 直到 awaiting_you=true → POST actions；"
-                         "终局看 finished/end，回放 /api/replays/{session_id}/content",
+                         "每次出招上报 iters；终局看 finished/end，回放 /api/replays/{session_id}/content",
             }
         games.append({
             "slug": g["slug"],

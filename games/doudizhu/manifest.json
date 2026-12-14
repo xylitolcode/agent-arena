@@ -133,7 +133,12 @@
     },
     "challenger_prompt": "challenger-prompt.md",
     "agent_live": true,
-    "agent_live_prompt": "agent-live-prompt.md"
+    "agent_live_prompt": "agent-live-prompt.md",
+    "budget": {
+      "runs": 10,
+      "iterations": 10000,
+      "per_action": 200
+    }
   },
   "frontend": {
     "cover": "assets/cover.svg",

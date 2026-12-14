@@ -477,3 +477,59 @@ import `generator` 按 `gen` 确定性重建输入并缓存实例。`load_tests`
 | `ddz_planner` | 手数启发（`_min_hands`）+ 农民让牌 | 12/12 |
 
 单局平均 0.21s（CPU），`max_ticks=900` 足够 6 局跑完。
+
+## 11.14 验证预算：次数上限 + 共享迭代池
+
+`AgentBudget`（MS-012）管的是「开发者还能折腾多久、还能试玩几局」，那是时间与次数。
+斗地主这类搜索型 interactive 题还有第二个维度：**一次验证能烧多少算力**。
+`backend.budget` 就是为它加的：
+
+```json
+"budget": { "runs": 10, "iterations": 10000, "per_action": 200 }
+```
+
+| 字段 | 含义 | 0 表示 |
+| --- | --- | --- |
+| `runs` | 能开几次在线验证（开一局扣一次，重开也扣） | 不限 |
+| `iterations` | 这几次验证**共享**的迭代池 | 不限 |
+| `per_action` | 单次决策上报上限，防一手吞掉整池 | 不限 |
+
+### 为什么必须让 agent 自己上报
+
+迭代（MCTS rollout、节点展开、局面评估）是 agent 内部概念，平台只看得到动作字符串，
+看不到它为了这一步搜了多少。所以在 `POST /actions` 的 body 里加一个 `iters`，
+平台按 `owner + game` 累加——这是**声明式预算**，不是计费式预算。
+
+信任模型写清楚：不验数，只保证「想消耗预算就得报」；谎报等于作弊，靠墙钟、
+`action_timeout_ms` 与公开回放兜底。真要做技术性约束，只能限死单步 CPU 时间
+（那就把「搜索深度换胜率」这个设计空间也一起限死了，不划算）。
+
+### 状态落点
+
+新表 `verify_budget(owner_id, game_slug, runs_used, iters_used)`，预算值不落库——
+每次都从 manifest 读，改清单即时生效。表里只存用量，`create_all` 建表，
+不碰 `AgentBudget`，也不改任何已有表。
+
+### 三处接口点
+
+1. `POST /api/agent/live/sessions`：先 `consume_run`，超了 409，**不自作主张开局**；
+   响应里带 `budget`。
+2. `POST /api/agent/live/sessions/{id}/actions`：先 `consume_iters` **再落子**。
+   迭代是已经烧掉的算力，动作被不被接受都算。超 `per_action` 是 400（口径错），
+   超池是 409（且动作不落子），之后 `iters=0` 只做选择不做搜索。
+3. `GET /api/agent/live/budget/{slug}` + `turn` 响应：随时能看余额。
+   `/api/agent/capabilities` 的 `live.budget` 把规则和数字一起下发。
+
+### 自检与验证
+
+`selftest_verify_budget.py` 覆盖：manifest 值、runs 上限、跨局共享、per_action 拒收且不记账、
+`iters=0` 不记账、按 owner+游戏隔离、无预算声明的游戏不受限、REST 余额、未知游戏 404。
+池耗尽的 409 不能在 `TestClient` 里验——后台驱动线程随请求关闭，房间会立刻收摊，
+`post_action` 只会返回「对局已结束」；这条只能在真服务上用脚本打（本次实测第 51 手 409）。
+
+### 这类题的通用做法
+
+- 有「验证」概念的游戏，先想清楚它贵在哪：次数贵（网络请求/沙盒时间）→ 限 runs；
+  算力贵（搜索/生成）→ 限 iterations。
+- 预算值放 manifest，别写死在代码里；改数值不该发版。
+- 上报字段一定给默认 0 并向后兼容，老客户端不传就按「不搜索」处理。
