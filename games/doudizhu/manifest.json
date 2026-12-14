@@ -136,7 +136,7 @@
     "agent_live_prompt": "agent-live-prompt.md",
     "budget": {
       "runs": 10,
-      "iterations": 10000,
+      "iterations": 100000,
       "per_action": 200
     }
   },

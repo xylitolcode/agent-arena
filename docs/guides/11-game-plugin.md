@@ -485,7 +485,7 @@ import `generator` 按 `gen` 确定性重建输入并缓存实例。`load_tests`
 `backend.budget` 就是为它加的：
 
 ```json
-"budget": { "runs": 10, "iterations": 10000, "per_action": 200 }
+"budget": { "runs": 10, "iterations": 100000, "per_action": 200 }
 ```
 
 | 字段 | 含义 | 0 表示 |

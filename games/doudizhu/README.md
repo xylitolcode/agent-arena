@@ -66,9 +66,12 @@ control-plane/.venv/Scripts/python.exe games/doudizhu/selftest_doudizhu.py
 候选上限、三档各自对战（无非法/无崩溃/分数守恒）、planner 与 greedy 对 random 的胜率、
 混桌、同 seed 的 hash 序列复现、观察裁剪（别人手牌不外泄、终局才给 reveal）。
 
-## 验证预算（10 次验证共享 1 万次迭代）
+## 验证预算（10 次验证共享 10 万次迭代）
 
-这题是第一个带**共享迭代预算**的：`manifest.backend.budget = {runs:10, iterations:10000, per_action:200}`。
+这题是第一个带**共享迭代预算**的：`manifest.backend.budget = {runs:10, iterations:100000, per_action:200}`。
+
+一局斗地主约 240 手，10 万摊下来平均每手 400 次左右，够做浅层手数搜索；单次上限 200 是为了
+让「每手都搜索」这件事有个节流阀，不是逼你只搜一次。
 
 - 开一局在线验证扣一次 `runs`（`POST /api/agent/live/sessions` 时扣，重开也扣），
   用尽返回 `409 verify_budget_exhausted`。
