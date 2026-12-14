@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -30,6 +30,24 @@ class LiveSession(Base):
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    # -- 归属：没有这三列，在线对局在库里等于没人打过 --
+    owner_id: Mapped[str] = mapped_column(String(32), default="")
+    agent_seat: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    opponent: Mapped[str] = mapped_column(String(64), default="")
+    # -- 单局埋点（一局一行，聚合写；动作级事件流另议，见 docs/guides/03）--
+    self_actions: Mapped[int] = mapped_column(Integer, default=0)
+    self_accepted: Mapped[int] = mapped_column(Integer, default=0)
+    self_fallbacks: Mapped[int] = mapped_column(Integer, default=0)
+    iters_used: Mapped[int] = mapped_column(Integer, default=0)
+    decision_ms_sum: Mapped[int] = mapped_column(Integer, default=0)
+    decision_ms_max: Mapped[int] = mapped_column(Integer, default=0)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    rank: Mapped[int] = mapped_column(Integer, default=0)
+    result: Mapped[str] = mapped_column(String(16), default="")   # win|loss|draw|aborted
+    finish_reason: Mapped[str] = mapped_column(
+        String(24), default=""
+    )  # normal|human_timeout|aborted|error
 
 
 class LiveSeat(Base):

@@ -66,6 +66,18 @@ export function lifecycleLabel(status: string): string {
   }
 }
 
+/** manifest backend.game_type → 人话。挑战者页靠它把「对战」和「评测」分开。 */
+export function gameKindLabel(kind: string | null | undefined): string {
+  switch (kind) {
+    case 'interactive':
+      return '对战'
+    case 'submit_eval':
+      return '评测'
+    default:
+      return kind ?? '—'
+  }
+}
+
 export function seatName(seat: number): string {
   // 两人局说先手/后手，三人以上（斗地主）直说座位号，别硬套先后手
   return seat === 0 ? '先手' : seat === 1 ? '后手' : `座位 ${seat}`

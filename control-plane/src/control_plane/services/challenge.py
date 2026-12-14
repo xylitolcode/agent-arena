@@ -69,7 +69,7 @@ def challenge(baseline: str, opponent: str = "tier0_random",
 
     rating = None
     if affect_ladder:
-        rating = apply_result(baseline, opponent, score_a)
+        rating = apply_result(baseline, opponent, score_a, game_slug=game_slug)
 
     return {
         "match_id": match_id,

@@ -177,6 +177,9 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
         seed=req.seed,
         tick_rate_ms=req.tick_rate_ms,
         seats=seats,
+        owner_id=owner,
+        agent_seat=req.seat_index,
+        opponent=req.opponent,
     )
     if req.action_timeout_ms:
         meta["action_timeout_ms"] = req.action_timeout_ms  # 同一份 dict 交给 room，超时兜底生效
@@ -246,6 +249,8 @@ async def post_action(session_id: str, req: ActionRequest, owner: str = Depends(
             "hint": "共享迭代池用尽；后续动作只能 iters=0（不搜索）地打，或收摊交最终 bot",
         })
     accepted = room.submit(room.agent_seat, req.action)
+    if req.iters > 0:
+        room.note_iters(req.iters)  # 单局迭代记账，挑战者分析用
     snap = room.snapshot(room.agent_seat)
     return {
         "type": "action_ack",

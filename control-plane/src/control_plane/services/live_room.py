@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from ..services import live_session
+from ..services.ladder import apply_ranking
 from ..services.live_driver import SteppedMatch
 from ..services.replay_store import record_replay
 
@@ -94,6 +95,22 @@ class LiveRoom:
         self.last_seen = time.monotonic()     # 最后一次有人在用（订阅/轮询/出招）
         self.done_at: float | None = None     # 终局时间，宽限回收用
         self.aborted_with: str | None = None  # 非正常结束时记理由
+        # -- 单局埋点（只统计 agent 座位，观众/网页玩家不算）--
+        self.stats = {
+            "actions": 0, "accepted": 0, "fallbacks": 0, "iters": 0,
+            "decision_ms_sum": 0, "decision_ms_max": 0,
+        }
+        self._turn_ready_at: float | None = None
+        self._finalized = False
+
+    def note_iters(self, iters: int) -> None:
+        """agent 每手如实上报的搜索迭代数，累计到这一局。"""
+        if iters and iters > 0:
+            self.stats["iters"] += int(iters)
+
+    def _note_decision(self, ms: int) -> None:
+        self.stats["decision_ms_sum"] += ms
+        self.stats["decision_ms_max"] = max(self.stats["decision_ms_max"], ms)
 
     def touched(self) -> None:
         """有人碰这个房间就续命。"""
@@ -114,6 +131,7 @@ class LiveRoom:
         self.done_at = self.done_at or time.monotonic()
         self._bump()
         try:
+            self._finalize("aborted")
             live_session.finish_session(self.session_id)
         except Exception:  # noqa: BLE001 —— 回收入口不能自己抛
             pass
@@ -166,7 +184,18 @@ class LiveRoom:
     # -- 出招 -------------------------------------------------------------
     def submit(self, seat: int, action: str) -> bool:
         self.touched()
+        awaited = self.driver.awaiting == seat
         ok = self.driver.submit_action(seat, {"action": action})
+        if seat == self.agent_seat:
+            st = self.stats
+            st["actions"] += 1
+            if ok:
+                st["accepted"] += 1
+            else:
+                st["fallbacks"] += 1
+            if awaited and self._turn_ready_at is not None:
+                self._note_decision(int((time.monotonic() - self._turn_ready_at) * 1000))
+            self._turn_ready_at = None
         if ok:
             self._wake.set()
         return ok
@@ -217,17 +246,21 @@ class LiveRoom:
         deadline = time.monotonic() + max(timeout_s, 0.0)
         while True:
             if self.done or self.driver.awaiting == seat:
-                return
+                break
             left = deadline - time.monotonic()
             if left <= 0:
                 return
             self._changed.clear()            # 先清再复查，避免丢唤醒
             if self.done or self.driver.awaiting == seat:
-                return
+                break
             try:
                 await asyncio.wait_for(self._changed.wait(), timeout=min(left, 1.0))
             except asyncio.TimeoutError:
                 pass
+        # 埋点：第一次看到「轮到 agent」就记起点，后面每手 submit 减出决策耗时。
+        # 重复轮询不清零，否则耗时会被轮询间隔切成碎片。
+        if seat == self.agent_seat and not self.done and self._turn_ready_at is None:
+            self._turn_ready_at = time.monotonic()
 
     # -- 生命周期 ---------------------------------------------------------
     def ensure_running(self) -> None:
@@ -273,6 +306,12 @@ class LiveRoom:
                             fallback = "STAY" if "STAY" in frame["legal_actions"] \
                                 else frame["legal_actions"][0]
                             self.driver.submit_action(seat, {"action": fallback})
+                            if seat == self.agent_seat:
+                                # 平台替 agent 兜底 = 它这手没交出来，记一次无效动作
+                                self.stats["actions"] += 1
+                                self.stats["fallbacks"] += 1
+                                self._note_decision(int(waited * 1000))
+                                self._turn_ready_at = None
                             break
                     self._wake.clear()
                     continue
@@ -291,10 +330,64 @@ class LiveRoom:
             self._broadcast(self.end_frame)
         finally:
             live_session.finish_session(self.session_id)
+            self._finalize("normal" if self.driver.finished else "error")
             self.done = True
             if self.done_at is None:
                 self.done_at = time.monotonic()
             self._bump()
+
+    def _finalize(self, reason: str) -> None:
+        """终局落埋点 + 名次入榜。幂等，abort 与正常收尾都走这里。"""
+        if self._finalized:
+            return
+        self._finalized = True
+        seat = self.agent_seat
+        result, score, rank = "aborted" if reason != "normal" else "", 0.0, 0
+        scores: list[float] = []
+        if reason == "normal" and seat is not None:
+            try:
+                fr = self.driver.end_frame(seat)
+                scores = [float(x) for x in (fr.get("scores") or [])]
+            except Exception:  # noqa: BLE001
+                scores = []
+            if seat < len(scores):
+                score = scores[seat]
+                rank = 1 + sum(1 for s in scores if s > score)
+                best = max(scores)
+                if score == best:
+                    result = "draw" if scores.count(best) > 1 else "win"
+                else:
+                    result = "loss"
+            else:
+                result = "aborted"
+
+        st = self.stats
+        live_session.record_run(
+            self.session_id,
+            self_actions=st["actions"],
+            self_accepted=st["accepted"],
+            self_fallbacks=st["fallbacks"],
+            iters_used=st["iters"],
+            decision_ms_sum=st["decision_ms_sum"],
+            decision_ms_max=st["decision_ms_max"],
+            score=score,
+            rank=rank,
+            result=result or "aborted",
+            finish_reason=reason,
+        )
+
+        # 名次入榜：正常终局 + 有归属才写，别把中止局当战绩。
+        slug = self.meta.get("game_slug", "")
+        if reason == "normal" and self.agent_owner and seat is not None and scores and slug:
+            try:
+                names = [self.driver.name_of(i) for i in range(len(scores))]
+                # agent 座位在座位表里叫 "human"；榜单记到挑战者的 handle 上
+                handle = live_session.owner_handle(self.agent_owner)
+                if handle and 0 <= seat < len(names):
+                    names[seat] = handle
+                apply_ranking(names, scores, slug)
+            except Exception:  # noqa: BLE001 —— 榜单写失败不能影响收尾
+                pass
 
     def _bump(self) -> None:
         self.version += 1

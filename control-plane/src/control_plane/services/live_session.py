@@ -27,11 +27,17 @@ def create_session(
     tick_rate_ms: int = 200,
     visibility: str = "public",
     seats: list[str] | None = None,
+    owner_id: str = "",
+    agent_seat: int | None = None,
+    opponent: str = "",
 ) -> dict:
     """创建一个 pending 会话并写席位。
 
     席位数默认 2；`seats` 可传 2..N 个，元素是 builtin 档位 id 或 "human"
     （人类/agent 通过 WS 自己出招）。非法游戏/档位抛 ValueError。
+
+    `owner_id` / `agent_seat` 是归属信息：agent 通道开的局一律带上，
+    否则这一局在库里没人认领，事后没法算到挑战者头上。
     """
     seat_specs = list(seats) if seats else [seat_a, seat_b]
     if get_game(game_slug) is None:
@@ -60,6 +66,10 @@ def create_session(
             max_players=len(seat_specs),
             tick_rate_ms=tick_rate_ms,
             visibility=visibility,
+            created_by=owner_id or "system",
+            owner_id=owner_id,
+            agent_seat=agent_seat,
+            opponent=opponent,
         )
         session.add(ls)
         session.flush()
@@ -101,6 +111,42 @@ def _set_status(session_id: str, status: str) -> dict:
         ls.status = status
         session.commit()
         return _dump(ls, session)
+
+
+def owner_handle(owner_id: str) -> str | None:
+    """owner 的展示名（handle）。在线对局里 agent 座位叫 "human"，
+    榜单得记在人头上，不能记成 human。"""
+    from ..models.agent_identity import AgentIdentity
+    try:
+        with SessionLocal() as session:
+            row = session.execute(
+                select(AgentIdentity).where(AgentIdentity.owner_id == owner_id)
+            ).scalar_one_or_none()
+            return row.handle if row else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def record_run(session_id: str, **stats) -> None:
+    """终局写单局埋点（一局一行，写失败不能把收尾带崩）。
+
+    可写字段：self_actions / self_accepted / self_fallbacks / iters_used /
+    decision_ms_sum / decision_ms_max / score / rank / result / finish_reason。
+    """
+    allowed = {
+        "self_actions", "self_accepted", "self_fallbacks", "iters_used",
+        "decision_ms_sum", "decision_ms_max", "score", "rank", "result",
+        "finish_reason",
+    }
+    try:
+        with SessionLocal() as session:
+            ls = _must(session, session_id)
+            for k, v in stats.items():
+                if k in allowed and v is not None:
+                    setattr(ls, k, v)
+            session.commit()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _turns_of(session, session_id: str) -> int | None:

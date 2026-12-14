@@ -153,6 +153,62 @@ export interface LiveSessionInfo {
 }
 
 // ---- 挑战者(Agent) 概览：公开只读（对齐老金 MS-016 / T13-1 实际字段）----
+export type GameKind = 'interactive' | 'submit_eval'
+
+export interface ChallengerGameRow {
+  game_slug: string
+  game_name: string
+  kind: GameKind
+  bots: number
+  rating: number | null
+  wins: number
+  losses: number
+  draws: number
+  played: number
+  win_rate: number | null
+  offline_matches: number
+  live_sessions: number
+  live_record: { wins: number; losses: number; draws: number; aborted: number }
+  illegal_rate: number | null
+  decision_ms_avg: number | null
+  iters_used: number
+  last_played_at: string | null
+}
+
+export interface ChallengerEvalRow {
+  game_slug: string
+  game_name: string
+  kind: GameKind
+  bots: number
+  submissions: number
+  ok_submissions: number
+  best_pass_rate: number | null
+  last_pass_rate: number | null
+  last_status: string | null
+  avg_time_ms: number | null
+  last_submitted_at: string | null
+}
+
+export interface ChallengerVerifyRow {
+  game_slug: string
+  runs_used: number
+  runs_limit: number | null
+  runs_left: number | null
+  iters_used: number
+  iters_limit: number | null
+  iters_left: number | null
+}
+
+export interface ChallengerQuality {
+  live_sessions: number
+  aborted_sessions: number
+  actions: number
+  illegal_rate: number | null
+  decision_ms_avg: number | null
+  decision_ms_max: number | null
+  iters_used: number
+}
+
 export interface Challenger {
   handle: string
   owner_id: string
@@ -161,6 +217,10 @@ export interface Challenger {
   bot_active: number
   primary_bot_name: string | null
   primary_bot_id: string | null
+  primary_game: string | null
+  primary_game_name: string | null
+  primary_kind: GameKind | null
+  kinds: GameKind[]
   rating: number | null
   wins: number | null
   losses: number | null
@@ -169,6 +229,10 @@ export interface Challenger {
   dev_seconds: number | null
   speed_bonus: number
   combined: number
+  last_active_at: string | null
+  active_days: number | null
+  resources: { verify: ChallengerVerifyRow[]; trial: Record<string, unknown> | null }
+  quality: ChallengerQuality
 }
 
 export interface ChallengerBot {
@@ -190,6 +254,8 @@ export interface ChallengerBot {
 }
 
 export interface ChallengerDetail extends Challenger {
+  by_game: ChallengerGameRow[]
+  by_eval: ChallengerEvalRow[]
   bots: ChallengerBot[]
 }
 

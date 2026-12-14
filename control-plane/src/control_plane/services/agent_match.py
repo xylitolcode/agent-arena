@@ -84,7 +84,7 @@ def _play_one(seat_a: dict, seat_b: dict, seed: int, game_slug: str,
 
     rating = None
     if affect_ladder:
-        rating = apply_result(seats[0].name, seats[1].name, score_a)
+        rating = apply_result(seats[0].name, seats[1].name, score_a, game_slug=game_slug)
 
     with SessionLocal() as session:
         row = AgentMatch(
@@ -189,7 +189,7 @@ def create_match(seat_a: dict, seat_b: dict, game_slug: str = "grid-forage",
 
     rating = None
     if affect_ladder:
-        rating = apply_result(seats[0].name, seats[1].name, score_a)
+        rating = apply_result(seats[0].name, seats[1].name, score_a, game_slug=game_slug)
 
     with SessionLocal() as session:
         row = AgentMatch(

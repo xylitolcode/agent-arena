@@ -1,11 +1,18 @@
-"""榜单接口：GET /api/ladder 按 rating 降序。"""
-from fastapi import APIRouter
+"""榜单接口：GET /api/ladder 按 rating 降序。
 
+`?game_slug=doudizhu` 拿单游戏榜（per-game ELO）；不带参数是全站合并视图。
+"""
+from fastapi import APIRouter, HTTPException
+
+from ..plugins import registry
 from ..services.ladder import leaderboard
 
 router = APIRouter(prefix="/api", tags=["ladder"])
 
 
 @router.get("/ladder")
-def get_ladder() -> dict:
-    return {"entries": leaderboard()}
+def get_ladder(game_slug: str | None = None) -> dict:
+    if game_slug and registry.get_manifest(game_slug) is None:
+        raise HTTPException(status_code=404, detail=f"未知游戏: {game_slug}")
+    entries = leaderboard(game_slug)
+    return {"entries": entries, "game_slug": game_slug, "scope": "game" if game_slug else "all"}

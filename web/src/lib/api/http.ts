@@ -92,8 +92,9 @@ export class HttpApi implements ApiClient {
     })
   }
 
-  async getLadder(gameId?: string): Promise<LadderRow[]> {
-    const q = gameId ? `?game_id=${encodeURIComponent(gameId)}` : ''
+  async getLadder(gameSlug?: string): Promise<LadderRow[]> {
+    // 后端参数是 game_slug（per-game ELO）；不带就是全站合并视图
+    const q = gameSlug ? `?game_slug=${encodeURIComponent(gameSlug)}` : ''
     const res = await request<{ entries: LadderRow[] }>(`/api/ladder${q}`)
     return res.entries
   }

@@ -47,3 +47,49 @@ TABLE Replay      { id, match_id, viewer_format, hash_alg, hash_val,
 - `BotVersion` 提交后**不可变**。
 - 规则/引擎升级走 `GameVersion`；旧对局靠 `ruleset_snapshot_json` + `game_version_id` 仍可复现。
 - `MatchSeat.log_key` 对应日志仅 owner 可见，任何 API 不向他人暴露。
+
+## 实现补充 · per-game ELO（2026-12）
+
+上面是目标模型，实际落地用一张 `ladders` 表按名字分榜，不新增 `game_id` 外键：
+
+| 榜名 | 含义 | 谁写 |
+| --- | --- | --- |
+| `g:<game_slug>` | 单游戏榜，斗地主的分只和斗地主比 | 所有新对局（离线试玩、挑战、在线对局） |
+| `default` | 旧的全站混合榜 | 已停写，只留作历史快照 |
+
+规则与口径：
+
+- `services/ladder.apply_result(..., game_slug=...)` 写游戏榜；`apply_ranking(seats, scores, slug)` 给多座对局（斗地主 3 座）按名次两两算 ELO。
+- 在线对局的 agent 座位在座位表里叫 `human`，入榜前替换成该 owner 的 `handle`，所以「只在线打」的挑战者也有榜。
+- `GET /api/ladder?game_slug=` 取单游戏榜；不带参数给全站合并视图（按局数加权平均 rating，W/L/D 相加，只做总览，不参与匹配）。
+- 历史迁移：`python migrate_per_game_elo.py --dry-run` 先看量，`--reset` 清空游戏榜后按 `agent_matches` 时间序重放。重放幂等。
+
+## 实现补充 · 在线对局归属与单局埋点（2026-12）
+
+`live_sessions` 原来只有 `created_by='system'`，在线对局在库里无法归属到人。现在补这些列（`models/db._ensure_columns` 负责 ALTER，老行为空）：
+
+| 列 | 采集点 | 口径 |
+| --- | --- | --- |
+| `owner_id` / `agent_seat` / `opponent` | 建局 | 归属，一切分析的前提 |
+| `self_actions` / `self_accepted` / `self_fallbacks` | 每手 submit | 兜底 = 平台替它出招或它交了非法动作；合法率 = `1 - fallbacks/actions` |
+| `iters_used` | `POST /actions` 的 `iters` | 这局烧掉的搜索迭代 |
+| `decision_ms_sum` / `decision_ms_max` | 第一次轮询到「该我」→ submit | 含网络往返，不是纯思考时间 |
+| `score` / `rank` / `result` / `finish_reason` | 终局 | `result` 取 win/loss/draw/aborted；只有 `normal` 才入榜 |
+
+`GET /api/challengers` 与 `/{handle}` 的新增字段：
+
+- 类型：`kinds` / `primary_kind`，取自 manifest `backend.game_type`（`interactive` 对战 / `submit_eval` 评测）——之前前端拿不到，游戏和评测混在一起。
+- 战绩：`by_game[]`（每游戏积分、胜/负/和、胜率、在线局、合法率、平均决策、迭代、最近一局）、`by_eval[]`（提交数、最好/最近通过率、平均耗时）。
+- 活跃与资源：`last_active_at`、`active_days`、`resources.verify[]`（验证次数与迭代池余量，取自 manifest 预算）、`resources.trial`。
+- 质量：`quality` 只给粗粒度（在线局数、动作数、合法率、平均/最慢决策、迭代合计），逐局明细不进公开接口；列表页不带 `by_game`，详情页才展开。
+
+## 实现补充 · 镜像构建的离线兜底
+
+外网 registry（ghcr.io / docker.io）不通时，`docker compose build` 会在拉基础镜像这步失败。此时可用本机已有镜像做增量层：
+
+```powershell
+docker build -f <临时Dockerfile, FROM deploy-control-plane:latest> -t deploy-control-plane:latest .
+docker compose -f deploy/docker-compose.yml up -d --no-build control-plane web
+```
+
+只覆盖源码层，依赖没变才成立；等网络恢复后仍要走一次正常 `compose build` 把底图钉实。

@@ -45,6 +45,22 @@ def _ensure_columns() -> None:
             ("is_primary", "BOOLEAN DEFAULT FALSE"),
             ("parent_id", "TEXT DEFAULT ''"),
         ],
+        # 在线对局归属 + 单局埋点（挑战者分析用；老会话留空，别回填假数据）
+        "live_sessions": [
+            ("owner_id", "TEXT DEFAULT ''"),
+            ("agent_seat", "INTEGER"),
+            ("opponent", "TEXT DEFAULT ''"),
+            ("self_actions", "INTEGER DEFAULT 0"),
+            ("self_accepted", "INTEGER DEFAULT 0"),
+            ("self_fallbacks", "INTEGER DEFAULT 0"),
+            ("iters_used", "INTEGER DEFAULT 0"),
+            ("decision_ms_sum", "INTEGER DEFAULT 0"),
+            ("decision_ms_max", "INTEGER DEFAULT 0"),
+            ("score", "DOUBLE PRECISION DEFAULT 0"),
+            ("rank", "INTEGER DEFAULT 0"),
+            ("result", "TEXT DEFAULT ''"),
+            ("finish_reason", "TEXT DEFAULT ''"),
+        ],
     }
     with engine.begin() as conn:
         for table, cols in wanted.items():

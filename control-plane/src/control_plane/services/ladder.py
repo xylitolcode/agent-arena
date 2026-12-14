@@ -1,4 +1,12 @@
-"""榜单服务：建默认榜，对局后按 ELO 更新双方 rating 与战绩。"""
+"""榜单服务：按游戏分榜（per-game ELO），对局后更新双方 rating 与战绩。
+
+口径（2026-12 起）：
+- 写：新对局只写「游戏榜」`ladders.name = "g:<game_slug>"`，斗地主的分只和斗地主比；
+- 读：`/api/ladder?game_slug=` 拿单游戏榜；不带参数给全站合并视图（按局数加权
+  平均 rating，W/L/D 相加，只用于总览，不参与匹配）；
+- 历史：老数据全在 `default` 一张榜里，靠 `tools/migrate_per_game_ladder.py`
+  按 `agent_matches` 时间序重放迁到各游戏榜，迁移后 `default` 停写、只留作旧快照。
+"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -11,6 +19,18 @@ from ..models.agent_identity import AgentIdentity
 from ..models.ladder import Ladder, LadderEntry
 
 DEFAULT_LADDER = "default"
+GAME_LADDER_PREFIX = "g:"
+
+
+def game_ladder_name(game_slug: str) -> str:
+    return f"{GAME_LADDER_PREFIX}{game_slug}"
+
+
+def slug_of_ladder(ladder_name: str) -> str | None:
+    """榜名 → game_slug；非游戏榜返回 None。"""
+    if ladder_name.startswith(GAME_LADDER_PREFIX):
+        return ladder_name[len(GAME_LADDER_PREFIX):]
+    return None
 
 
 def display_names(session, names: list[str]) -> dict[str, str]:
@@ -55,10 +75,24 @@ def _get_entry(session, ladder_id: int, bot_name: str) -> LadderEntry:
     return entry
 
 
-def apply_result(bot_a: str, bot_b: str, score_a: float, ladder_name: str = DEFAULT_LADDER) -> dict:
-    """对局后更新双方 rating 与战绩。score_a: 胜1 / 平0.5 / 负0。"""
+def apply_result(
+    bot_a: str,
+    bot_b: str,
+    score_a: float,
+    game_slug: str | None = None,
+    ladder_name: str | None = None,
+) -> dict:
+    """对局后更新双方 rating 与战绩。score_a: 胜1 / 平0.5 / 负0。
+
+    `game_slug` 给定时写该游戏榜（推荐，所有新调用点都该传）；
+    `ladder_name` 只在迁移/补数据时直接指定榜名；两者都空则退回 default。
+    """
+    if game_slug:
+        name = game_ladder_name(game_slug)
+    else:
+        name = ladder_name or DEFAULT_LADDER
     with SessionLocal() as session:
-        ladder = _get_ladder(session, ladder_name)
+        ladder = _get_ladder(session, name)
         ea = _get_entry(session, ladder.id, bot_a)
         eb = _get_entry(session, ladder.id, bot_b)
 
@@ -81,23 +115,124 @@ def apply_result(bot_a: str, bot_b: str, score_a: float, ladder_name: str = DEFA
         ea.last_played_at = eb.last_played_at = now
         session.commit()
 
-        return {
-            "bot_a": {"name": bot_a, "rating": float(ea.rating), "wins": ea.wins, "losses": ea.losses, "draws": ea.draws, "played": ea.matches_played},
-            "bot_b": {"name": bot_b, "rating": float(eb.rating), "wins": eb.wins, "losses": eb.losses, "draws": eb.draws, "played": eb.matches_played},
-        }
+        def view(e: LadderEntry) -> dict:
+            return {
+                "name": e.bot_name, "rating": float(e.rating), "wins": e.wins,
+                "losses": e.losses, "draws": e.draws, "played": e.matches_played,
+            }
+
+        return {"ladder": name, "game_slug": game_slug, "bot_a": view(ea), "bot_b": view(eb)}
 
 
-def leaderboard(ladder_name: str = DEFAULT_LADDER) -> list[dict]:
-    """按 rating 降序返回榜单。"""
+def apply_ranking(seat_names: list[str], scores: list[float], game_slug: str) -> list[dict]:
+    """多座对局按名次两两算 ELO（三家斗地主 = 每对对手各算一次）。
+
+    用名次不用比分差：ELO 是胜率模型，比分差只影响展示。同分算平手 0.5。
+    """
+    if len(seat_names) < 2 or len(seat_names) != len(scores):
+        return []
+    out = []
+    for i in range(len(seat_names)):
+        for j in range(i + 1, len(seat_names)):
+            si, sj = scores[i], scores[j]
+            s = 1.0 if si > sj else (0.5 if si == sj else 0.0)
+            out.append(apply_result(seat_names[i], seat_names[j], s, game_slug=game_slug))
+    return out
+
+
+def _rows(session, ladder_names: list[str] | None = None) -> list[tuple[str, LadderEntry]]:
+    """(ladder_name, entry) 明细；ladder_names=None 表示全部。"""
+    q = select(Ladder.name, LadderEntry).join(LadderEntry, LadderEntry.ladder_id == Ladder.id)
+    if ladder_names is not None:
+        q = q.where(Ladder.name.in_(ladder_names))
+    return [(name, e) for name, e in session.execute(q).all()]
+
+
+def leaderboard(game_slug: str | None = None) -> list[dict]:
+    """按 rating 降序返回榜单。
+
+    `game_slug` 给定 → 该游戏榜；不给 → 全站合并视图（各游戏榜按局数加权平均）。
+    """
     with SessionLocal() as session:
-        ladder = _get_ladder(session, ladder_name)
-        entries = session.execute(
-            select(LadderEntry).where(LadderEntry.ladder_id == ladder.id).order_by(LadderEntry.rating.desc())
-        ).scalars().all()
-        shown = display_names(session, [e.bot_name for e in entries])
-        return [
-            {
-                "rank": i + 1,
+        if game_slug:
+            name = game_ladder_name(game_slug)
+            _get_ladder(session, name)  # 空榜也返回空列表，别 500
+            rows = _rows(session, [name])
+        else:
+            rows = _rows(session)
+        shown = display_names(session, [e.bot_name for _, e in rows])
+
+        if game_slug:
+            items = [
+                {
+                    "bot_name": shown.get(e.bot_name, e.bot_name),
+                    "bot_id": e.bot_name,
+                    "rating": float(e.rating),
+                    "wins": e.wins,
+                    "losses": e.losses,
+                    "draws": e.draws,
+                    "played": e.matches_played,
+                    "game_slug": game_slug,
+                }
+                for _, e in rows
+            ]
+        else:
+            agg: dict[str, dict] = {}
+            for ladder_name, e in rows:
+                cur = agg.setdefault(e.bot_name, {
+                    "played": 0, "wins": 0, "losses": 0, "draws": 0,
+                    "rating_weighted": 0.0, "games": set(),
+                })
+                played = e.matches_played or 0
+                cur["played"] += played
+                cur["wins"] += e.wins or 0
+                cur["losses"] += e.losses or 0
+                cur["draws"] += e.draws or 0
+                cur["rating_weighted"] += float(e.rating) * played
+                slug = slug_of_ladder(ladder_name)
+                if slug:
+                    cur["games"].add(slug)
+            items = []
+            for bot_id, cur in agg.items():
+                played = cur["played"]
+                rating = round(cur["rating_weighted"] / played, 2) if played else float(elo_mod.START_RATING)
+                items.append({
+                    "bot_name": shown.get(bot_id, bot_id),
+                    "bot_id": bot_id,
+                    "rating": rating,
+                    "wins": cur["wins"],
+                    "losses": cur["losses"],
+                    "draws": cur["draws"],
+                    "played": played,
+                    "games": sorted(cur["games"]),
+                })
+
+        items.sort(key=lambda x: (-x["rating"], -x["played"]))
+        for i, it in enumerate(items):
+            it["rank"] = i + 1
+        return items
+
+
+def ladder_map(game_slug: str) -> dict[str, dict]:
+    """该游戏的 {bot_id: 榜单条目}，供挑战者聚合用。"""
+    return {e["bot_id"]: e for e in leaderboard(game_slug)}
+
+
+def game_ladder_maps() -> dict[str, dict[str, dict]]:
+    """{game_slug: {bot_id: 条目}}，一次拿全，别在循环里反复查库。"""
+    out: dict[str, dict[str, dict]] = {}
+    with SessionLocal() as session:
+        ladders = session.execute(select(Ladder)).scalars().all()
+        name_to_slug = {
+            ld.name: slug for ld in ladders if (slug := slug_of_ladder(ld.name))
+        }
+        if not name_to_slug:
+            return out
+        rows = _rows(session, list(name_to_slug))
+        shown = display_names(session, [e.bot_name for _, e in rows])
+        for ladder_name, e in rows:
+            slug = name_to_slug[ladder_name]
+            out.setdefault(slug, {})[e.bot_name] = {
                 "bot_name": shown.get(e.bot_name, e.bot_name),
                 "bot_id": e.bot_name,
                 "rating": float(e.rating),
@@ -105,6 +240,6 @@ def leaderboard(ladder_name: str = DEFAULT_LADDER) -> list[dict]:
                 "losses": e.losses,
                 "draws": e.draws,
                 "played": e.matches_played,
+                "game_slug": slug,
             }
-            for i, e in enumerate(entries)
-        ]
+    return out
