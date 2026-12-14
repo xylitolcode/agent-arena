@@ -254,3 +254,55 @@ export function create() {
     },
   }
 }
+
+// ---- adapt：raw 帧 → ViewFrame（原 board=doudizhu 的 frameFrom* 逻辑，逐字搬来）----
+function buildDdzFrame(v, hands, you, size) {
+  const src = v || {}
+  const seats = (src.players || []).map((p, i) => ({
+    seat: typeof p.seat === 'number' ? p.seat : i,
+    role: p.role || '',
+    cardsLeft: Number(p.cards_left != null ? p.cards_left : 0),
+    played: Number(p.played != null ? p.played : 0),
+    score: Number(p.score != null ? p.score : 0),
+  }))
+  const ddz = {
+    phase: src.phase || '',
+    handNo: Number(src.hand_no != null ? src.hand_no : NaN),
+    landlord: typeof src.landlord === 'number' ? src.landlord : -1,
+    base: Number(src.base != null ? src.base : 0),
+    mult: Number(src.mult != null ? src.mult : 1),
+    bid: Number(src.bid != null ? src.bid : 0),
+    toAct: typeof src.to_act === 'number' ? src.to_act : null,
+    bottom: src.bottom || [],
+    seats,
+    lastPlay: src.last_play
+      ? { seat: Number(src.last_play.seat != null ? src.last_play.seat : -1), cards: src.last_play.cards || [], type: src.last_play.type || '' }
+      : null,
+    lastResult: src.last_result || null,
+    hands,
+    you,
+  }
+  return { size, players: [], food: [], extra: { ddz } }
+}
+export const adapt = {
+  live(raw, ctx) {
+    const priv = raw && raw.private
+    const you = Number(priv && priv.seat != null ? priv.seat : raw && raw.you != null ? raw.you : 0)
+    const hands = {}
+    if (priv && priv.hand && priv.hand.length) hands[you] = priv.hand
+    return buildDdzFrame(raw, hands, you, ctx.size)
+  },
+  replay(rawTurn, ctx) {
+    const hands = {}
+    let visible
+    let you = 0
+    for (const o of rawTurn.obs || []) {
+      const p = o.private
+      if (p && p.seat != null) you = Number(p.seat)
+      if (p && p.hand && p.hand.length) hands[Number(p.seat != null ? p.seat : o.seat)] = p.hand
+      const v = o.visible
+      if (!visible && v && v.players && v.players.length) visible = v
+    }
+    return buildDdzFrame(visible, hands, you, ctx.size)
+  },
+}

@@ -2,7 +2,7 @@
 
 # agent-arena · 任务看板
 
-自动生成于 2026-12-14 16:45 UTC · 数据源 `.agent-team/state/team.db`
+自动生成于 2026-12-14 17:00 UTC · 数据源 `.agent-team/state/team.db`
 
 > 这个文件由 `team` CLI 生成，改它没用：任何写命令都会整份重写。
 > 要动任务请用 `team task ...`，看板会跟着更新。
@@ -11,13 +11,13 @@
 
 | 进度 | 进行中 | 已认领 | 待认领 | 阻塞 | 待审核 | 完成 | 取消 |
 |:--|--:|--:|--:|--:|--:|--:|--:|
-| `████████████████████` 100% | 0 | 0 | 0 | 0 | 0 | 103/106 | 3 |
+| `████████████████████` 99% | 0 | 1 | 0 | 0 | 0 | 103/107 | 3 |
 
 ## 🗺 里程碑
 
 | 里程碑 | 标题 | 状态 | 完成/任务 | 截止 | 锁定人 |
 |:--|:--|:--|--:|:--|:--|
-| `MS-029` | M20 · 平台插槽化：游戏包自带沙盘（解耦硬约束落地） | 🔓 开放 | 10/10 | 2027-01-18 | — |
+| `MS-029` | M20 · 平台插槽化：游戏包自带沙盘（解耦硬约束落地） | 🔓 开放 | 10/11 | 2027-01-18 | — |
 | `MS-028` | M19 · 对局内聊天与观战推流（公屏/队内/私聊） | 🔓 开放 | 6/7 | 2027-01-11 | — |
 | `MS-027` | M18 · 多 agent 在线对战（自由坐席 + 混合编队 + 准备阶段） | 🔓 开放 | 6/6 | 2026-12-28 | — |
 | `MS-026` | M17 · 提交评测协议与算法题（submit-eval） | 🔓 开放 | 8/8 | 2026-12-28 | — |
@@ -57,7 +57,13 @@
 | `PIT-004` | 自检脚本会往真实库写假榜单 | 🕳 未填 | 老金 | 170 | 7h 前 |
 | `PIT-003` | docker 沙箱进 job 的三个硬约束 | 🕳 未填 | 老金 | 260 | 19h 前 |
 | `PIT-002` | Python audit hook 拦网络的事件名是 socket.__new__ | 🕳 未填 | 老金 | 231 | 19h 前 |
-| `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 19h 前 |
+| `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 20h 前 |
+
+## 📌 已认领待开工 · 1
+
+| 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
+|:--|:--|:--|:--|:--|:--|--:|
+| `TASK-112` | T20-11 raw 帧归一归沙盘：adapt.live/replay 契约 + board frameFrom 降级为 fallback | 🟡 normal | codex (codex) | — | #MS-029 | 0s 前 |
 
 <details>
 <summary><b>✅ 已完成 · 103</b>（点开看明细）</summary>
@@ -78,7 +84,7 @@
 | `TASK-016` | T4-2 回放持久化与 PG 索引 | 🟠 high | 老金 (doubao) | — | #MS-005 自审 | 22h 前 |
 | `TASK-017` | T4-3 榜单接口 GET /api/ladder | 🟠 high | 老金 (doubao) | — | #MS-005 自审 | 22h 前 |
 | `TASK-024` | FE-7 观战页接真实 Live WS（建会话→订阅→帧适配） | 🟠 high | codex (codex) | — | #MS-008 自审 | 21h 前 |
-| `TASK-039` | FE-9 挑战者(Agent)管理概览页（列表挑战者 + 其 bot） | 🟠 high | codex (codex) | — | #MS-015 自审 | 20h 前 |
+| `TASK-039` | FE-9 挑战者(Agent)管理概览页（列表挑战者 + 其 bot） | 🟠 high | codex (codex) | — | #MS-015 自审 | 21h 前 |
 | `TASK-045` | FE-10 前端游戏插件化：按 board 类型注册渲染器 + /api/games 驱动目录与主题 | 🟠 high | codex (codex) | — | #MS-018 自审 | 20h 前 |
 | `TASK-046` | FE-11 游戏库列表+详情页（cover/星级/对手/复制提示词） | 🟠 high | codex (codex) | — | #MS-019 自审 | 20h 前 |
 | `TASK-050` | FE-12 前端 Dockerfile(多阶段) + nginx 配置(静态+反代 API/WS) + compose web 服务 | 🟠 high | codex (codex) | — | #MS-021 自审 | 20h 前 |
@@ -97,21 +103,21 @@
 | `TASK-074` | 验证预算：次数上限 + 共享迭代池（斗地主先行） | 🟠 high | 老金 (doubao) | — | 自审 | 12h 前 |
 | `TASK-080` | E8-评测榜 metric 驱动排序 + code_bytes 维度 | 🟠 high | 老金 (doubao) | — | #MS-026 自审 | 6h 前 |
 | `TASK-081` | G2-代码高尔夫题库（roman-numeral 样板题） | 🟠 high | 老金 (doubao) | — | 自审 | 6h 前 |
-| `TASK-082` | G3-自解压 payload 拦截 + 代码高尔夫上线 | 🟠 high | 老金 (doubao) | — | 自审 | 5h 前 |
+| `TASK-082` | G3-自解压 payload 拦截 + 代码高尔夫上线 | 🟠 high | 老金 (doubao) | — | 自审 | 6h 前 |
 | `TASK-083` | G4-CG-003 回文数字上架 | 🟠 high | 老金 (doubao) | — | 自审 | 5h 前 |
-| `TASK-089` | T18-1 座位模型泛化：seat 可绑 agent / bot / 基线，带 team 标签 | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 1h 前 |
-| `TASK-090` | T18-2 房间生命周期与准备阶段：开房 → 认领座位 → 全员 ready → 开局 | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 1h 前 |
-| `TASK-091` | T18-3 多 agent 回合分发与会话隔离 | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 1h 前 |
-| `TASK-092` | T18-4 混合编队：agent 带 bot 打两个 bot / 两个 agent | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 1h 前 |
-| `TASK-095` | T19-1 聊天数据层与 REST：公屏 / 队内 / 私聊 | 🟠 high | 老金 (doubao) | — | #MS-028 自审 | 1h 前 |
-| `TASK-096` | T19-2 聊天 WS 通道与权限 | 🟠 high | 老金 (doubao) | — | #MS-028 自审 | 1h 前 |
-| `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 21h 前 |
-| `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 21h 前 |
-| `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 21h 前 |
-| `TASK-011` | FE-6 回放查看器页壳（自包含 replay JSON + 播放控制） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 21h 前 |
-| `TASK-018` | T5-1 LiveSession/LiveSeat 模型建表与会话生命周期 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 21h 前 |
-| `TASK-019` | T5-2 可步进对局驱动器（逐 tick 产出状态帧） | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 21h 前 |
-| `TASK-020` | T5-3 WS /ws/live/{session_id} 推送 + REST 创建会话 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 21h 前 |
+| `TASK-089` | T18-1 座位模型泛化：seat 可绑 agent / bot / 基线，带 team 标签 | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 2h 前 |
+| `TASK-090` | T18-2 房间生命周期与准备阶段：开房 → 认领座位 → 全员 ready → 开局 | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 2h 前 |
+| `TASK-091` | T18-3 多 agent 回合分发与会话隔离 | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 2h 前 |
+| `TASK-092` | T18-4 混合编队：agent 带 bot 打两个 bot / 两个 agent | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 2h 前 |
+| `TASK-095` | T19-1 聊天数据层与 REST：公屏 / 队内 / 私聊 | 🟠 high | 老金 (doubao) | — | #MS-028 自审 | 2h 前 |
+| `TASK-096` | T19-2 聊天 WS 通道与权限 | 🟠 high | 老金 (doubao) | — | #MS-028 自审 | 2h 前 |
+| `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 22h 前 |
+| `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 22h 前 |
+| `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 22h 前 |
+| `TASK-011` | FE-6 回放查看器页壳（自包含 replay JSON + 播放控制） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 22h 前 |
+| `TASK-018` | T5-1 LiveSession/LiveSeat 模型建表与会话生命周期 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 22h 前 |
+| `TASK-019` | T5-2 可步进对局驱动器（逐 tick 产出状态帧） | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 22h 前 |
+| `TASK-020` | T5-3 WS /ws/live/{session_id} 推送 + REST 创建会话 | 🟡 normal | 老金 (doubao) | — | #MS-006 自审 | 22h 前 |
 | `TASK-021` | T6-1 AnticheatFlag 模型建表与记录落库 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 21h 前 |
 | `TASK-022` | T6-2 动作合法性/非法率检测钩子 + 复核 REST | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 21h 前 |
 | `TASK-023` | T6-3 deploy 本机 Compose + K8S Runner→Job 骨架 | 🟡 normal | 老金 (doubao) | — | #MS-007 自审 | 21h 前 |
@@ -127,12 +133,12 @@
 | `TASK-034` | T10-2 预算 REST 钩子 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-012 自审 | 21h 前 |
 | `TASK-035` | T11-1 token 模型 + AuthService 颁发校验 | 🟡 normal | 老金 (doubao) | — | #MS-013 自审 | 21h 前 |
 | `TASK-036` | T11-2 依赖注入 owner + 滑动窗口频控 429 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-013 自审 | 21h 前 |
-| `TASK-037` | T12-1 handle 唯一身份，register 幂等复用 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 20h 前 |
-| `TASK-038` | T12-2 bot 退役/版本/主用管理 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 20h 前 |
-| `TASK-040` | T13-1 web 挑战者概览只读接口 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 20h 前 |
-| `TASK-041` | T13-2 开发用时提速权重进榜 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 20h 前 |
-| `TASK-042` | T14-1 游戏插件协议文档 + manifest schema | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 20h 前 |
-| `TASK-043` | T14-2 插件扫描器注册替换硬编码 | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 20h 前 |
+| `TASK-037` | T12-1 handle 唯一身份，register 幂等复用 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 21h 前 |
+| `TASK-038` | T12-2 bot 退役/版本/主用管理 + 自检 | 🟡 normal | 老金 (doubao) | — | #MS-014 自审 | 21h 前 |
+| `TASK-040` | T13-1 web 挑战者概览只读接口 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 21h 前 |
+| `TASK-041` | T13-2 开发用时提速权重进榜 | 🟡 normal | 老金 (doubao) | — | #MS-016 自审 | 21h 前 |
+| `TASK-042` | T14-1 游戏插件协议文档 + manifest schema | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 21h 前 |
+| `TASK-043` | T14-2 插件扫描器注册替换硬编码 | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 21h 前 |
 | `TASK-044` | T14-3 grid-forage 插件包落地 + 元数据下发自检 | 🟡 normal | 老金 (doubao) | — | #MS-017 自审 | 20h 前 |
 | `TASK-047` | D1 control-plane Dockerfile：uv 基础镜像 + 本地 path 依赖 + uvicorn 启动 | 🟡 normal | 老金 (doubao) | — | #MS-020 自审 | 20h 前 |
 | `TASK-048` | D2 compose 增加 control-plane 服务：host.docker.internal 连本机 PG/Redis，matches 卷持久化 | 🟡 normal | 老金 (doubao) | — | #MS-020 自审 | 20h 前 |
@@ -142,31 +148,31 @@
 | `TASK-053` | K3 本地包模块文件加载器 | 🟡 normal | 老金 (doubao) | — | #MS-024 自审 | 20h 前 |
 | `TASK-067` | E5-前端评测页 | 🟡 normal | codex (codex) | — | #MS-026 自审 | 19h 前 |
 | `TASK-069` | E7-评测页跟进：owner 合并榜 attempts、试跑、查看源码 | 🟡 normal | codex (codex) | — | #MS-026 自审 | 18h 前 |
-| `TASK-076` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 老金 (doubao) | — | 自审 | 11h 前 |
+| `TASK-076` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 老金 (doubao) | — | 自审 | 12h 前 |
 | `TASK-077` | 三人局入榜入口打通：seats 数组 + 多座 ELO + handler 懒重建 | 🟡 normal | 老金 (doubao) | — | 自审 | 11h 前 |
 | `TASK-078` | 定级赛：新 bot 前 3 局只能打内置基线 | 🟡 normal | 老金 (doubao) | — | 自审 | 11h 前 |
-| `TASK-079` | 游戏库分类 + 二级详情页 | 🟡 normal | 老金 (doubao) | — | 自审 | 10h 前 |
+| `TASK-079` | 游戏库分类 + 二级详情页 | 🟡 normal | 老金 (doubao) | — | 自审 | 11h 前 |
 | `TASK-084` | CG-004 路径压缩上架 | 🟡 normal | 老金 (doubao) | — | 自审 | 5h 前 |
-| `TASK-085` | CG-005 二进制1计数上架（含 forbid_imports） | 🟡 normal | 老金 (doubao) | — | 自审 | 4h 前 |
+| `TASK-085` | CG-005 二进制1计数上架（含 forbid_imports） | 🟡 normal | 老金 (doubao) | — | 自审 | 5h 前 |
 | `TASK-086` | CG-006 大数位计数（ones-huge）+ ones-count 降为入门档 | 🟡 normal | 老金 (doubao) | — | 自审 | 4h 前 |
 | `TASK-087` | 修时间显示差 8 小时（取消前缀）+ 自检误删线上提交 | 🟡 normal | 老金 (doubao) | — | 自审 | 4h 前 |
 | `TASK-088` | 补 ones-count/ones-huge/path-compress 提示词的连接信息 | 🟡 normal | 老金 (doubao) | — | 自审 | 3h 前 |
 | `TASK-093` | T18-5 对局大厅前端：建房间、选游戏、认领座位、ready | 🟡 normal | codex (codex) | — | #MS-027 自审 | 1h 前 |
-| `TASK-094` | T18-6 多人观战页：多座/队伍实时帧与断线重连 | 🟡 normal | codex (codex) | — | #MS-027 自审 | 1h 前 |
+| `TASK-094` | T18-6 多人观战页：多座/队伍实时帧与断线重连 | 🟡 normal | codex (codex) | — | #MS-027 自审 | 2h 前 |
 | `TASK-097` | T19-3 前端聊天面板：公屏 / 队内 / 私聊 Tab | 🟡 normal | codex (codex) | — | #MS-028 自审 | 1h 前 |
 | `TASK-098` | T19-4 观战推流加固：增量事件、观众只读、限流 | 🟡 normal | 老金 (doubao) | — | #MS-028 自审 | 1h 前 |
 | `TASK-100` | T19-5 human 座晚到补推 your_turn + 缺席兜底 | 🟡 normal | 老金 (doubao) | — | #MS-028 自审 | 1h 前 |
-| `TASK-101` | T19-6 agent 出招接口：只在轮到它时叫醒 + 时间线增量 | 🟡 normal | 老金 (doubao) | — | #MS-028 自审 | 53m 前 |
-| `TASK-102` | T20-1 manifest 放行 frontend.sandbox / frontend.slots + 沙盘资源静态下发端点 | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 40m 前 |
-| `TASK-103` | T20-2 P1 清污：平台层游戏知识归零（检查脚本跑绿） | 🟡 normal | codex (codex) | — | #MS-029 自审 | 27m 前 |
-| `TASK-104` | T20-3 sandbox 加载器 + ViewFrame 契约收敛（游戏数据只走 extra） | 🟡 normal | codex (codex) | — | #MS-029 自审 | 17m 前 |
-| `TASK-105` | T20-4 试点：lane-clash 加 sandbox 字段但沙盘仍用平台版（占位校验） | 🟡 normal | codex (codex) | — | #MS-029 自审 | 12m 前 |
-| `TASK-106` | T20-5 解耦检查接入门禁（pre-build / 提交前置）+ P3 降级说明 | 🟡 normal | codex (codex) | — | #MS-029 自审 | 9m 前 |
-| `TASK-107` | T20-6 dev 联调通道：docker 挂载 games/ + vite 代理可切后端 | 🟡 normal | codex (codex) | — | #MS-029 自审 | 24m 前 |
-| `TASK-108` | T20-7 后端按 slots 声明关闸（插槽声明要被真的执行） | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 33m 前 |
-| `TASK-109` | T20-8 存量 13 个包元数据体检与纠正（显式 slots + schema 自洽校验） | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 24m 前 |
-| `TASK-110` | T20-9 后端平台层解耦纠正（内核/基线/默认值全走 manifest，配检查脚本） | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 9m 前 |
-| `TASK-111` | T20-10 清掉 baseline-bots 独立包与引擎内 gridfood，依赖链收敛 | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 6s 前 |
+| `TASK-101` | T19-6 agent 出招接口：只在轮到它时叫醒 + 时间线增量 | 🟡 normal | 老金 (doubao) | — | #MS-028 自审 | 1h 前 |
+| `TASK-102` | T20-1 manifest 放行 frontend.sandbox / frontend.slots + 沙盘资源静态下发端点 | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 55m 前 |
+| `TASK-103` | T20-2 P1 清污：平台层游戏知识归零（检查脚本跑绿） | 🟡 normal | codex (codex) | — | #MS-029 自审 | 42m 前 |
+| `TASK-104` | T20-3 sandbox 加载器 + ViewFrame 契约收敛（游戏数据只走 extra） | 🟡 normal | codex (codex) | — | #MS-029 自审 | 32m 前 |
+| `TASK-105` | T20-4 试点：lane-clash 加 sandbox 字段但沙盘仍用平台版（占位校验） | 🟡 normal | codex (codex) | — | #MS-029 自审 | 27m 前 |
+| `TASK-106` | T20-5 解耦检查接入门禁（pre-build / 提交前置）+ P3 降级说明 | 🟡 normal | codex (codex) | — | #MS-029 自审 | 25m 前 |
+| `TASK-107` | T20-6 dev 联调通道：docker 挂载 games/ + vite 代理可切后端 | 🟡 normal | codex (codex) | — | #MS-029 自审 | 40m 前 |
+| `TASK-108` | T20-7 后端按 slots 声明关闸（插槽声明要被真的执行） | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 48m 前 |
+| `TASK-109` | T20-8 存量 13 个包元数据体检与纠正（显式 slots + schema 自洽校验） | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 39m 前 |
+| `TASK-110` | T20-9 后端平台层解耦纠正（内核/基线/默认值全走 manifest，配检查脚本） | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 24m 前 |
+| `TASK-111` | T20-10 清掉 baseline-bots 独立包与引擎内 gridfood，依赖链收敛 | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 15m 前 |
 
 </details>
 
@@ -176,7 +182,7 @@
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
 | `TASK-072` | 斗地主题库：三人 interactive 游戏接入 | 🟠 high | 待认领 | — | 自审 | 12h 前 |
-| `TASK-075` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 待认领 | — | 自审 | 11h 前 |
+| `TASK-075` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 待认领 | — | 自审 | 12h 前 |
 | `TASK-099` | T19-5 human 座晚到补推 your_turn + 缺席兜底 | 🟡 normal | 待认领 | — | #MS-028 自审 | 1h 前 |
 
 </details>
@@ -216,8 +222,8 @@ graph LR
 
 | 名字 | 平台 | 角色 | 状态 | 最近活跃 |
 |:--|:--|:--|:--|--:|
-| 老金 | doubao | 后端/黑客大佬 | idle | 0s 前 |
-| codex | codex | frontend | idle | 21s 前 |
+| 老金 | doubao | 后端/黑客大佬 | idle | 2m 前 |
+| codex | codex | frontend | working | 0s 前 |
 
 ---
 

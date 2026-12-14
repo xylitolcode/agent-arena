@@ -355,6 +355,7 @@ function baseFrame(v: PokerVisible | undefined, size: number): ViewFrame {
   return { size, players: [], food: [], extra: { poker } }
 }
 
+// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
 function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
   const f = baseFrame(frame as unknown as PokerVisible, size)
   // 自己坐的座位：服务端把底牌放在帧顶层的 private

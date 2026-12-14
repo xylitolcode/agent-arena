@@ -121,3 +121,28 @@ export function create() {
     },
   }
 }
+
+// ---- adapt：raw 帧 → ViewFrame（原 board=gomoku 的 frameFrom* 逻辑，逐字搬来）----
+function frameFromVisible(v, fallbackSize) {
+  const size = Number(v && v.size) > 0 ? Number(v.size) : fallbackSize
+  return {
+    size,
+    players: [],
+    food: [],
+    board: v && v.board && v.board.length ? v.board : emptyBoard(size),
+    lastMove: v && v.last_move != null ? v.last_move : null,
+    winLine: (v && v.win_line) || [],
+    turn: v ? v.turn : undefined,
+  }
+}
+export const adapt = {
+  live(raw, ctx) {
+    return frameFromVisible(raw, ctx.size)
+  },
+  replay(rawTurn, ctx) {
+    for (const o of rawTurn.obs || []) {
+      if (o.visible && o.visible.board && o.visible.board.length) return frameFromVisible(o.visible, ctx.size)
+    }
+    return frameFromVisible(undefined, ctx.size)
+  },
+}

@@ -116,3 +116,33 @@ export function create() {
     },
   }
 }
+
+// ---- adapt：raw 帧 → ViewFrame（原 board=grid2d 的 frameFrom* 逻辑，逐字搬来）----
+export const adapt = {
+  live(raw, ctx) {
+    const f = raw || {}
+    return {
+      size: ctx.size,
+      players: (f.players || []).map((p) => ({
+        seat: p.seat,
+        pos: [p.pos[0], p.pos[1]],
+        score: p.score,
+      })),
+      food: (f.food || []).map((x) => [x[0], x[1]]),
+    }
+  },
+  replay(rawTurn, ctx) {
+    const players = []
+    let food = []
+    for (const o of rawTurn.obs || []) {
+      const v = o.visible || {}
+      if (v.players && v.players.length > 0 && players.length === 0) {
+        for (const p of v.players) players.push({ seat: p.seat, pos: [p.pos[0], p.pos[1]], score: p.score })
+      } else if (v.pos) {
+        players.push({ seat: o.seat, pos: v.pos })
+      }
+      if (v.food && v.food.length === 0) food = v.food
+    }
+    return { size: ctx.size, players, food }
+  },
+}

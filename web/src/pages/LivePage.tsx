@@ -4,7 +4,13 @@ import { ChatPanel, type ChatSeat } from '@/components/ChatPanel'
 import { GameView } from '@/components/GameView'
 import { getBoard } from '@/games/boards/registry'
 import { useDefaultGameSlug, useGameViewDescriptor } from '@/games/descriptor'
-import { loadGameLabels, type GameLabels } from '@/games/sandbox'
+import {
+  adaptViewFrameLive,
+  loadGameAdapt,
+  loadGameLabels,
+  type GameAdapt,
+  type GameLabels,
+} from '@/games/sandbox'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ChatMessage, LiveSeatInfo, LiveStateFrame, LivePlayerState } from '@/lib/api/types'
@@ -287,17 +293,25 @@ export function LivePage() {
     }
   }, [sessionParam, descriptor, seats, start, stopConn])
 
-  // 原始帧 → 统一 ViewFrame（等 descriptor 就绪后再换算，不丢帧）
+  // 沙盘 adapt（可选顶层导出）：优先用沙盘自带 raw→ViewFrame 归一，回落 board.frameFrom*（fallback）。
+  const [gameAdapt, setGameAdapt] = useState<GameAdapt | null>(null)
+  useEffect(() => {
+    let disposed = false
+    setGameAdapt(null)
+    if (!descriptor) return
+    void loadGameAdapt(descriptor).then((a) => {
+      if (!disposed) setGameAdapt(a)
+    })
+    return () => {
+      disposed = true
+    }
+  }, [descriptor])
+
+  // 原始帧 → 统一 ViewFrame（等 descriptor 就绪后再换算，不丢帧；adapt 优先，board 兜底）
   const frame: ViewFrame | null = useMemo(() => {
     if (!raw || !descriptor) return null
-    const board = getBoard(descriptor.board)
-    if (!board) return { size: descriptor.size, players: [], food: [] }
-    try {
-      return board.frameFromLiveState(raw, descriptor.size)
-    } catch {
-      return null
-    }
-  }, [raw, descriptor])
+    return adaptViewFrameLive(descriptor, raw, gameAdapt)
+  }, [raw, descriptor, gameAdapt])
 
   // 渲染层文案钩子（招式 / 分数 / 事件翻译）：优先沙盘自带，回落 board，再回落平台默认。
   // 平台页只消费这组函数，不 import 任何具体游戏或 board。

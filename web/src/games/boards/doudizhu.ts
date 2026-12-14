@@ -324,6 +324,7 @@ function build(
   return { size, players: [], food: [], extra: { ddz } }
 }
 
+// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
 function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
   const priv = (frame as unknown as { private?: { seat?: number; hand?: string[] } }).private
   const you = Number(priv?.seat ?? frame.you ?? 0)

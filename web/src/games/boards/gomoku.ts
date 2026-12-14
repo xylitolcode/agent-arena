@@ -163,6 +163,7 @@ function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
   return frameFromVisible(undefined, size)
 }
 
+// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
 function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
   return frameFromVisible(frame, size)
 }

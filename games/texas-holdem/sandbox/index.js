@@ -275,3 +275,57 @@ export function create() {
     },
   }
 }
+
+// ---- adapt：raw 帧 → ViewFrame（原 board=poker 的 frameFrom* 逻辑，逐字搬来）----
+function basePokerFrame(v, size) {
+  const src = v || {}
+  const seats = (src.players || []).map((p, i) => ({
+    seat: typeof p.seat === 'number' ? p.seat : i,
+    stack: Number(p.stack != null ? p.stack : p.score != null ? p.score : 0),
+    bet: Number(p.bet != null ? p.bet : 0),
+    folded: Boolean(p.folded),
+    allin: Boolean(p.allin),
+    cards: p.cards || [],
+  }))
+  const poker = {
+    board: src.board || [],
+    pot: Number(src.pot != null ? src.pot : 0),
+    street: Number(src.street != null ? src.street : 0),
+    streetName: src.street_name || '',
+    handNo: Number(src.hand_no != null ? src.hand_no : NaN),
+    button: typeof src.button === 'number' ? src.button : -1,
+    toAct: typeof src.to_act === 'number' ? src.to_act : null,
+    seats,
+    lastResult: src.last_result || null,
+  }
+  return { size, players: [], food: [], extra: { poker } }
+}
+export const adapt = {
+  live(raw, ctx) {
+    const f = basePokerFrame(raw, ctx.size)
+    const priv = raw && raw.private
+    const pk = f.extra.poker
+    if (pk && priv && priv.hole && priv.hole.length) {
+      const seat = Number(priv.seat != null ? priv.seat : raw.you != null ? raw.you : 0)
+      const s = pk.seats.find((x) => x.seat === seat)
+      if (s && s.cards.length === 0) s.cards = priv.hole
+    }
+    return f
+  },
+  replay(rawTurn, ctx) {
+    const holes = {}
+    let visible
+    for (const o of rawTurn.obs || []) {
+      const v = o.visible
+      if (!visible && v && v.players && v.players.length) visible = v
+      const p = o.private
+      if (p && p.hole && p.hole.length) holes[o.seat] = p.hole
+    }
+    const f = basePokerFrame(visible, ctx.size)
+    const pk = f.extra.poker
+    for (const s of pk.seats) {
+      if (s.cards.length === 0 && holes[s.seat]) s.cards = holes[s.seat]
+    }
+    return f
+  },
+}

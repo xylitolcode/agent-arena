@@ -111,3 +111,48 @@ export function create() {
     },
   }
 }
+
+// ---- adapt：raw 帧 → ViewFrame（原 board=lane 的 frameFrom* 逻辑，逐字搬来）----
+function toFrame(v) {
+  if (!v || !v.heroes || !v.heroes.length) return null
+  const length = Number(v.length) > 1 ? Number(v.length) : 21
+  const heroes = (v.heroes || []).map((h) => ({
+    seat: Number(h.seat),
+    team: Number(h.team) || 0,
+    pos: Number(h.pos) || 0,
+    hp: Number(h.hp) || 0,
+    maxHp: Number(h.max_hp) || 100,
+    alive: h.alive != null ? h.alive : Number(h.hp) > 0,
+    respawnIn: Number(h.respawn_in) || 0,
+    damage: Number(h.damage) || 0,
+  }))
+  const structures = (v.structures || []).map((s) => ({
+    team: Number(s.team) || 0,
+    kind: s.kind === 'base' ? 'base' : 'tower',
+    pos: Number(s.pos) || 0,
+    hp: Number(s.hp) || 0,
+    maxHp: Number(s.max_hp) || 1,
+  }))
+  const w = v.winner_team
+  return {
+    length,
+    tick: Number(v.tick) || 0,
+    maxTicks: Number(v.max_ticks) || 0,
+    heroes,
+    structures,
+    winnerTeam: w === null || w === undefined || w === '' ? null : Number(w),
+  }
+}
+export const adapt = {
+  live(raw, ctx) {
+    const moba = toFrame(raw) || undefined
+    return { size: ctx.size, players: [], food: [], extra: { moba } }
+  },
+  replay(rawTurn, ctx) {
+    for (const o of rawTurn.obs || []) {
+      const moba = toFrame(o.visible)
+      if (moba) return { size: ctx.size, players: [], food: [], extra: { moba } }
+    }
+    return { size: ctx.size, players: [], food: [] }
+  },
+}

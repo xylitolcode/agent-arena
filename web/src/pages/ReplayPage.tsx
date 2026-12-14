@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { GameView } from '@/components/GameView'
-import { getBoard } from '@/games/boards/registry'
 import { useDefaultGameSlug, useGameViewDescriptor } from '@/games/descriptor'
+import { adaptViewFrameReplay, loadGameAdapt, type GameAdapt } from '@/games/sandbox'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ReplayMeta } from '@/lib/api'
@@ -109,13 +109,25 @@ export function ReplayPage() {
     if (playing && index >= total - 1) setPlaying(false)
   }, [playing, index, total])
 
+  // 沙盘 adapt（可选）：优先沙盘自带 replay 归一，回落 board.frameFromReplayTurn（fallback）。
+  const [gameAdapt, setGameAdapt] = useState<GameAdapt | null>(null)
+  useEffect(() => {
+    let disposed = false
+    setGameAdapt(null)
+    if (!descriptor) return
+    void loadGameAdapt(descriptor).then((a) => {
+      if (!disposed) setGameAdapt(a)
+    })
+    return () => {
+      disposed = true
+    }
+  }, [descriptor])
+
   const frame = useMemo<ViewFrame | null>(() => {
     const turn = frames[index]
     if (!turn || !descriptor) return null
-    const board = getBoard(descriptor.board)
-    if (!board) return null
-    return board.frameFromReplayTurn(turn, descriptor.size)
-  }, [index, frames, descriptor])
+    return adaptViewFrameReplay(descriptor, turn, gameAdapt)
+  }, [index, frames, descriptor, gameAdapt])
 
   const clampIndex = (i: number) => Math.min(Math.max(0, i), Math.max(0, total - 1))
   const cur = frames[index]

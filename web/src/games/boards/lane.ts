@@ -201,6 +201,7 @@ class LaneRenderer implements BoardRenderer {
   }
 }
 
+// fallback: 新游戏请写沙盘 adapt（arena.sandbox@1 顶层导出 live/replay）；board.frameFrom* 仅作降级，不再新增游戏分支。
 function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
   const moba = toFrame(frame as unknown as MobaVisible)
   return { size, players: [], food: [], extra: { moba: moba ?? undefined } }

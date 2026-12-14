@@ -10,6 +10,8 @@
  */
 import type { BoardRenderer, BoardRenderOptions, GameViewDescriptor, ViewFrame } from './types'
 import { getBoard } from './boards/registry'
+import type { LiveStateFrame } from '@/lib/api/types'
+import type { ReplayTurn } from '@/types'
 
 export const SANDBOX_CONTRACT = 'arena.sandbox@1'
 
@@ -39,10 +41,30 @@ export interface GameLabels {
   event?: (raw: string) => string | null
 }
 
+/** 传给沙盘 adapt 的上下文（raw 帧 → ViewFrame 归一用）。 */
+export interface AdaptCtx {
+  gameSlug: string
+  gameVersion?: string
+  seatCount: number
+  /** 棋盘尺寸（descriptor.size）：grid/gomoku 归一时要，其余忽略。 */
+  size: number
+}
+
+/**
+ * 沙盘可选顶层导出 `adapt`：把 raw WS / 回放 turn 归一成 ViewFrame 的游戏知识归游戏包。
+ * 认不出就 throw，加载器 catch 后回落 board.frameFrom*（fallback）。
+ * adapt 缺省 = 行为零变化，走 board。
+ */
+export interface GameAdapt {
+  live?(raw: unknown, ctx: AdaptCtx): ViewFrame
+  replay?(rawTurn: unknown, ctx: AdaptCtx): ViewFrame
+}
+
 interface SandboxModule {
   contract?: string
   create?: () => SandboxInstance | Promise<SandboxInstance>
   labels?: SandboxLabels
+  adapt?: GameAdapt
   default?: unknown
 }
 
@@ -178,4 +200,76 @@ export async function loadGameLabels(
   const board = getBoard(descriptor.board)
   if (!board) return undefined
   return { score: board.labels?.score, action: board.actionLabel, event: board.labels?.event }
+}
+
+/** 由 descriptor 组装 adapt 上下文。 */
+export function buildAdaptCtx(descriptor: GameViewDescriptor): AdaptCtx {
+  return {
+    gameSlug: descriptor.slug,
+    gameVersion: descriptor.viewer,
+    seatCount: descriptor.maxPlayers ?? descriptor.minPlayers ?? 2,
+    size: descriptor.size,
+  }
+}
+
+/** 加载沙盘的 adapt（可选顶层导出）；无沙盘 / 无 adapt / 加载失败返回 null。 */
+export async function loadGameAdapt(descriptor: GameViewDescriptor): Promise<GameAdapt | null> {
+  const sb = descriptor.sandbox
+  if (!sb?.url) return null
+  try {
+    const mod = (await import(/* @vite-ignore */ sb.url)) as SandboxModule
+    const adapt = mod.adapt ?? (mod.default as SandboxModule | undefined)?.adapt
+    if (adapt && (typeof adapt.live === 'function' || typeof adapt.replay === 'function')) return adapt
+    return null
+  } catch (err) {
+    console.warn(`[sandbox] ${descriptor.slug} adapt 加载失败，回落 board`, err)
+    return null
+  }
+}
+
+/**
+ * raw WS 帧 → ViewFrame：沙盘 adapt.live 优先，其次 board.frameFromLiveState（fallback）。
+ * adapt 抛错静默回落 + warn，页面不白屏。
+ */
+export function adaptViewFrameLive(
+  descriptor: GameViewDescriptor,
+  raw: LiveStateFrame,
+  adapt: GameAdapt | null,
+): ViewFrame | null {
+  if (adapt?.live) {
+    try {
+      return adapt.live(raw, buildAdaptCtx(descriptor))
+    } catch (err) {
+      console.warn(`[sandbox] ${descriptor.slug} adapt.live 失败，回落 board.frameFromLiveState`, err)
+    }
+  }
+  const board = getBoard(descriptor.board)
+  if (!board) return null
+  try {
+    return board.frameFromLiveState(raw, descriptor.size)
+  } catch {
+    return null
+  }
+}
+
+/** 回放 turn → ViewFrame：沙盘 adapt.replay 优先，其次 board.frameFromReplayTurn（fallback）。 */
+export function adaptViewFrameReplay(
+  descriptor: GameViewDescriptor,
+  turn: ReplayTurn,
+  adapt: GameAdapt | null,
+): ViewFrame | null {
+  if (adapt?.replay) {
+    try {
+      return adapt.replay(turn, buildAdaptCtx(descriptor))
+    } catch (err) {
+      console.warn(`[sandbox] ${descriptor.slug} adapt.replay 失败，回落 board.frameFromReplayTurn`, err)
+    }
+  }
+  const board = getBoard(descriptor.board)
+  if (!board) return null
+  try {
+    return board.frameFromReplayTurn(turn, descriptor.size)
+  } catch {
+    return null
+  }
 }

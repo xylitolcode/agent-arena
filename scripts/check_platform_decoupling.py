@@ -9,6 +9,7 @@
   EVENT     平台层写后端英文事件的正则翻译
   BOTID     平台层硬编码档位 / 内置 bot id
   BOARD     平台页按 board 字面量分支（board === 'poker' 这类）
+  FRAME-FB  board.frameFrom* 里出现游戏专属字段（TASK-112：应写沙盘 adapt；存量 fallback 白名单不报）
 
 豁免：行内加注释 `// platform-decoupling-ok: 理由` 可放行该行。
 
@@ -51,6 +52,16 @@ BOT_ID = re.compile(r"\b(?:tier[0-9]_\w+|gomoku_\w+|texas_\w+|ddz_\w+|lane_\w+)\
 BOARD_BRANCH = re.compile(r"""board\s*===\s*['"][a-z0-9_-]+['"]""")
 GAME_FRAME_KEY = re.compile(r"^\s*(poker|ddz|moba|mahjong|chess)\?\s*:", re.M)
 GAME_FRAME_IFACE = re.compile(r"\b(?:interface|type)\s+(Poker|Ddz|Moba|Mahjong|Chess)\w*(?:Frame|View|State)\b")
+
+# TASK-112: raw→ViewFrame 归一的游戏知识应写在沙盘 adapt；board.frameFrom* 只留存量兜底。
+BOARD_DIR = WEB / "games" / "boards"
+BOARD_FRAME_FN = re.compile(r"function\s+(frameFromLiveState|frameFromReplayTurn)\b")
+BOARD_FRAME_FIELD = re.compile(
+    r"\b(hand|hands|cards|bottom|last_play|to_act|street_name|win_line|last_move|"
+    r"heroes|structures|landlord|role|cards_left|played|bid|mult|moba|poker|ddz)\b"
+)
+# 存量 fallback 渲染器（逻辑已迁 games/<slug>/sandbox 的 adapt，这些保留兜底副本，不算新增耦合）
+BOARD_FRAME_BASELINE = {"grid2d.ts", "gomoku.ts", "poker.ts", "doudizhu.ts", "lane.ts"}
 
 
 def game_slugs() -> list[str]:
@@ -125,6 +136,28 @@ def main() -> int:
             line = src.splitlines()[ln - 1].strip()
             if EXEMPT not in line:
                 findings.append(("FRAME", "web/src/games/types.ts", ln, line[:140], "公共 ViewFrame 吸收游戏专属字段"))
+
+    # TASK-112：新 board 文件不许再往 frameFrom* 里塞游戏字段（归一写沙盘 adapt）；存量 fallback 在白名单。
+    if BOARD_DIR.is_dir():
+        for p in sorted(BOARD_DIR.glob("*.ts")):
+            if p.name in BOARD_FRAME_BASELINE:
+                continue
+            try:
+                lines = p.read_text(encoding="utf-8").splitlines()
+            except UnicodeDecodeError:
+                continue
+            rel = p.relative_to(ROOT).as_posix()
+            in_fn = False
+            for i, raw in enumerate(lines, start=1):
+                if EXEMPT in raw:
+                    continue
+                if BOARD_FRAME_FN.search(raw):
+                    in_fn = True
+                    continue
+                if in_fn and raw.strip().startswith("}"):
+                    in_fn = False
+                if in_fn and BOARD_FRAME_FIELD.search(raw):
+                    findings.append(("FRAME-FB", rel, i, raw.strip()[:140], "board.frameFrom* 含游戏字段，应写沙盘 adapt"))
 
     uniq, seen = [], set()
     for f in findings:
