@@ -189,8 +189,9 @@ class TexasHoldem:
         pot = sum(state.total)
         hole = list(state.hole[seat]) if seat < n else []
         made = eval_best(tuple(hole) + tuple(state.board))
+        # 只有摊牌街才翻底牌：新手开局沿用上一手 last_result 时不能把旧底牌带出来
         revealed = {}
-        if state.last_result is not None:
+        if state.last_result is not None and state.street == SHOWDOWN:
             for rseat, c1, c2 in state.last_result[3]:
                 revealed[rseat] = [card_str(c1), card_str(c2)]
         players = []
@@ -503,7 +504,8 @@ class TexasHoldem:
             ordered = sorted(winners, key=lambda s: (s - state.button - 1) % n)
             for k in range(rem):
                 stacks[ordered[k % len(ordered)]] += 1
-            if how == "showdown" and best[0] > 0:
+            if how == "showdown":
+                # 高牌（估值 0）也是真牌型，别把摊牌赢家标成 fold
                 best_label = hand_name(best[0])
 
         deltas = tuple(stacks[i] - state.stacks[i] for i in range(n))

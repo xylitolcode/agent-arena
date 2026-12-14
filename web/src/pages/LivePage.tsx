@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { GameView } from '@/components/GameView'
 import { getBoard } from '@/games/boards/registry'
 import { useGameViewDescriptor } from '@/games/descriptor'
@@ -11,9 +11,30 @@ import { friendlyBotName, seatName, translateEvent } from '@/lib/labels'
 
 const DEFAULT_SEATS = { a: 'tier1_rule', b: 'tier0_random' }
 
+// 合法动作的中文说法；没有映射的（如五子棋坐标 "H8"）原样显示
+const ACTION_LABEL: Record<string, string> = {
+  FOLD: '弃牌',
+  CHECK: '过牌',
+  CALL: '跟注',
+  'RAISE:min': '最小加注',
+  'RAISE:half': '半池加注',
+  'RAISE:pot': '一池加注',
+  'RAISE:allin': '全下',
+  STAY: '过',
+  UP: '上',
+  DOWN: '下',
+  LEFT: '左',
+  RIGHT: '右',
+}
+
 type Status = 'connecting' | 'running' | 'ended' | 'error'
-type Conn = { close(): void }
+type Conn = {
+  close(): void
+  sendAction(action: string): void
+  sendJoin(seat?: number, role?: 'player' | 'viewer'): void
+}
 type Seats = { a: string; b: string }
+type MyTurn = { legal: string[]; tick: number }
 
 export function LivePage() {
   const [searchParams] = useSearchParams()
@@ -30,7 +51,14 @@ export function LivePage() {
   const [events, setEvents] = useState<string[]>([])
   const [status, setStatus] = useState<Status>('connecting')
   const [scores, setScores] = useState<[number, number] | null>(null)
+  // 会话 id 就是回放 id，终局后能直接跳回放
+  const [sessionId, setSessionId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 下场模式：自己坐 human 座位，轮到我就停表等我点
+  const [playMode, setPlayMode] = useState(false)
+  const [mySeat, setMySeat] = useState<number | null>(null)
+  const [myTurn, setMyTurn] = useState<MyTurn | null>(null)
+  const [submitting, setSubmitting] = useState(false)
   const connRef = useRef<Conn | null>(null)
   const runIdRef = useRef(0)
 
@@ -80,7 +108,10 @@ export function LivePage() {
     setScores(null)
     setError(null)
     setStatus('connecting')
+    setSessionId(null)
 
+    setMyTurn(null)
+    setMySeat(null)
     const convert = (f: Parameters<typeof board.frameFromLiveState>[0]) =>
       board.frameFromLiveState(f, descriptor.size)
     const onState = (f: Parameters<typeof convert>[0]) => {
@@ -93,9 +124,11 @@ export function LivePage() {
     getApi()
       .createLiveSession({
         game_slug: SLUG,
+        // 下场时第一席留给人类，对手用该游戏最菜的那档
+        seats: playMode ? ['human', seats.a] : undefined,
         seat_a: seats.a,
         seat_b: seats.b,
-        tick_rate_ms: 200,
+        tick_rate_ms: playMode ? 120 : 200,
         visibility: 'public',
       })
       .then((session) => {
@@ -104,7 +137,23 @@ export function LivePage() {
           Object.fromEntries(session.seats.map((s) => [s.seat_index, friendlyBotName(s.bot_name)])),
         )
         setStatus('running')
+        setSessionId(session.session_id)
         connRef.current = connectLive(session.session_id, {
+          onJoined: (seat, role) => {
+            if (runId !== runIdRef.current) return
+            if (role === 'player') {
+              setMySeat(seat)
+              setSeatNames((prev) => ({ ...prev, [seat]: '我' }))
+            }
+          },
+          onYourTurn: (f) => {
+            if (runId !== runIdRef.current) return
+            setMyTurn({ legal: f.legal_actions, tick: f.tick })
+            setSubmitting(false)
+            setTick(f.tick)
+            setPlayers(f.players)
+            setFrame(convert({ ...f, type: 'state' } as never))
+          },
           onState,
           onEvent: (f) => {
             if (runId !== runIdRef.current) return
@@ -118,20 +167,21 @@ export function LivePage() {
             if (f.board?.length || f.players?.length) {
               setFrame(convert({ ...f, type: 'state', you: 0, ts: Date.now() } as never))
             }
+            setMyTurn(null)
             setStatus('ended')
           },
           onClose: () => {
             if (runId !== runIdRef.current) return
             setStatus((s) => (s === 'ended' ? s : 'ended'))
           },
-        })
+        }, playMode ? 'player' : 'viewer')
       })
       .catch((e: unknown) => {
         if (runId !== runIdRef.current) return
         setStatus('error')
         setError(e instanceof Error ? e.message : String(e))
       })
-  }, [descriptor, seats, stopConn])
+  }, [descriptor, seats, stopConn, playMode])
 
   useEffect(() => {
     if (!descriptor || !seats) return
@@ -161,6 +211,13 @@ export function LivePage() {
 
   const seatLabel = (seat: number) =>
     seatNames[seat] ? friendlyBotName(seatNames[seat]) : seatName(seat)
+
+  const submit = (action: string) => {
+    setSubmitting(true)
+    connRef.current?.sendAction(action)
+  }
+  // STAY 是引擎的「不是我回合」占位，别当按钮给人点
+  const myActions = (myTurn?.legal ?? []).filter((a) => a !== 'STAY')
   const shownError = error ?? descError
 
   return (
@@ -174,6 +231,17 @@ export function LivePage() {
         </div>
         <div className="flex items-center gap-3">
           <span className={`text-sm ${statusColor}`}>● {statusText}</span>
+          <button
+            type="button"
+            onClick={() => setPlayMode((m) => !m)}
+            className={`rounded-md px-3 py-1 text-sm ${
+              playMode
+                ? 'border border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10'
+                : 'border border-border hover:bg-accent'
+            }`}
+          >
+            {playMode ? '退出下场' : '我要下场'}
+          </button>
           <button
             type="button"
             onClick={start}
@@ -227,7 +295,48 @@ export function LivePage() {
                 终局比分 {scores[0]} : {scores[1]}
               </p>
             )}
+            {status === 'ended' && sessionId && (
+              <Link
+                to={`/replay?match_id=${sessionId}&game=${SLUG}`}
+                className="text-xs text-emerald-400 underline-offset-2 hover:underline"
+              >
+                看这一局的回放 →
+              </Link>
+            )}
           </div>
+          {playMode && (
+            <div
+              className={`flex flex-col gap-2 rounded-md border p-3 ${
+                myTurn ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-border/60'
+              }`}
+            >
+              <span className="text-xs text-muted-foreground">
+                {status === 'ended'
+                  ? '对局结束'
+                  : mySeat == null
+                    ? '正在占座…'
+                    : myTurn
+                      ? `轮到你（第 ${myTurn.tick} 拍）`
+                      : '等对手出招…'}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {myActions.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => submit(a)}
+                    className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent disabled:opacity-40"
+                  >
+                    {ACTION_LABEL[a] ?? a}
+                  </button>
+                ))}
+              </div>
+              {mySeat != null && (
+                <span className="text-[11px] text-muted-foreground">我坐 {mySeat} 号位</span>
+              )}
+            </div>
+          )}
           <div className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">事件</span>
             <div className="max-h-24 overflow-auto rounded-md border border-border/60 p-2 text-xs text-muted-foreground">

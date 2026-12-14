@@ -51,6 +51,7 @@ const CSS = `
 .pk-name{font-size:clamp(9px,2.4cqw,13px);font-weight:600;letter-spacing:.01em;
   overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pk-stack{font-size:clamp(8px,2.1cqw,12px);color:#9fd0b8;font-variant-numeric:tabular-nums}
+.pk-line{display:flex;align-items:baseline;gap:.7cqw;line-height:1}
 .pk-seat.pk-turn .pk-plate{border-color:#f4e7c3;box-shadow:0 0 0 1px rgba(244,231,195,.5),0 0 14px rgba(244,231,195,.28)}
 .pk-seat.pk-fold{opacity:.42}
 .pk-seat.pk-win .pk-plate{border-color:#7ee2a8;box-shadow:0 0 18px rgba(126,226,168,.45)}
@@ -202,7 +203,11 @@ class PokerRenderer implements BoardRenderer {
     const board = pk.board ?? []
     boardRow.innerHTML = board.slice(0, 5).map((c) => cardEl(c, 'board')).join('')
     const streetName = streetLabel(pk)
-    streetEl.textContent = [pk.handNo ? `第 ${pk.handNo} 手` : '', streetName]
+    // 内核 hand_no 从 0 起，对外显示成人话的 1 起
+    streetEl.textContent = [
+      Number.isFinite(pk.handNo) ? `第 ${pk.handNo + 1} 手` : '',
+      streetName,
+    ]
       .filter(Boolean)
       .join(' · ')
     potEl.textContent = pk.pot > 0 ? `底池 ${pk.pot}` : ''
@@ -239,16 +244,19 @@ class PokerRenderer implements BoardRenderer {
         const isButton = pk.button === s.seat
 
         const delta = deltaOf(s.seat)
+        // 盈亏和筹码放同一行，牌板高度固定，顶部座位才不会被顶出桌面
         const deltaHtml =
           winners.has(s.seat) && delta > 0
             ? `<span class="pk-stack" style="color:#7ee2a8">+${delta}</span>`
             : ''
         const plate = `<div class="pk-plate">
               <span class="pk-name">${esc(name)}</span>
-              <span class="pk-stack"${s.allin && !s.folded ? ' style="color:#f4a63c"' : ''}>${
-                s.folded ? '弃牌' : s.allin ? `全下 ${s.stack}` : s.stack
-              }</span>
-              ${deltaHtml}
+              <span class="pk-line">
+                <span class="pk-stack"${s.allin && !s.folded ? ' style="color:#f4a63c"' : ''}>${
+                  s.folded ? '弃牌' : s.allin ? `全下 ${s.stack}` : s.stack
+                }</span>
+                ${deltaHtml}
+              </span>
             </div>`
         const cardsBlock = cardHtml ? `<div class="pk-cards">${cardHtml}</div>` : ''
         // 上半桌（cy 在中心以上）牌放牌板下面，避免顶出桌面
@@ -327,7 +335,7 @@ function baseFrame(v: PokerVisible | undefined, size: number): ViewFrame {
       pot: Number(v?.pot ?? 0),
       street: Number(v?.street ?? 0),
       streetName: v?.street_name ?? '',
-      handNo: Number(v?.hand_no ?? 0),
+      handNo: Number(v?.hand_no ?? NaN),
       button: typeof v?.button === 'number' ? v.button : -1,
       toAct: typeof v?.to_act === 'number' ? v.to_act : null,
       seats,

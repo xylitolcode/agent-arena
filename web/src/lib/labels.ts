@@ -19,6 +19,8 @@ export const DIFFICULTY_LABEL: Record<string, string> = {
 }
 
 export function friendlyBotName(name: string): string {
+  // human 是座位规格里的占位 id，回放/观战里给个人话名字
+  if (name === 'human') return '人类玩家'
   return BOT_NAMES[name] ?? name
 }
 
