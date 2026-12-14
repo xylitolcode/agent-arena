@@ -1,0 +1,278 @@
+{
+  "slug": "lane-clash",
+  "name": "裂谷推塔",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "players": {
+      "min": 4,
+      "max": 4
+    },
+    "teams": {
+      "count": 2,
+      "size": 2,
+      "labels": [
+        "蓝队",
+        "红队"
+      ]
+    },
+    "difficulty_stars": 3,
+    "time_limit_s": 1800,
+    "kernel": "engine:LaneClash",
+    "default_config": {
+      "length": 21,
+      "max_ticks": 160
+    },
+    "actions": [
+      "ADVANCE",
+      "RETREAT",
+      "ATTACK",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "lane_random",
+        "level": "easy",
+        "label": "随机（入门）",
+        "handler": "bots:tier0_random",
+        "desc": "合法动作随机，用来验证 4 座组队接入",
+        "is_default": true
+      },
+      {
+        "id": "lane_pusher",
+        "level": "medium",
+        "label": "压线（初级）",
+        "handler": "bots:tier1_pusher",
+        "desc": "贴脸就打、见塔就拆，从不后退，用节奏换拆家速度"
+      },
+      {
+        "id": "lane_captain",
+        "level": "hard",
+        "label": "拉扯（进阶）",
+        "handler": "bots:tier2_captain",
+        "desc": "塔下有人压着不硬拆，残血提前脱战回血再进（实测压过纯推进）"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已推进的 tick 数"
+        },
+        "you": {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "integer"
+            },
+            "team": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            },
+            "pos": {
+              "type": "integer",
+              "description": "0..length-1，蓝队从 0 往右推，红队从右往左推"
+            },
+            "hp": {
+              "type": "integer"
+            },
+            "max_hp": {
+              "type": "integer"
+            },
+            "respawn_in": {
+              "type": "integer",
+              "description": "0 表示活着；>0 表示还要几个 tick 复活"
+            },
+            "damage": {
+              "type": "integer",
+              "description": "本局累计打出的伤害，也是本座得分"
+            }
+          },
+          "required": [
+            "seat",
+            "team",
+            "pos",
+            "hp",
+            "max_hp"
+          ]
+        },
+        "visible": {
+          "type": "object",
+          "properties": {
+            "length": {
+              "type": "integer"
+            },
+            "tick": {
+              "type": "integer"
+            },
+            "max_ticks": {
+              "type": "integer"
+            },
+            "teams": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "每个座位所属队伍，如 [\"0\",\"0\",\"1\",\"1\"]"
+            },
+            "heroes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "seat": {
+                    "type": "integer"
+                  },
+                  "team": {
+                    "type": "integer"
+                  },
+                  "pos": {
+                    "type": "integer"
+                  },
+                  "hp": {
+                    "type": "integer"
+                  },
+                  "max_hp": {
+                    "type": "integer"
+                  },
+                  "alive": {
+                    "type": "boolean"
+                  },
+                  "respawn_in": {
+                    "type": "integer"
+                  },
+                  "damage": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "structures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "tower",
+                      "base"
+                    ]
+                  },
+                  "pos": {
+                    "type": "integer"
+                  },
+                  "hp": {
+                    "type": "integer"
+                  },
+                  "max_hp": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "base_hp": {
+              "type": "object",
+              "description": "{\"0\": 蓝方基地血量, \"1\": 红方基地血量}"
+            },
+            "winner_team": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "length",
+            "heroes",
+            "structures"
+          ]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ADVANCE",
+              "RETREAT",
+              "ATTACK",
+              "STAY"
+            ]
+          }
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "ADVANCE",
+            "RETREAT",
+            "ATTACK",
+            "STAY"
+          ],
+          "description": "ADVANCE 前压一格 / RETREAT 后撤一格 / ATTACK 打相邻敌人或建筑 / STAY 不动"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "21 格单路 2v2：先拆掉对面基地的队伍赢",
+    "colors": {
+      "primary": "#38bdf8",
+      "board": "#0b1220"
+    },
+    "board": "lane",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1"
+    },
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "team",
+      "chat": {
+        "public": true,
+        "team": true,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    },
+    "viewer": "lane@1",
+    "category": "grid",
+    "tags": [
+      "四人",
+      "组队",
+      "实时",
+      "完全信息"
+    ]
+  }
+}
