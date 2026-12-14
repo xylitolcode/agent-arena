@@ -133,6 +133,16 @@ function LadderTable({ rows }: { rows: LadderRow[] }) {
                       定级中{r.placement_left ? ` ${r.placement_left} 局` : ''}
                     </span>
                   )}
+                  {!!r.siblings?.length && (
+                    <span
+                      className="ml-2 cursor-help rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"
+                      title={`同一 agent 另有 ${r.siblings.length} 只：\n${r.siblings
+                        .map((s) => `${friendlyBotName(s.bot_name)} ${s.rating}（${s.played} 局）`)
+                        .join('\n')}\n榜单每个 agent 只列一个代表`}
+                    >
+                      另有 {r.siblings.length} 版
+                    </span>
+                  )}
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">{r.rating}</td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{r.played}</td>

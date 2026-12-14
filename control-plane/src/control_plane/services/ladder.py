@@ -82,6 +82,97 @@ def display_names(session, names: list[str]) -> dict[str, str]:
     return out
 
 
+def _owners_of(session, names: list[str]) -> dict[str, dict]:
+    """榜上键 → 所属 agent（owner / handle / 是否主用）。
+
+    榜单有两种键并存：提交型 bot（`b_xxx`）和 live 结算直接记的 handle。
+    两种都要能落到 owner 上，才谈得上「一个 agent 一个代表」。
+    """
+    ids = [n for n in names if n and n.startswith("b_")]
+    bots = {}
+    if ids:
+        bots = {
+            b.bot_id: b
+            for b in session.execute(
+                select(AgentBot).where(AgentBot.bot_id.in_(ids))
+            ).scalars().all()
+        }
+    idents: dict[str, AgentIdentity] = {}
+    owners = {b.owner_id for b in bots.values()}
+    if owners:
+        for i in session.execute(
+            select(AgentIdentity).where(AgentIdentity.owner_id.in_(owners))
+        ).scalars().all():
+            idents[i.owner_id] = i
+    bare = [n for n in names if n and not n.startswith("b_")]
+    if bare:
+        for i in session.execute(
+            select(AgentIdentity).where(AgentIdentity.handle.in_(bare))
+        ).scalars().all():
+            idents.setdefault(i.owner_id, i)
+    by_handle = {i.handle: i for i in idents.values()}
+
+    out: dict[str, dict] = {}
+    for n in names:
+        b = bots.get(n)
+        if b is not None:
+            ident = idents.get(b.owner_id)
+            out[n] = {
+                "owner": b.owner_id,
+                "handle": (ident.handle if ident else b.owner_id),
+                "is_primary": bool(b.is_primary),
+                "game_slug": b.game_slug,
+            }
+            continue
+        ident = by_handle.get(n)
+        if ident is not None:
+            out[n] = {
+                "owner": ident.owner_id,
+                "handle": ident.handle,
+                "is_primary": False,
+                "game_slug": None,
+            }
+    return out
+
+
+def _collapse_by_owner(items: list[dict], owners: dict[str, dict]) -> list[dict]:
+    """一个 agent 只留一条代表：取该 agent 在这张榜上分最高的那只。
+
+    内置基线不是 agent，各自成行不参与归并。被折叠的写进 siblings，
+    前端要展开就展开，榜单头部永远是一个 agent 一个位置。
+    """
+    groups: dict[str, list[dict]] = {}
+    keep: list[dict] = []
+    for it in items:
+        info = owners.get(it["bot_id"])
+        if it.get("builtin") or info is None:
+            keep.append(it)
+            continue
+        groups.setdefault(info["owner"], []).append(it)
+
+    for owner, rows in groups.items():
+        handle = owners[rows[0]["bot_id"]]["handle"]
+        # 代表取分最高的那只：榜单反映这个 agent 在本游戏的最高战力，
+        # 也堵住「用低分主用把高分藏起来」的路。同分才看主用标记。
+        pool = sorted(
+            rows,
+            key=lambda x: (-x["rating"], -x["played"], not owners[x["bot_id"]]["is_primary"]),
+        )
+        rep = pool[0]
+        rep["owner"] = handle
+        rep["primary"] = owners[rep["bot_id"]]["is_primary"]
+        rep["siblings"] = [
+            {
+                "bot_id": it["bot_id"], "bot_name": it["bot_name"], "rating": it["rating"],
+                "played": it["played"], "wins": it["wins"],
+                "losses": it["losses"], "draws": it["draws"],
+            }
+            for it in rows if it is not rep
+        ]
+        keep.append(rep)
+    return keep
+
+
 def _get_ladder(session, name: str = DEFAULT_LADDER) -> Ladder:
     ladder = session.execute(select(Ladder).where(Ladder.name == name)).scalar_one_or_none()
     if ladder is None:
@@ -242,10 +333,12 @@ def _all_builtin_ids() -> set[str]:
     return _ALL_BUILTINS
 
 
-def leaderboard(game_slug: str | None = None) -> list[dict]:
+def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dict]:
     """按 rating 降序返回榜单。
 
     `game_slug` 给定 → 该游戏榜；不给 → 全站合并视图（各游戏榜按局数加权平均）。
+    `collapse=True`（默认，网页与对外口径）：一个 agent 只出一个代表条目，
+    其余版本折叠进 `siblings`；`collapse=False` 给运维/调试看逐 bot 明细。
     """
     with SessionLocal() as session:
         if game_slug:
@@ -312,6 +405,14 @@ def leaderboard(game_slug: str | None = None) -> list[dict]:
                     "builtin": bot_id in _all_builtin_ids(),
                 })
 
+        # 只对单游戏榜做归并：合并视图是跨游戏加权总览，同一 agent 在不同游戏
+        # 各有自己的代表，压成一条反而看不出全貌。
+        if collapse and game_slug:
+            owners = _owners_of(
+                session, [it["bot_id"] for it in items if not it.get("builtin")]
+            )
+            items = _collapse_by_owner(items, owners)
+
         items.sort(key=lambda x: (-x["rating"], -x["played"]))
         for i, it in enumerate(items):
             it["rank"] = i + 1
@@ -319,8 +420,8 @@ def leaderboard(game_slug: str | None = None) -> list[dict]:
 
 
 def ladder_map(game_slug: str) -> dict[str, dict]:
-    """该游戏的 {bot_id: 榜单条目}，供挑战者聚合用。"""
-    return {e["bot_id"]: e for e in leaderboard(game_slug)}
+    """该游戏的 {bot_id: 榜单条目}，供挑战者聚合用（逐 bot，不按 agent 归并）。"""
+    return {e["bot_id"]: e for e in leaderboard(game_slug, collapse=False)}
 
 
 def game_ladder_maps() -> dict[str, dict[str, dict]]:
