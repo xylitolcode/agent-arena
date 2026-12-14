@@ -19,7 +19,7 @@
     "naive": 256,
     "sweep": 92,
     "sweep2": 88,
-    "ref_ms": 1.0,
-    "note": ""
+    "ref_ms": 1.1,
+    "note": "base=90 mid=88"
   }
 }

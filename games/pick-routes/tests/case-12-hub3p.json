@@ -1,0 +1,32 @@
+{
+  "name": "case-12-hub3p",
+  "gen": {
+    "seed": 4113,
+    "rows": 20,
+    "cols": 14,
+    "pickers": 3,
+    "lines": 45,
+    "orders": 28,
+    "qty": [
+      1,
+      4
+    ],
+    "capacity_slack": 1.06,
+    "hot_box": [
+      1,
+      1,
+      7,
+      7
+    ],
+    "hot_p": 0.6
+  },
+  "limit": 213,
+  "calib": {
+    "ref": 198,
+    "naive": 548,
+    "sweep": 236,
+    "sweep2": 228,
+    "ref_ms": 40.7,
+    "note": "base=204 mid=213"
+  }
+}

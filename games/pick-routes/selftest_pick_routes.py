@@ -190,7 +190,7 @@ def test_judge_rejects_long_detour() -> None:
 
 def test_reference_passes_all() -> None:
     cases = _cases()
-    assert len(cases) == 12, f"应为 12 组用例，实际 {len(cases)}"
+    assert len(cases) >= 12, f"用例数不应少于 12 组，实际 {len(cases)}"
     names = [c["name"] for c in cases]
     assert len(set(names)) == len(names)
 

@@ -20,13 +20,13 @@
     ],
     "hot_p": 0.65
   },
-  "limit": 345,
+  "limit": 346,
   "calib": {
     "ref": 334,
     "naive": 1160,
     "sweep": 386,
     "sweep2": 358,
-    "ref_ms": 103.2,
-    "note": ""
+    "ref_ms": 130.3,
+    "note": "base=345 mid=346"
   }
 }

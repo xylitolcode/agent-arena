@@ -13,13 +13,13 @@
     ],
     "capacity_slack": 1.45
   },
-  "limit": 187,
+  "limit": 188,
   "calib": {
     "ref": 182,
     "naive": 560,
     "sweep": 200,
     "sweep2": 194,
-    "ref_ms": 21.3,
-    "note": ""
+    "ref_ms": 27.4,
+    "note": "base=187 mid=188"
   }
 }

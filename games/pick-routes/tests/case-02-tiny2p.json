@@ -20,7 +20,7 @@
     "naive": 34,
     "sweep": 34,
     "sweep2": 34,
-    "ref_ms": 0.2,
+    "ref_ms": 0.3,
     "note": "exact=34"
   }
 }

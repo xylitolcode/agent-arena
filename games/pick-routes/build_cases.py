@@ -7,9 +7,14 @@
 `limit` 是判题阈值——合法路线总行走距离 `<= limit` 才算过。标定口径：
 
   - 精确组（1~4）：limit = Held-Karp 最优（10 行以上给 1% 的取整余量）；
-  - 质量组（5~12）：limit = ceil(参考解 * (1 + slack))，slack 随规模 1~3%。
+  - 质量组（5~13）：limit 取两种口径的较大值——
+      `ceil(参考解 * (1 + slack))`（旧口径，slack 随规模 1.5~3.5%）
+      `ceil(参考解 + 0.5 * (sweep2 - 参考解))`（基线中位口径）
+    旧口径单独用会把阈值压到「参考解 → sweep2」区间的 18~31% 位置，等于要求挑战者
+    把中档解到参考解的距离追赶七八成才过线，一处算法选择偏差就全盘皆输。中位口径把
+    阈值放在两档正中间，保证「分单做对、路线中等」的实现能过，而只会扫掠的实现仍然挂。
 
-同时打印 naive / sweep / sweep2 / reference 四档距离，确认梯度没塌。
+同时打印 naive / sweep / sweep2 / reference 四档距离与阈值所在位置，确认梯度没塌。
 """
 from __future__ import annotations
 
@@ -54,7 +59,10 @@ CASES = [
                              qty=[1, 4], capacity_slack=1.30), "quality", 0.035),
     ("case-11-xl8p", dict(seed=4111, rows=36, cols=24, pickers=8, lines=170, orders=96,
                           qty=[1, 4], capacity_slack=1.32), "quality", 0.035),
-    ("case-12-hub6p", dict(seed=4112, rows=28, cols=20, pickers=6, lines=140, orders=80,
+    ("case-12-hub3p", dict(seed=4113, rows=20, cols=14, pickers=3, lines=45, orders=28,
+                           qty=[1, 4], capacity_slack=1.06,
+                           hot_box=[1, 1, 7, 7], hot_p=0.6), "quality", 0.03),
+    ("case-13-hub6p", dict(seed=4112, rows=28, cols=20, pickers=6, lines=140, orders=80,
                            qty=[1, 4], capacity_slack=1.28,
                            hot_box=[1, 1, 8, 6], hot_p=0.75), "quality", 0.035),
 ]
@@ -93,10 +101,12 @@ def build_one(name: str, gen: dict, kind: str, slack: float) -> dict:
         note = f"exact={opt}"
     else:
         exact_ms = 0.0
-        limit = int(math.ceil(ref * (1 + slack)))
+        base = int(math.ceil(ref * (1 + slack)))
+        mid = int(math.ceil(ref + 0.5 * (sweep2 - ref)))
+        limit = max(base, mid)
         if naive is not None and naive <= limit:
             print(f"  ! {name}: naive={naive} 已压到阈值 {limit} 以下，收紧 slack")
-        note = ""
+        note = f"base={base} mid={mid}"
 
     print(f"{name:<18} lines={inst['n_lines']:<4} pickers={inst['pickers']:<2} "
           f"cap={inst['cap']:<4} ref={ref:<6} naive={naive:<6} sweep={sweep:<6} "

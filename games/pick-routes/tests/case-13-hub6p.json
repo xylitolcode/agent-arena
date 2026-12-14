@@ -1,5 +1,5 @@
 {
-  "name": "case-12-hub6p",
+  "name": "case-13-hub6p",
   "gen": {
     "seed": 4112,
     "rows": 28,
@@ -20,13 +20,13 @@
     ],
     "hot_p": 0.75
   },
-  "limit": 489,
+  "limit": 499,
   "calib": {
     "ref": 472,
     "naive": 1844,
     "sweep": 548,
     "sweep2": 526,
-    "ref_ms": 310.0,
-    "note": ""
+    "ref_ms": 387.5,
+    "note": "base=489 mid=499"
   }
 }
