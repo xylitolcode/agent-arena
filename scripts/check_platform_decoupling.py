@@ -10,6 +10,7 @@
   BOTID     平台层硬编码档位 / 内置 bot id
   BOARD     平台页按 board 字面量分支（board === 'poker' 这类）
   FRAME-FB  board.frameFrom* 里出现游戏专属字段（TASK-112：应写沙盘 adapt；存量 fallback 白名单不报）
+  ADAPT     沙盘导出了 adapt 但缺 live/replay，或函数体带 await/DOM/请求等副作用（TASK-113，只提示不拦）
 
 豁免：行内加注释 `// platform-decoupling-ok: 理由` 可放行该行。
 
@@ -62,6 +63,11 @@ BOARD_FRAME_FIELD = re.compile(
 )
 # 存量 fallback 渲染器（逻辑已迁 games/<slug>/sandbox 的 adapt，这些保留兜底副本，不算新增耦合）
 BOARD_FRAME_BASELINE = {"grid2d.ts", "gomoku.ts", "poker.ts", "doudizhu.ts", "lane.ts"}
+
+# TASK-113: 沙盘一旦导出 adapt，就该是 live+replay 双通道、且同步纯函数。只提示，不算耦合违规。
+ADAPT_DECL = re.compile(r"export\s+const\s+adapt\s*=\s*\{")
+ADAPT_KEY = re.compile(r"^\s*(live|replay)\s*(?:\(|:)", re.M)
+ADAPT_SIDE_EFFECT = re.compile(r"\bawait\b|\bdocument\.|\bwindow\.|\bfetch\s*\(|XMLHttpRequest|\blocalStorage\b|\bsetTimeout\b")
 
 
 def game_slugs() -> list[str]:
@@ -159,12 +165,49 @@ def main() -> int:
                 if in_fn and BOARD_FRAME_FIELD.search(raw):
                     findings.append(("FRAME-FB", rel, i, raw.strip()[:140], "board.frameFrom* 含游戏字段，应写沙盘 adapt"))
 
+    # TASK-113：沙盘 adapt 体检（只提示）。导出 adapt 就该有 live + replay，且是同步纯函数。
+    hints: list[tuple[str, str, int, str]] = []
+    if GAMES.is_dir():
+        for p in sorted(GAMES.glob("*/sandbox/*.js")):
+            try:
+                src = p.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            m = ADAPT_DECL.search(src)
+            if not m:
+                continue
+            rel = p.relative_to(ROOT).as_posix()
+            ln = src[: m.start()].count("\n") + 1
+            # 从 adapt 声明处做花括号配平，切出对象体
+            depth, end = 0, len(src)
+            for j in range(m.end() - 1, len(src)):
+                if src[j] == "{":
+                    depth += 1
+                elif src[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        end = j
+                        break
+            body = src[m.start(): end + 1]
+            keys = set(ADAPT_KEY.findall(body))
+            for missing in ("live", "replay"):
+                if missing not in keys:
+                    hints.append(("ADAPT-MISS", rel, ln, f"导出 adapt 但缺 {missing}（另一条通道会回落 board）"))
+            for hit in ADAPT_SIDE_EFFECT.finditer(body):
+                hln = ln + body[: hit.start()].count("\n")
+                hints.append(("ADAPT-SE", rel, hln, f"adapt 里出现 {hit.group(0)}，契约要求同步纯函数"))
+
     uniq, seen = [], set()
     for f in findings:
         key = (f[0], f[1], f[2])
         if key not in seen:
             seen.add(key)
             uniq.append(f)
+
+    for h in hints:
+        print(f"提示 {h[0]:<10} {h[1]}:{h[2]}  {h[3]}")
+    if hints:
+        print(f"（{len(hints)} 条提示不算违规，不改退出码）")
 
     if not uniq:
         print(f"OK 平台层干净（扫描 {len(slugs)} 个游戏包 / {len(list(iter_platform_files()))} 个平台文件）")

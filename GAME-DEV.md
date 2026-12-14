@@ -396,6 +396,7 @@ class GameKernel(Protocol):
 8. 跑 `python scripts/check_platform_decoupling.py`；这次上架若动过平台层文件，就是不合规，回去改沙盘。
 9. 跑 `python scripts/check_game_meta.py`：体检 manifest 与包内真实文件是否对得上（kernel/judge/handler 能否解析、提示词在不在、actions 与 action_schema 是否一致、插槽与协议是否自洽、沙盘 entry/assets 是否存在）。**错误必须清零**，告警逐条看一眼。
 10. 跑 `python scripts/check_backend_decoupling.py`：确认这次上架没往平台内核里塞游戏知识（slug 字面量、按游戏分支、写死默认值、平台内置档位表）。只在 `games/<slug>/` 里长东西，这个脚本就该是绿的。
+11. 沙盘导了 `adapt` 的，再跑一次 `python scripts/check_platform_decoupling.py` 看「提示」段：`ADAPT-MISS`（缺 `live` 或 `replay`，另一条通道会回落 board）和 `ADAPT-SE`（函数体里出现 `await`/`document`/`fetch` 等副作用，违反同步纯函数）。这两条只提示不算违规，但基本都该修——`live`/`replay` 只写了一头，等于线上和回放画出来不一样。
 
 ## 自检清单（上架前逐项过）
 
