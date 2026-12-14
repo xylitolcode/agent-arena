@@ -15,6 +15,7 @@ export function descriptorFromInfo(g: GameInfo): GameViewDescriptor {
     name: g.name,
     board: g.frontend?.board || 'grid2d',
     viewer: g.frontend?.viewer,
+    version: g.ruleset_version,
     size,
     style: { primary: colors.primary, board: colors.board },
     minPlayers: Number(g.min_players) || undefined,

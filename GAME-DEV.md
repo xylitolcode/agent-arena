@@ -219,18 +219,28 @@ export const adapt = {
 - 这一项**不升契约版本**：仍是 `arena.sandbox@1`，`adapt` 缺省即回落到 board。
   `arena.sandbox@2` 留给将来真要破兼容的时候（比如改成沙盘接管 WS 连接），现在不做。
 
-**统一 ViewFrame 只保证公共字段**，私有数据一律进 `extra`，平台把它当不透明对象原样转发：
+**统一 ViewFrame**（以 `web/src/games/types.ts` 为准，平台只保证这几个字段，私有数据一律进 `extra`）：
 
 ```ts
-type ViewFrame = {
-  tick: number
+interface ViewFrame {
   size: number
-  seats: { seat: number; team: number | null; name: string; score: number | null; alive: boolean }[]
-  turn: number | null
-  events: { tick: number; text: string }[]
-  extra?: unknown   // 游戏私有，平台不解析
+  players: { seat: number; pos: [number, number]; score?: number }[]  // 网格类历史字段
+  food: [number, number][]                                            // 网格类历史字段
+  board?: string[]              // 落子类：size 行字符串，'B'/'W'/'.'
+  lastMove?: [number, number] | null
+  winLine?: [number, number][]
+  turn?: number
+  extra?: Record<string, unknown>   // 游戏私有，平台不解析
 }
 ```
+
+- `players` / `food` 是网格抢食时代留下的**必填历史字段**：牌桌、棋类、推塔类用不上，
+  给 `players: []`、`food: []` 即可，真正的数据放 `extra`（`extra.ddz` / `extra.poker` / `extra.lane`…）。
+  将来若要收窄，走 `players?/food?` 可选化，属于独立变更，别顺手改。
+- `ctx` 四个字段来源写死：`gameSlug = descriptor.slug`、`gameVersion = descriptor.version`（manifest 的 `ruleset_version`）、
+  `seatCount = descriptor.maxPlayers`（**座位上限，不是实际入座数**；真实人数以 raw 帧为准）、
+  `size = descriptor.size`（网格/棋盘类归一时要用，其余忽略）。
+- `adapt` 的返回值平台不深校验，但渲染器会直接吃：形状不对就是白板，所以**认不出就 throw，别返回半成品**。
 
 ### 硬约束（违反即不合规，检查脚本拦）
 

@@ -81,6 +81,8 @@ export interface GameViewDescriptor {
   name: string
   board: string
   viewer?: string
+  /** manifest 的 ruleset_version，adapt ctx 里给沙盘用 */
+  version?: string
   size: number
   style: BoardStyle
   /** manifest 的座位数：min==max 的固定座位游戏（三人斗地主等）按它开桌 */

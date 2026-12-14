@@ -45,6 +45,7 @@ export interface GameLabels {
 export interface AdaptCtx {
   gameSlug: string
   gameVersion?: string
+  /** 座位上限（manifest max_players）；真实入座数以 raw 帧为准，这里只作粗粒度提示 */
   seatCount: number
   /** 棋盘尺寸（descriptor.size）：grid/gomoku 归一时要，其余忽略。 */
   size: number
@@ -206,7 +207,7 @@ export async function loadGameLabels(
 export function buildAdaptCtx(descriptor: GameViewDescriptor): AdaptCtx {
   return {
     gameSlug: descriptor.slug,
-    gameVersion: descriptor.viewer,
+    gameVersion: descriptor.version,
     seatCount: descriptor.maxPlayers ?? descriptor.minPlayers ?? 2,
     size: descriptor.size,
   }
