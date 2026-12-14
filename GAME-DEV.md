@@ -214,7 +214,7 @@ export const adapt = {
 
 - 平台取值链：**沙盘 `adapt` → `frontend.board` 的 `frameFrom*`（fallback）→ 「沙盘不可用」占位**。
   沙盘没导出 `adapt`、或 `adapt` 抛错，都静默回落到 board，并在控制台留一条 warn。
-- `adapt.*` 必须是同步纯函数：不改 raw、不碰 DOM、不发请求；`ctx` 给 `{ gameSlug, gameVersion, seatCount }`。
+- `adapt.*` 必须是同步纯函数：不改 raw、不碰 DOM、不发请求；`ctx` 给 `{ gameSlug, gameVersion, seatCount, size }`（`size` = `descriptor.size`，网格/棋盘类归一时要用，其余游戏可忽略）。
 - 产出必须严格是上面的 `ViewFrame` 公共字段，游戏私有数据只进 `extra`；不许自造平台类型。
 - 这一项**不升契约版本**：仍是 `arena.sandbox@1`，`adapt` 缺省即回落到 board。
   `arena.sandbox@2` 留给将来真要破兼容的时候（比如改成沙盘接管 WS 连接），现在不做。
