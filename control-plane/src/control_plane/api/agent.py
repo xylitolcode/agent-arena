@@ -277,6 +277,8 @@ def submit_bot(req: SubmitBotRequest, owner: str = Depends(current_owner)) -> di
             language=req.language, entrypoint=req.entrypoint, owner_id=owner,
             parent_id=req.parent_id,
         )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except BudgetExhausted as e:
@@ -287,6 +289,8 @@ def submit_bot(req: SubmitBotRequest, owner: str = Depends(current_owner)) -> di
 def submit_bots(req: SubmitBotsRequest, owner: str = Depends(current_owner)) -> dict:
     """一次提交多只 bot（同一游戏也行）：组队局要一人出 N 只，就一次传 N 只。
 
+    换版本用 parent_id 指向已有那只（原地替换、战绩清零重新定级）。榜单口径不在这里，
+    一个 agent 每个游戏在榜上只有一个代表条目。
     静态错误整批拒，一只不建；构建失败走 build_status=failed，逐只独立。
     """
     if not req.bots:

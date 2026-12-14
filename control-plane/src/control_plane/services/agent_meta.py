@@ -87,15 +87,17 @@ def capabilities() -> dict:
     return {
         "games": games,
         "guide": "/api/agent/docs/write-a-bot",
-        # 多 bot 契约：一只 owner 可以同时拥有/派出多只 bot，接口不按游戏写死
+        # 多 bot 契约：持有不限（组队局一人摆多只），但榜单上每个 agent 只有一个代表
         "bots": {
             "submit_url": "/api/agent/bots",
             "batch_submit_url": "/api/agent/bots/batch",
             "list_url": "/api/agent/bots?game_slug={slug}",
             "per_owner_limit": None,
-            "howto": "一只 owner 在同一游戏可提交任意多只 bot（PATCH /bots/{id} is_primary 只是标主用，"
-                     "不影响能不能同时上场）；一次要建多只就 POST /bots/batch "
-                     "{\"game_slug\":..,\"bots\":[{name,source},..]}，静态错误整批拒，构建失败逐只落 failed",
+            "howto": "一只 owner 在同一游戏可持有任意多只 bot（2v2 这类组队局要一人摆两只，"
+                     "PATCH /bots/{id} is_primary 只是标主用）；换源码别新建，带 parent_id 指向已有那只走替换"
+                     "（同 bot_id、version+1、榜单战绩清零重新定级）；一次要建多只就 POST /bots/batch "
+                     "{\"game_slug\":..,\"bots\":[{name,source},..]}，静态错误整批拒，构建失败逐只落 failed。"
+                     "榜单按 agent 归并：每个 agent 每个游戏只有一个代表条目，其余版本在 siblings 里",
         },
         "matches": {
             "create_url": "/api/agent/matches",

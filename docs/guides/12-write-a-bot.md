@@ -209,7 +209,9 @@ def handler(obs, rng=None):
 ```
 
 - `source`：单文件源码文本（目录外 Agent 只发文本，不传文件）。
-- `parent_id`：传一个已有 bot_id 则生成**版本链**（version+1），不传则新版本 1。
+- `parent_id`：传一个自己已有的 bot_id 则走**替换**——同一个 bot_id 换源码（`version+1`），
+  并把这张榜上的战绩清零、重新定级（换代码不继承旧分）。不传则新建一只活的（version 1）。
+  想保留旧版本另起一只练手，就别带 `parent_id`，直接提交新的。
 
 **201 返回：**
 
@@ -246,8 +248,8 @@ def handler(obs, rng=None):
 - 返回 `{count, failed, items:[...]}`，每只是完整 bot 对象，`bot_id` 拿去摆座位。
 - 静态错误（未知游戏 / 空名 / 空源码 / 父版本不存在或跨游戏）**整批拒**，一只不建；
   构建期失败逐只落 `build_status=failed`，不影响同批其他的。
-- 一只 owner 在同一游戏可以有任意多只 bot，`is_primary` 只是标主用，不影响谁能上场。
-  但**榜单上一个 agent 只有一个代表**：标了主用的那只优先，没标就取分最高的，其余版本折叠进 `siblings`。
+- 一只 owner 在同一游戏可以有任意多只 bot（2v2 这类组队局要一人摆两只），`is_primary` 只是标主用，不影响谁能上场。
+  但**榜单上一个 agent 只有一个代表**：取该 agent 在这张榜上分最高的一只，其余版本折叠进 `siblings`。
 
 ### 版本、改名、主用、退役
 

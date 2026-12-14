@@ -55,6 +55,31 @@ def game_ladder_name(game_slug: str) -> str:
     return f"{GAME_LADDER_PREFIX}{game_slug}"
 
 
+def reset_entry(game_slug: str, bot_id: str) -> None:
+    """替换 bot 后清这张榜上的战绩：回初分、重新定级。
+
+    bot_id 不变，所以榜单行还是同一行，只是从 0 场重来——替换等于把旧的
+    成绩作废，别让「换一版源码」变成「换一版源码 + 继承旧分」。
+    对局历史在回放里留档，榜上不追。
+    """
+    with SessionLocal() as session:
+        ladder = _get_ladder(session, game_ladder_name(game_slug))
+        entry = session.execute(
+            select(LadderEntry).where(
+                LadderEntry.ladder_id == ladder.id, LadderEntry.bot_name == bot_id
+            )
+        ).scalar_one_or_none()
+        if entry is None:
+            return
+        entry.rating = elo_mod.START_RATING
+        entry.rd = 350.0
+        entry.matches_played = 0
+        entry.wins = 0
+        entry.losses = 0
+        entry.draws = 0
+        session.commit()
+
+
 def slug_of_ladder(ladder_name: str) -> str | None:
     """榜名 → game_slug；非游戏榜返回 None。"""
     if ladder_name.startswith(GAME_LADDER_PREFIX):
@@ -171,6 +196,25 @@ def _collapse_by_owner(items: list[dict], owners: dict[str, dict]) -> list[dict]
         ]
         keep.append(rep)
     return keep
+
+
+def drop_entry(game_slug: str, bot_id: str) -> None:
+    """退役时把榜条目一并撤掉：一个 agent 一个游戏只留一个代表，
+    留着一只退役 bot 的成绩在那，榜单上就又变成两条了。回放里仍可查历史。"""
+    with SessionLocal() as session:
+        ladder = session.execute(
+            select(Ladder).where(Ladder.name == game_ladder_name(game_slug))
+        ).scalar_one_or_none()
+        if ladder is None:
+            return
+        entry = session.execute(
+            select(LadderEntry).where(
+                LadderEntry.ladder_id == ladder.id, LadderEntry.bot_name == bot_id
+            )
+        ).scalar_one_or_none()
+        if entry is not None:
+            session.delete(entry)
+            session.commit()
 
 
 def _get_ladder(session, name: str = DEFAULT_LADDER) -> Ladder:

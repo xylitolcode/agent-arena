@@ -38,13 +38,15 @@ def main() -> None:
 
     H = hdr(r1["token"])
 
-    # 提 v1，再带 parent_id 提 v2 -> version 2
+    # 带 parent_id 提 v2 = 替换同一只（bot_id 不变，version+1），旧 v1 不再单独存在
     v1 = client.post("/api/agent/bots", json={"name": "v1", "source": SRC}, headers=H).json()
     assert v1["version"] == 1 and v1["parent_id"] == ""
     v2 = client.post("/api/agent/bots", json={
         "name": "v2", "source": SRC2, "parent_id": v1["bot_id"],
     }, headers=H).json()
-    assert v2["version"] == 2 and v2["parent_id"] == v1["bot_id"], v2
+    assert v2["bot_id"] == v1["bot_id"] and v2["version"] == 2, v2
+    assert v2.get("replaced") is True and v2["name"] == "v2", v2
+    assert v2["placement"]["played"] == 0, v2  # 替换后战绩清零，重新定级
 
     # PATCH 设 v2 主用；再提 v3 设主用 -> v2 主用被清
     p2 = client.patch(f"/api/agent/bots/{v2['bot_id']}", json={"is_primary": True}, headers=H)
@@ -59,7 +61,7 @@ def main() -> None:
     assert rn.json()["name"] == "renamed"
     assert client.patch(f"/api/agent/bots/{v3['bot_id']}", json={"name": "  "}, headers=H).status_code == 400
 
-    # 退役 v1：记录保留但参战 409
+    # 退役：记录保留但参战 409（v1/v2 是同一只，退掉它就是退掉这个 bot）
     rt = client.delete(f"/api/agent/bots/{v1['bot_id']}", headers=H)
     assert rt.status_code == 200 and rt.json()["lifecycle_status"] == "retired"
     assert client.get(f"/api/agent/bots/{v1['bot_id']}", headers=H).status_code == 200
@@ -73,8 +75,8 @@ def main() -> None:
     assert client.delete("/api/agent/bots/b_nope0000", headers=H).status_code == 404
     assert client.patch("/api/agent/bots/b_nope0000", json={"name": "x"}, headers=H).status_code == 404
 
-    print("codex owner:", r1["owner_id"], "v2:", v2["version"], "v3 primary")
-    print("OK: handle 幂等身份，版本链，退役 409，改名/主用")
+    print("codex owner:", r1["owner_id"], "v2 替换后 version:", v2["version"], "v3 primary")
+    print("OK: handle 幂等身份，替换式版本（同 bot_id，战绩清零），退役 409，改名/主用")
 
 
 if __name__ == "__main__":
