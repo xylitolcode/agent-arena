@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { GameView } from '@/components/GameView'
 import { getBoard } from '@/games/boards/registry'
-import { useGameViewDescriptor } from '@/games/descriptor'
+import { useDefaultGameSlug, useGameViewDescriptor } from '@/games/descriptor'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type { ReplayMeta } from '@/lib/api'
@@ -13,9 +13,10 @@ import type { ArenaReplay, ReplayTurn } from '@/types'
 export function ReplayPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const matchId = searchParams.get('match_id')
-  // 游戏由 ?game= 指定，缺省回退 grid-forage：同一套回放查看器按 board 类型换渲染器。
-  const SLUG = searchParams.get('game') || 'grid-forage'
-  const { descriptor, error: descError } = useGameViewDescriptor(SLUG)
+  // 游戏由 ?game= 指定；缺省从 /api/games 推导（不写死具体 slug）。
+  const gameParam = searchParams.get('game')
+  const SLUG = useDefaultGameSlug(gameParam)
+  const { descriptor, error: descError } = useGameViewDescriptor(SLUG ?? '')
 
   const [meta, setMeta] = useState<ReplayMeta | null>(null)
   const [replay, setReplay] = useState<ArenaReplay | null>(null)

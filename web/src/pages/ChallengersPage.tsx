@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { getApi } from '@/lib/api'
 import type { Challenger, ChallengerDetail } from '@/lib/api'
 import { buildStatusLabel, friendlyBotName, gameKindLabel, lifecycleLabel } from '@/lib/labels'
-
-const BASELINE_BOTS = ['tier0_random', 'tier1_rule', 'tier2_heuristic']
+import { BASELINE_BOTS } from '@/games/boards/labels'
 
 function buildBadge(status: string): string {
   switch (status) {

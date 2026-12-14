@@ -1,68 +1,12 @@
 import type { LiveStateFrame } from '@/lib/api/types'
 import type { ReplayTurn } from '@/types'
 
-/** 牌桌类（board=poker）一个座位的公共信息。 */
-export interface PokerSeatView {
-  seat: number
-  stack: number
-  /** 本街已下注 */
-  bet: number
-  folded: boolean
-  allin: boolean
-  /** 已知底牌：摊牌后、回放、或本人视角 */
-  cards: string[]
-}
-
-export interface PokerFrame {
-  /** 公共牌 0..5 张，形如 "As" */
-  board: string[]
-  pot: number
-  /** 0 翻前 1 翻牌 2 转牌 3 河牌 4 摊牌 */
-  street: number
-  streetName: string
-  handNo: number
-  /** 庄家位，-1 表示无 */
-  button: number
-  /** 该谁说话 */
-  toAct: number | null
-  seats: PokerSeatView[]
-  lastResult?: { label?: string; winners?: number[]; deltas?: number[] } | null
-}
-
-/** 斗地主类（board=doudizhu）一个座位的公开信息。 */
-export interface DdzSeatView {
-  seat: number
-  /** landlord | farmer | ""（还没定地主） */
-  role: string
-  cardsLeft: number
-  played: number
-  /** 累计积分 */
-  score: number
-}
-
-export interface DdzFrame {
-  /** bid 叫分 / play 出牌 / over 本局结算 */
-  phase: string
-  handNo: number
-  landlord: number
-  base: number
-  mult: number
-  bid: number
-  toAct: number | null
-  /** 底牌 3 张（定地主后公开） */
-  bottom: string[]
-  seats: DdzSeatView[]
-  lastPlay?: { seat: number; cards: string[]; type: string } | null
-  lastResult?: { winners?: number[]; label?: string; deltas?: number[]; mult?: number } | null
-  /** 已知手牌：实时只有自己，回放里是三家 */
-  hands: Record<number, string[]>
-  /** 当前视角座位 */
-  you: number
-}
-
 /**
  * 统一可视帧：棋盘类(board=grid2d 等)渲染的唯一输入。
  * live WS 的 state 与 replay 的 turn 都归一到它（契约与后端 MS-017 对齐）。
+ *
+ * 平台只认这里的公共字段；游戏私有数据一律走 extra，由对应 board/沙盘自行解释，
+ * 平台当不透明数据，不 import、不 if(slug)、不读具体键。
  */
 export interface ViewFrame {
   size: number
@@ -74,10 +18,11 @@ export interface ViewFrame {
   lastMove?: [number, number] | null
   winLine?: [number, number][]
   turn?: number
-  /** 牌桌类（board=poker）的整桌快照。 */
-  poker?: PokerFrame
-  /** 斗地主类（board=doudizhu）的整桌快照。 */
-  ddz?: DdzFrame
+  /**
+   * 游戏私有数据（牌桌/斗地主/推塔等）。结构由 games/boards 层自己定义，
+   * 平台只透传、不解读；键名与结构随游戏/沙盘，不进平台类型。
+   */
+  extra?: Record<string, unknown>
 }
 
 export interface BoardStyle {
@@ -90,6 +35,10 @@ export interface BoardRenderOptions {
   style: BoardStyle
   /** 座位显示名（seat -> 名字）；牌桌类渲染器用，缺省则显示「座位 N」。 */
   seatNames?: Record<number, string>
+  /** 游戏展示名（manifest.name），渲染器画抬头用，别写死游戏名。 */
+  name?: string
+  /** 队伍显示名（manifest.backend.teams.labels），渲染器画队名用。 */
+  teamLabels?: string[]
 }
 
 /** 渲染器契约：平台把 ViewFrame 喂进来，渲染器只理解本 board 类型。 */
@@ -98,6 +47,14 @@ export interface BoardRenderer {
   update(frame: ViewFrame): void
   seek?(turnIndex: number): void
   destroy(): void
+}
+
+/** 渲染层文案钩子：游戏专属的分数单位与事件翻译，别写进平台页。 */
+export interface BoardLabels {
+  /** 分数单位，如扑克的「筹码」；缺省「得分」。 */
+  score?: string
+  /** 后端事件串 → 中文；返回 null 表示本 board 不认这条（平台按原样显示）。 */
+  event?(raw: string): string | null
 }
 
 /**
@@ -109,6 +66,13 @@ export interface BoardType {
   createRenderer(): BoardRenderer
   frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame
   frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame
+  /**
+   * 本 board 动作码 → 中文显示名（缺省原样显示动作码）。
+   * 游戏专属招式文案属于「沙盘/渲染层」，不要写进平台页（LivePage），否则新增游戏要改平台。
+   */
+  actionLabel?(action: string): string
+  /** 分数单位 / 事件翻译等展示文案钩子（属于渲染层，不进平台页）。 */
+  labels?: BoardLabels
 }
 
 /** 从 GET /api/games 派生、供 GameView/页面使用的游戏视图描述。 */
@@ -122,4 +86,8 @@ export interface GameViewDescriptor {
   /** manifest 的座位数：min==max 的固定座位游戏（三人斗地主等）按它开桌 */
   minPlayers?: number
   maxPlayers?: number
+  /** 组队声明（2 队 × N 人）：观战/开桌时按它给每座分队伍 */
+  teams?: { count: number; size: number }
+  /** 队伍显示名（与 teams.count 对齐，来自 manifest backend.teams.labels） */
+  teamLabels?: string[]
 }

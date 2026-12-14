@@ -1,11 +1,13 @@
 import type {
   ApiClient,
+  ChatMessage,
   Challenger,
   ChallengerDetail,
   ChallengerPrompt,
   ChallengeRequest,
   ChallengeResult,
   CreateLiveSessionRequest,
+  CreateRoomRequest,
   EvalLeaderboardEntry,
   EvalProblem,
   EvalSubmission,
@@ -16,12 +18,17 @@ import type {
   GameInfo,
   HealthStatus,
   LadderRow,
+  ListMessagesOptions,
+  LiveRoom,
   LiveSessionInfo,
   Opponent,
+  PostChatRequest,
   ReadyStatus,
   ReplayMeta,
+  StartRoomResult,
 } from './types'
 import type { ArenaReplay } from '@/types'
+import { getGuestId } from '@/lib/guest'
 
 // 默认走同源（dev 用 Vite proxy 或直接配 VITE_API_BASE=http://127.0.0.1:8000）
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? ''
@@ -49,7 +56,12 @@ function friendlyError(status: number, detail: string): string {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      // 网页大厅用 guest 身份；非大厅接口多余带个 header 也无影响
+      'X-Guest-Id': getGuestId(),
+      ...(init?.headers ?? {}),
+    },
   })
   if (!res.ok) {
     const text = await res.text().catch(() => '')
@@ -121,6 +133,75 @@ export class HttpApi implements ApiClient {
 
   getLiveSession(sessionId: string): Promise<LiveSessionInfo> {
     return request<LiveSessionInfo>(`/api/live/sessions/${sessionId}`)
+  }
+
+  async listLobbyRooms(): Promise<LiveRoom[]> {
+    const res = await request<{ count: number; rooms: LiveRoom[] }>('/api/live/rooms?scope=lobby')
+    return res.rooms
+  }
+
+  createRoom(req: CreateRoomRequest): Promise<LiveRoom> {
+    return request<LiveRoom>('/api/live/rooms', {
+      method: 'POST',
+      body: JSON.stringify(req),
+    })
+  }
+
+  getRoom(sessionId: string): Promise<LiveRoom> {
+    return request<LiveRoom>(`/api/live/rooms/${encodeURIComponent(sessionId)}`)
+  }
+
+  claimRoomSeat(sessionId: string, seat: number): Promise<LiveRoom> {
+    return request<LiveRoom>(`/api/live/rooms/${encodeURIComponent(sessionId)}/seats/${seat}/claim`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  }
+
+  releaseRoomSeat(sessionId: string, seat: number): Promise<LiveRoom> {
+    return request<LiveRoom>(`/api/live/rooms/${encodeURIComponent(sessionId)}/seats/${seat}`, {
+      method: 'DELETE',
+    })
+  }
+
+  readyRoomSeat(sessionId: string, seat: number, ready: boolean): Promise<LiveRoom> {
+    return request<LiveRoom>(`/api/live/rooms/${encodeURIComponent(sessionId)}/seats/${seat}/ready`, {
+      method: 'POST',
+      body: JSON.stringify({ ready }),
+    })
+  }
+
+  startRoom(sessionId: string): Promise<StartRoomResult> {
+    return request<StartRoomResult>(`/api/live/rooms/${encodeURIComponent(sessionId)}/start`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  }
+
+  closeRoom(sessionId: string): Promise<{ session_id: string; closed: boolean }> {
+    return request<{ session_id: string; closed: boolean }>(
+      `/api/live/rooms/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' },
+    )
+  }
+
+  async listMessages(sessionId: string, opts: ListMessagesOptions = {}): Promise<ChatMessage[]> {
+    const q = new URLSearchParams()
+    q.set('scope', opts.scope ?? 'all')
+    if (opts.since) q.set('since', String(opts.since))
+    q.set('limit', String(opts.limit ?? 100))
+    if (opts.withOwner) q.set('with_owner', opts.withOwner)
+    const res = await request<{ count: number; messages: ChatMessage[] }>(
+      `/api/live/rooms/${encodeURIComponent(sessionId)}/messages?${q.toString()}`,
+    )
+    return res.messages
+  }
+
+  postMessage(sessionId: string, req: PostChatRequest): Promise<ChatMessage> {
+    return request<ChatMessage>(`/api/live/rooms/${encodeURIComponent(sessionId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(req),
+    })
   }
 
   async listChallengers(): Promise<Challenger[]> {

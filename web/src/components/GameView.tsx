@@ -30,7 +30,13 @@ export function GameView({
     rendererRef.current = renderer
     let disposed = false
     void Promise.resolve(
-      renderer.mount(host, { size: descriptor.size, style: descriptor.style, seatNames }),
+      renderer.mount(host, {
+        size: descriptor.size,
+        style: descriptor.style,
+        seatNames,
+        name: descriptor.name,
+        teamLabels: descriptor.teamLabels,
+      }),
     ).then(() => {
       if (disposed) return
       if (frameRef.current) renderer.update(frameRef.current)
@@ -40,8 +46,16 @@ export function GameView({
       renderer.destroy()
       rendererRef.current = null
     }
-    // descriptor 的 board/size/配色变化需要重建渲染器；座位名变化也要重挂
-  }, [descriptor.board, descriptor.size, descriptor.style.primary, descriptor.style.board, namesKey])
+    // descriptor 的 board/size/配色/名称变化需要重建渲染器；座位名变化也要重挂
+  }, [
+    descriptor.board,
+    descriptor.size,
+    descriptor.style.primary,
+    descriptor.style.board,
+    descriptor.name,
+    (descriptor.teamLabels ?? []).join('|'),
+    namesKey,
+  ])
 
   useEffect(() => {
     if (frame) rendererRef.current?.update(frame)

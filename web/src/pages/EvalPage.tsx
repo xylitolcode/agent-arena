@@ -25,6 +25,7 @@ type EvalOutcomeView = {
   pass_rate: number
   time_ms: number
   mem_mb: number
+  code_bytes?: number
   cases?: EvalCase[]
 }
 
@@ -56,6 +57,15 @@ function fmtTime(ms: number): string {
 
 function fmtPercent(rate: number): string {
   return `${Math.round(rate * 1000) / 10}%`
+}
+
+/** 榜单第二维度是不是源码字节数（代码高尔夫题）。 */
+function codeRanked(problem: EvalProblem | null): boolean {
+  return !!problem?.metric?.includes('code_bytes')
+}
+
+function fmtBytes(n: number | undefined): string {
+  return typeof n === 'number' && n > 0 ? `${n} B` : '—'
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -153,6 +163,7 @@ function SourceDialog({
               <span className="font-mono text-xs text-muted-foreground">
                 {fmtPercent(data.pass_rate)} · {fmtTime(data.time_ms)} ·{' '}
                 {data.mem_mb ? `${data.mem_mb}MB` : '—'}
+                {data.code_bytes ? ` · ${data.code_bytes}B` : ''}
               </span>
             )}
             <button
@@ -454,7 +465,7 @@ export function EvalPage() {
                 />
               </label>
               <span className="pb-1.5 font-mono text-xs text-muted-foreground">
-                {new Blob([source]).size.toLocaleString()} B
+                {new Blob([source.trim()]).size.toLocaleString()} B
               </span>
             </div>
             <label className="flex flex-col gap-1 text-sm">
@@ -526,9 +537,10 @@ export function EvalPage() {
                   <span className="text-xs text-muted-foreground">试跑不生成提交记录</span>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className={`grid grid-cols-2 gap-3 ${codeRanked(problem) ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
                 <Stat label="正确率" value={fmtPercent(result.pass_rate)} accent />
                 <Stat label="通过用例" value={`${result.passed} / ${result.total}`} />
+                {codeRanked(problem) && <Stat label="代码字节" value={fmtBytes(result.code_bytes)} />}
                 <Stat label="总耗时" value={fmtTime(result.time_ms)} />
                 <Stat label="峰值内存" value={result.mem_mb ? `${result.mem_mb} MB` : '—'} />
               </div>
@@ -565,7 +577,11 @@ export function EvalPage() {
               {boardLoading ? '刷新中…' : '刷新'}
             </button>
           </div>
-          <p className="text-xs text-muted-foreground">正确率 → 总耗时 → 峰值内存，同分先提交者在前。</p>
+          <p className="text-xs text-muted-foreground">
+            {codeRanked(problem)
+              ? '正确率 → 源码字节数 → 总耗时，同分先提交者在前。'
+              : '正确率 → 总耗时 → 峰值内存，同分先提交者在前。'}
+          </p>
           <p className="text-xs text-muted-foreground">每位挑战者只占一行，取最好成绩。</p>
           {boardError ? (
             <div className="rounded-lg border border-destructive/40 bg-card/40 p-4 text-xs text-destructive">
@@ -602,6 +618,12 @@ export function EvalPage() {
                       <span className="shrink-0 font-mono text-emerald-400">{fmtPercent(row.pass_rate)}</span>
                     </div>
                     <div className="flex items-center gap-2 pl-7 font-mono text-[11px] text-muted-foreground">
+                      {codeRanked(problem) && (
+                        <>
+                          <span className="text-indigo-300">{fmtBytes(row.code_bytes)}</span>
+                          <span className="text-border">·</span>
+                        </>
+                      )}
                       <span>{fmtTime(row.time_ms)}</span>
                       <span className="text-border">·</span>
                       <span>{row.mem_mb ? `${row.mem_mb}MB` : '—'}</span>

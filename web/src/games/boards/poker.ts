@@ -1,16 +1,29 @@
 import type { LiveStateFrame } from '@/lib/api/types'
 import type { ReplayTurn } from '@/types'
 import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '../types'
+import type { PokerFrame } from './frames'
 
 /**
  * 牌桌渲染器（board=poker）。DOM 而不是 WebGL：牌面是文字+花色符号，
  * 用 DOM 能直接借字体排印，比在 canvas 里画字清楚得多。
  *
- * 只认 ViewFrame.poker 里那点公共信息（公共牌、底池、各座筹码/下注/弃牌状态），
+ * 只认 ViewFrame.extra.poker 里那点公共信息（公共牌、底池、各座筹码/下注/弃牌状态），
  * 底牌只在两种情况下出现：摊牌后（players[].cards）或回放里各座 obs.private。
  */
 
 type Suit = 's' | 'h' | 'd' | 'c'
+
+// 动作码 → 中文（德州招式文案属于渲染层，别写进平台页）
+const POKER_ACTION_LABEL: Record<string, string> = {
+  FOLD: '弃牌',
+  CHECK: '过牌',
+  CALL: '跟注',
+  'RAISE:min': '最小加注',
+  'RAISE:half': '半池加注',
+  'RAISE:pot': '一池加注',
+  'RAISE:allin': '全下',
+  STAY: '过',
+}
 
 const SUIT_GLYPH: Record<Suit, string> = { s: '♠', h: '♥', d: '♦', c: '♣' }
 const SUIT_RED: Record<Suit, boolean> = { s: false, h: true, d: true, c: false }
@@ -186,7 +199,7 @@ class PokerRenderer implements BoardRenderer {
     const root = this.stage
     if (!root || this.destroyed) return
     const wait = root.querySelector('.pk-wait') as HTMLElement | null
-    const pk = frame.poker
+    const pk = frame.extra?.poker as PokerFrame | undefined
     if (!pk) {
       if (wait) wait.style.display = 'flex'
       return
@@ -326,31 +339,28 @@ function baseFrame(v: PokerVisible | undefined, size: number): ViewFrame {
     allin: Boolean(p.allin),
     cards: p.cards ?? [],
   }))
-  return {
-    size,
-    players: [],
-    food: [],
-    poker: {
-      board: v?.board ?? [],
-      pot: Number(v?.pot ?? 0),
-      street: Number(v?.street ?? 0),
-      streetName: v?.street_name ?? '',
-      handNo: Number(v?.hand_no ?? NaN),
-      button: typeof v?.button === 'number' ? v.button : -1,
-      toAct: typeof v?.to_act === 'number' ? v.to_act : null,
-      seats,
-      lastResult: v?.last_result ?? null,
-    },
+  const poker: PokerFrame = {
+    board: v?.board ?? [],
+    pot: Number(v?.pot ?? 0),
+    street: Number(v?.street ?? 0),
+    streetName: v?.street_name ?? '',
+    handNo: Number(v?.hand_no ?? NaN),
+    button: typeof v?.button === 'number' ? v.button : -1,
+    toAct: typeof v?.to_act === 'number' ? v.to_act : null,
+    seats,
+    lastResult: v?.last_result ?? null,
   }
+  return { size, players: [], food: [], extra: { poker } }
 }
 
 function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
   const f = baseFrame(frame as unknown as PokerVisible, size)
   // 自己坐的座位：服务端把底牌放在帧顶层的 private
   const priv = (frame as unknown as { private?: { seat?: number; hole?: string[] } }).private
-  if (f.poker && priv?.hole?.length) {
+  const pk = f.extra?.poker as PokerFrame | undefined
+  if (pk && priv?.hole?.length) {
     const seat = Number(priv.seat ?? frame.you ?? 0)
-    const s = f.poker.seats.find((x) => x.seat === seat)
+    const s = pk.seats.find((x) => x.seat === seat)
     if (s && s.cards.length === 0) s.cards = priv.hole
   }
   return f
@@ -367,8 +377,9 @@ function frameFromReplayTurn(turn: ReplayTurn, size: number): ViewFrame {
     if (p?.hole?.length) holes[o.seat] = p.hole
   }
   const f = baseFrame(visible, size)
-  if (f.poker) {
-    for (const s of f.poker.seats) {
+  const pk = f.extra?.poker as PokerFrame | undefined
+  if (pk) {
+    for (const s of pk.seats) {
       if (s.cards.length === 0 && holes[s.seat]) s.cards = holes[s.seat]
     }
   }
@@ -380,4 +391,6 @@ export const pokerBoard: BoardType = {
   createRenderer: () => new PokerRenderer(),
   frameFromLiveState,
   frameFromReplayTurn,
+  actionLabel: (a) => POKER_ACTION_LABEL[a] ?? a,
+  labels: { score: '筹码' },
 }

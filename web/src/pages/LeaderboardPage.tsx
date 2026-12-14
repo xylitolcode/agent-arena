@@ -1,168 +1,242 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { getApi } from '@/lib/api'
-import type { GameInfo, LadderRow } from '@/lib/api'
-import { friendlyBotName } from '@/lib/labels'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Gamepad2, TerminalSquare, Trophy } from 'lucide-react'
+import { getApi, gameCoverUrl } from '@/lib/api'
+import type { EvalLeaderboardEntry, GameInfo, LadderRow } from '@/lib/api'
+import { friendlyBotName, gameKindLabel } from '@/lib/labels'
+import { cn } from '@/lib/utils'
 
-type SortDir = 'asc' | 'desc'
+/** 各游戏小榜单只露前 10 名，完整版点进二级页看。 */
+const PREVIEW = 10
+
+export interface BoardRow {
+  key: string
+  name: string
+  primary: string
+  secondary: string
+  provisional?: boolean
+  placementLeft?: number
+  /** 平台内置基线 bot，不是挑战者提交的 */
+  builtin?: boolean
+}
+
+const submitEval = (g: GameInfo) => g.protocol === 'submit_eval'
+
+/** 对战榜：按积分排，一条一个 bot；评测评：按通过率 → 耗时 → 内存。 */
+export function ladderRows(rows: LadderRow[]): BoardRow[] {
+  return rows
+    .slice()
+    .sort((a, b) => b.rating - a.rating || b.played - a.played)
+    .map((r) => ({
+      key: r.bot_id || `${r.bot_name}-${r.rank}`,
+      name: friendlyBotName(r.bot_name),
+      primary: String(r.rating),
+      secondary: `${r.played} 场 · ${r.wins}胜${r.losses}负${r.draws ? `${r.draws}和` : ''}`,
+      provisional: r.provisional,
+      placementLeft: r.placement_left,
+      builtin: r.builtin,
+    }))
+}
+
+export function evalRows(rows: EvalLeaderboardEntry[]): BoardRow[] {
+  return rows.map((r) => ({
+    key: r.submission_id,
+    name: r.name || r.owner,
+    primary: `${(r.pass_rate * 100).toFixed(1)}%`,
+    secondary: `${r.time_ms} ms · ${r.mem_mb} MB`,
+  }))
+}
+
+/** 前三名用金属色，其余走静音灰——榜单第一眼要能看出高低。 */
+export function rankTone(rank: number): string {
+  if (rank === 1) return 'text-amber-300'
+  if (rank === 2) return 'text-slate-200'
+  if (rank === 3) return 'text-orange-300'
+  return 'text-muted-foreground/70'
+}
+
+function BoardCover({ slug, name, accent }: { slug: string; name: string; accent?: string }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) {
+    return (
+      <div
+        className="grid size-12 shrink-0 place-items-center rounded-lg text-lg font-bold text-white/85"
+        style={{ background: `linear-gradient(135deg, ${accent ?? '#4f8ef7'}, #0b1220)` }}
+      >
+        {name.slice(0, 1)}
+      </div>
+    )
+  }
+  return (
+    <img
+      src={gameCoverUrl(slug)}
+      alt={name}
+      onError={() => setBroken(true)}
+      className="size-12 shrink-0 rounded-lg object-cover"
+      style={{ background: '#0b1220' }}
+    />
+  )
+}
+
+function MiniBoard({ game, rows }: { game: GameInfo; rows: BoardRow[] }) {
+  const isEval = submitEval(game)
+  return (
+    <div className="flex flex-col rounded-2xl border border-border/70 bg-card/40 p-4 transition-colors hover:border-border">
+      <div className="flex items-center gap-3">
+        <BoardCover slug={game.slug} name={game.name} accent={game.frontend?.colors?.primary} />
+        <div className="min-w-0 flex-1">
+          <Link
+            to={`/leaderboard/${encodeURIComponent(game.slug)}`}
+            className="truncate text-base font-semibold hover:text-primary focus-visible:outline-none"
+          >
+            {game.name}
+          </Link>
+          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            {isEval ? <TerminalSquare className="size-3" /> : <Gamepad2 className="size-3" />}
+            {gameKindLabel(game.protocol)}榜
+            <span className="text-border">·</span>
+            <span className="font-mono tabular-nums">{rows.length ? `${rows.length} 位` : '暂无'}</span>
+          </div>
+        </div>
+        <span className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] text-muted-foreground">
+          前 {PREVIEW}
+        </span>
+      </div>
+
+      <div className="mt-3 flex flex-col">
+        {rows.length === 0 ? (
+          <p className="py-8 text-center text-xs text-muted-foreground">
+            还没有人在这个游戏上榜
+          </p>
+        ) : (
+          rows.map((r, i) => (
+            <div
+              key={r.key}
+              className={cn(
+                'flex items-baseline gap-2 border-b border-border/40 py-1.5 last:border-b-0',
+                i === 0 && '-mx-2 rounded-md bg-primary/[0.07] px-2',
+              )}
+            >
+              <span className={cn('w-4 shrink-0 text-right font-mono text-xs tabular-nums', rankTone(i + 1))}>
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[13px]">
+                {r.name}
+                {r.builtin && (
+                  <span
+                    className="ml-1.5 inline-block shrink-0 rounded border border-border/70 bg-muted/40 px-1 align-middle text-[9px] font-normal leading-4 text-muted-foreground"
+                    title="平台内置基线 bot，不是挑战者提交的"
+                  >
+                    内置
+                  </span>
+                )}
+                {r.provisional && (
+                  <span className="ml-1.5 align-middle text-[10px] text-amber-400/90" title="定级赛中">
+                    定级中{r.placementLeft ? ` ${r.placementLeft}` : ''}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 font-mono text-[13px] tabular-nums text-foreground/90">
+                {r.primary}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+
+      <Link
+        to={`/leaderboard/${encodeURIComponent(game.slug)}`}
+        className="mt-auto inline-flex items-center gap-1 self-end pt-3 text-xs text-muted-foreground transition-colors hover:text-primary"
+      >
+        完整榜单
+        <ArrowRight className="size-3" />
+      </Link>
+    </div>
+  )
+}
 
 export function LeaderboardPage() {
-  const [searchParams, setSearchParams] = useSearchParams()
-  /** 从游戏详情页跳过来会带 ?game=slug；没有就落到第一个游戏。 */
-  const presetGame = searchParams.get('game') ?? ''
   const [games, setGames] = useState<GameInfo[]>([])
-  const [slug, setSlug] = useState('')
-  const [rows, setRows] = useState<LadderRow[]>([])
+  const [boards, setBoards] = useState<Record<string, BoardRow[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [sortDir, setSortDir] = useState<SortDir>('desc')
-  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let alive = true
-    getApi()
-      .listGames()
-      .then((gs) => {
+    const api = getApi()
+    async function load() {
+      setLoading(true)
+      setError(null)
+      try {
+        const gs = await api.listGames()
         if (!alive) return
         setGames(gs)
-        setSlug((prev) => prev || gs.find((g) => g.slug === presetGame)?.slug || gs[0]?.slug || '')
-      })
-      .catch((e: unknown) => {
-        if (alive) setError(e instanceof Error ? e.message : '游戏列表加载失败')
-      })
-    return () => {
-      alive = false
-    }
-  }, [reloadKey, presetGame])
-
-  useEffect(() => {
-    if (!slug) return
-    let alive = true
-    setLoading(true)
-    setError(null)
-    getApi()
-      .getLadder(slug)
-      .then((data) => {
-        if (alive) setRows(data)
-      })
-      .catch((e: unknown) => {
-        if (alive) setError(e instanceof Error ? e.message : '加载失败')
-      })
-      .finally(() => {
+        const pairs = await Promise.all(
+          gs.map(async (g) => {
+            try {
+              if (submitEval(g)) {
+                const rows = await api.getEvalLeaderboard(g.slug, PREVIEW)
+                return [g.slug, evalRows(rows)] as const
+              }
+              const rows = await api.getLadder(g.slug)
+              return [g.slug, ladderRows(rows).slice(0, PREVIEW)] as const
+            } catch {
+              return [g.slug, [] as BoardRow[]] as const
+            }
+          }),
+        )
+        if (alive) setBoards(Object.fromEntries(pairs))
+      } catch (e: unknown) {
+        if (alive) setError(e instanceof Error ? e.message : '榜单加载失败')
+      } finally {
         if (alive) setLoading(false)
-      })
+      }
+    }
+    void load()
     return () => {
       alive = false
     }
-  }, [slug, reloadKey])
+  }, [])
 
-  const sorted = useMemo(() => {
-    const copy = rows.slice()
-    copy.sort((a, b) => (sortDir === 'desc' ? b.rating - a.rating : a.rating - b.rating))
-    return copy
-  }, [rows, sortDir])
-
-  const gameName = games.find((g) => g.slug === slug)?.name ?? ''
+  /** 有榜单的游戏排前面，空榜垫后，避免第一屏全是空白卡。 */
+  const ordered = useMemo(() => {
+    return games.slice().sort((a, b) => {
+      const an = boards[a.slug]?.length ?? 0
+      const bn = boards[b.slug]?.length ?? 0
+      if (an === 0 && bn > 0) return 1
+      if (bn === 0 && an > 0) return -1
+      return 0
+    })
+  }, [games, boards])
 
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-4 p-6 sm:p-8">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1">
+    <section className="mx-auto flex max-w-6xl flex-col gap-6 p-6 sm:p-8">
+      <header className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <Trophy className="size-5 text-amber-300" />
           <h1 className="text-2xl font-semibold tracking-tight">榜单</h1>
-          <p className="text-sm text-muted-foreground">积分排行榜 · {gameName || '—'}</p>
         </div>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          游戏
-          <select
-            value={slug}
-            onChange={(e) => {
-              setSlug(e.target.value)
-              setSearchParams({ game: e.target.value }, { replace: true })
-            }}
-            className="rounded-md border border-border bg-card px-2 py-1 text-foreground"
-          >
-            {games.map((g) => (
-              <option key={g.slug} value={g.slug}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="text-sm text-muted-foreground">
+          每个游戏一张榜 · 先看前 {PREVIEW}，点进去看完整排名
+        </p>
       </header>
 
       {error ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-destructive/40 bg-card/40 p-10 text-center">
+        <div className="rounded-xl border border-destructive/40 bg-card/40 p-10 text-center">
           <p className="text-sm font-medium text-destructive">加载失败</p>
-          <p className="text-xs text-muted-foreground">{error}</p>
-          <button
-            type="button"
-            onClick={() => setReloadKey((k) => k + 1)}
-            className="rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
-          >
-            重试
-          </button>
+          <p className="mt-1 text-xs text-muted-foreground">{error}</p>
         </div>
       ) : loading ? (
-        <div className="rounded-lg border border-border bg-card/40 p-8 text-center text-sm text-muted-foreground">
-          加载中…
-        </div>
-      ) : sorted.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border bg-card/40 p-10 text-center text-sm text-muted-foreground">
-          暂无榜单数据
+        <div className="grid gap-4 md:grid-cols-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-72 animate-pulse rounded-2xl border border-border/60 bg-card/30" />
+          ))}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-card/60 text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 text-left font-medium">#</th>
-                <th className="px-3 py-2 text-left font-medium">选手</th>
-                <th className="px-3 py-2 text-right font-medium">
-                  <button
-                    type="button"
-                    onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-                    className="inline-flex items-center gap-1 hover:text-foreground"
-                  >
-                    积分 {sortDir === 'desc' ? '↓' : '↑'}
-                  </button>
-                </th>
-                <th className="px-3 py-2 text-right font-medium">场次</th>
-                <th className="px-3 py-2 text-right font-medium">胜</th>
-                <th className="px-3 py-2 text-right font-medium">负</th>
-                <th className="px-3 py-2 text-right font-medium">和</th>
-                <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">胜率</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((r, i) => {
-                const winrate = r.played > 0 ? Math.round((r.wins / r.played) * 100) : 0
-                return (
-                  <tr key={`${r.bot_name}-${i}`} className="border-t border-border/60">
-                    <td className="px-3 py-2 font-mono text-muted-foreground">{r.rank}</td>
-                    <td className="px-3 py-2 font-medium">
-                      {friendlyBotName(r.bot_name)}
-                      {r.provisional && (
-                        <span
-                          className="ml-2 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 align-middle text-[10px] text-amber-400"
-                          title="定级赛中：前 3 局只能打内置基线，初分尚未定型"
-                        >
-                          定级中{r.placement_left ? ` ${r.placement_left} 局` : ''}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono">{r.rating}</td>
-                    <td className="px-3 py-2 text-right font-mono text-muted-foreground">{r.played}</td>
-                    <td className="px-3 py-2 text-right font-mono text-emerald-400">{r.wins}</td>
-                    <td className="px-3 py-2 text-right font-mono text-rose-400">{r.losses}</td>
-                    <td className="px-3 py-2 text-right font-mono text-muted-foreground">{r.draws}</td>
-                    <td className="hidden px-3 py-2 text-right font-mono text-muted-foreground sm:table-cell">
-                      {winrate}%
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <div className="grid gap-4 md:grid-cols-2">
+          {ordered.map((g) => (
+            <MiniBoard key={g.slug} game={g} rows={boards[g.slug] ?? []} />
+          ))}
         </div>
       )}
     </section>

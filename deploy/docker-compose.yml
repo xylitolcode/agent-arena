@@ -55,6 +55,10 @@ services:
     volumes:
       # 对局回放落盘目录持久化
       - matches_data:/app/control-plane/matches
+      # dev 联调：把宿主 games/ 只读挂进容器，改沙盘/插件文件后刷新即生效，免每次 rebuild。
+      # 路径相对本 compose 文件所在目录（deploy/），故用 ../games。
+      # 生产镜像已把 games/ 打进 /app/games；不需要热更时可用 compose profile/override 关掉这条。
+      - ../games:/app/games:ro
     restart: unless-stopped
 
   # 前端 web：多阶段构建 Vite 产物 → nginx 静态托管 + 同源反代 /api、/ws 到 control-plane。

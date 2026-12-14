@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { Activity, Clapperboard, Gamepad2, Swords, TerminalSquare, Trophy, Users } from 'lucide-react'
+import { Activity, Clapperboard, Gamepad2, LayoutGrid, Swords, TerminalSquare, Trophy, Users } from 'lucide-react'
 import { getApi } from '@/lib/api'
 import { LeaderboardPage } from './pages/LeaderboardPage'
+import { GameLeaderboardPage } from './pages/GameLeaderboardPage'
 import { GamesPage } from './pages/GamesPage'
 import { GameDetailPage } from './pages/GameDetailPage'
 import { ChallengersPage } from './pages/ChallengersPage'
 import { ChallengePage } from './pages/ChallengePage'
 import { EvalPage } from './pages/EvalPage'
+import { LobbyPage } from './pages/LobbyPage'
 import { LivePage } from './pages/LivePage'
 import { ReplayPage } from './pages/ReplayPage'
 
@@ -17,6 +19,7 @@ const navItems = [
   { to: '/eval', label: '评测', icon: TerminalSquare },
   { to: '/challengers', label: '挑战者', icon: Users },
   { to: '/challenge', label: '挑战', icon: Swords },
+  { to: '/lobby', label: '对局大厅', icon: LayoutGrid },
   { to: '/live', label: '观战', icon: Activity },
   { to: '/replay', label: '回放', icon: Clapperboard },
 ]
@@ -78,11 +81,13 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/leaderboard" replace />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/leaderboard/:slug" element={<GameLeaderboardPage />} />
           <Route path="/games" element={<GamesPage />} />
           <Route path="/games/:slug" element={<GameDetailPage />} />
           <Route path="/eval" element={<EvalPage />} />
           <Route path="/challengers" element={<ChallengersPage />} />
           <Route path="/challenge" element={<ChallengePage />} />
+          <Route path="/lobby" element={<LobbyPage />} />
           <Route path="/live" element={<LivePage />} />
           <Route path="/replay" element={<ReplayPage />} />
           <Route

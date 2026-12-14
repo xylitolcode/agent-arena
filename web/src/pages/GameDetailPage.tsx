@@ -291,21 +291,27 @@ export function GameDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {!isEval && game.teams ? (
+              <span className="rounded-md border border-border bg-background/40 px-4 py-2 text-sm text-muted-foreground">
+                {game.teams.count}队 × {game.teams.size} 人组队局 · 走 Agent 对局接口
+              </span>
+            ) : (
+              <Link
+                to={
+                  isEval
+                    ? `/eval?game=${encodeURIComponent(game.slug)}`
+                    : `/challenge?game=${encodeURIComponent(game.slug)}`
+                }
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                {isEval ? '去评测 →' : '去挑战 →'}
+              </Link>
+            )}
             <Link
               to={
                 isEval
                   ? `/eval?game=${encodeURIComponent(game.slug)}`
-                  : `/challenge?game=${encodeURIComponent(game.slug)}`
-              }
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              {isEval ? '去评测 →' : '去挑战 →'}
-            </Link>
-            <Link
-              to={
-                isEval
-                  ? `/eval?game=${encodeURIComponent(game.slug)}`
-                  : `/leaderboard?game=${encodeURIComponent(game.slug)}`
+                  : `/leaderboard/${encodeURIComponent(game.slug)}`
               }
               className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background/40 px-3.5 py-2 text-sm font-medium hover:bg-accent"
             >
@@ -361,7 +367,7 @@ export function GameDetailPage() {
                 to={
                   isEval
                     ? `/eval?game=${encodeURIComponent(game.slug)}`
-                    : `/leaderboard?game=${encodeURIComponent(game.slug)}`
+                    : `/leaderboard/${encodeURIComponent(game.slug)}`
                 }
                 className="text-xs text-primary hover:opacity-80"
               >

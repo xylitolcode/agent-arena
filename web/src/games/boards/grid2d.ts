@@ -5,6 +5,19 @@ import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '..
 const TARGET_PX = 352
 const DEFAULT_SIZE = 16
 
+// 动作码 → 中文（网格类方向键；游戏招式文案属于渲染层）
+const GRID_ACTION_LABEL: Record<string, string> = {
+  N: '上',
+  S: '下',
+  E: '右',
+  W: '左',
+  UP: '上',
+  DOWN: '下',
+  LEFT: '左',
+  RIGHT: '右',
+  STAY: '过',
+}
+
 function hexToInt(hex: string | undefined, fallback: number): number {
   if (!hex) return fallback
   const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim())
@@ -128,4 +141,6 @@ export const grid2dBoard: BoardType = {
   createRenderer: () => new Grid2DRenderer(),
   frameFromLiveState,
   frameFromReplayTurn,
+  actionLabel: (a) => GRID_ACTION_LABEL[a] ?? a,
+  labels: { score: '得分' },
 }

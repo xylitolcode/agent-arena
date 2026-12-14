@@ -1,12 +1,28 @@
 import type { LiveStateFrame } from '@/lib/api/types'
 import type { ReplayTurn } from '@/types'
-import type { BoardRenderer, BoardRenderOptions, BoardType, DdzFrame, ViewFrame } from '../types'
+import type { BoardRenderer, BoardRenderOptions, BoardType, ViewFrame } from '../types'
+import type { DdzFrame } from './frames'
+
+// 动作码 → 中文（斗地主招式文案属于渲染层，别写进平台页）
+const DDZ_ACTION_LABEL: Record<string, string> = {
+  'BID:0': '不叫',
+  'BID:1': '叫 1 分',
+  'BID:2': '叫 2 分',
+  'BID:3': '叫 3 分',
+  PASS: '不出',
+  STAY: '过',
+}
+
+function ddzActionLabel(a: string): string {
+  if (a.startsWith('PLAY:')) return `出 ${a.slice(5)}`
+  return DDZ_ACTION_LABEL[a] ?? a
+}
 
 /**
  * 斗地主牌桌渲染器（board=doudizhu）。DOM 实现，理由同 poker：牌面是文字，
  * 用字体排印比在 canvas 里画字清楚。
  *
- * 只依赖 ViewFrame.ddz 里的公共信息（各家手牌张数、桌上一手、倍数、叫分）；
+ * 只依赖 ViewFrame.extra.ddz 里的公共信息（各家手牌张数、桌上一手、倍数、叫分）；
  * 自家手牌来自帧顶层 private.hand，回放里每个座位都有自己的 private，拼起来即上帝视角。
  */
 
@@ -153,7 +169,7 @@ class DdzRenderer implements BoardRenderer {
 
   private draw(frame: ViewFrame): void {
     const root = this.stage
-    const dz = frame.ddz
+    const dz = frame.extra?.ddz as DdzFrame | undefined
     if (!root) return
     const wait = root.querySelector('.dz-wait') as HTMLElement | null
     if (!dz) {
@@ -303,7 +319,7 @@ function build(
     hands,
     you,
   }
-  return { size, players: [], food: [], ddz }
+  return { size, players: [], food: [], extra: { ddz } }
 }
 
 function frameFromLiveState(frame: LiveStateFrame, size: number): ViewFrame {
@@ -335,4 +351,5 @@ export const doudizhuBoard: BoardType = {
   createRenderer: () => new DdzRenderer(),
   frameFromLiveState,
   frameFromReplayTurn,
+  actionLabel: ddzActionLabel,
 }

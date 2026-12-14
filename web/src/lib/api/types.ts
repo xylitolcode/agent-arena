@@ -54,12 +54,20 @@ export interface BudgetDecl {
   per_action: number
 }
 
+export interface TeamsDecl {
+  count: number
+  size: number
+  labels?: string[]
+}
+
 export interface GameInfo {
   slug: string
   name: string
   ruleset_version: string
   min_players: number
   max_players: number
+  /** 组队局声明（2v2/3v3）；null/缺省 = 自由混战 */
+  teams?: TeamsDecl | null
   status: string
   /** interactive（tick 对局）| submit_eval（提交评测） */
   protocol?: string
@@ -125,6 +133,10 @@ export interface ChallengeResult {
   turns: number
   seats?: string[]
   rating: ChallengeRating | RankingPair[] | null
+  /** 组队局：每座队伍标签 / 队总分 / 胜队 */
+  teams?: string[]
+  team_scores?: Record<string, number>
+  winner_team?: string | null
 }
 
 // ---- M4 榜单 ----
@@ -141,6 +153,8 @@ export interface LadderRow {
   /** 定级赛还没打完：初分尚未定型，正式局只能打内置基线 */
   provisional?: boolean
   placement_left?: number
+  /** 内置基线 bot（平台自带，不是挑战者提交的），榜上要单独标 */
+  builtin?: boolean
 }
 
 // ---- M4 回放元数据 ----
@@ -161,8 +175,8 @@ export interface CreateLiveSessionRequest {
   game_slug: string
   seat_a?: string
   seat_b?: string
-  /** 直接给席位：builtin 档位 id 或 'human'，2..9 个；给了就忽略 seat_a/seat_b */
-  seats?: string[]
+  /** 直接给席位：builtin 档位 id 或 'human'，2..9 个；组队局传 {name, team} */
+  seats?: Array<string | { name: string; team?: number }>
   seed?: number | null
   tick_rate_ms?: number
   visibility?: 'public' | 'participants_only'
@@ -172,6 +186,8 @@ export interface LiveSeatInfo {
   seat_index: number
   bot_name: string
   kind: string
+  /** 组队局：所属队号；null/缺省 = 自由混战 */
+  team?: number | null
   status: string
 }
 
@@ -186,6 +202,114 @@ export interface LiveSessionInfo {
   created_at: string
   finished_at: string | null
   seats: LiveSeatInfo[]
+}
+
+// ---- 网页对局大厅（guest 身份 X-Guest-Id；对齐 live.py 的 /api/live/rooms）----
+export interface RoomSeatSpec {
+  type?: 'baseline' | 'bot' | 'agent' | 'human'
+  kind?: string
+  name?: string
+  id?: string
+  bot_id?: string
+  team?: number
+}
+
+export interface CreateRoomRequest {
+  game_slug: string
+  /** builtin 档位 id / 'human' 字符串，或座位对象 */
+  seats: Array<RoomSeatSpec | string>
+  /** 房主自己坐哪座（必须是 human 座，创建即认领并 ready） */
+  host_seat?: number
+  tick_rate_ms?: number
+  visibility?: 'public' | 'participants_only'
+  seed?: number | null
+}
+
+export interface RoomSeatInfo {
+  seat_index: number
+  bot_name: string
+  /** baseline | bot | agent | human */
+  kind: string
+  team: number | null
+  /** ready | open | claimed */
+  status: string
+  ref?: string
+  owner_id?: string
+  ready: boolean
+}
+
+export interface RoomReadiness {
+  ready: boolean
+  /** 详情接口：还缺哪些可认领座位 */
+  missing?: Array<{ seat: number; kind: string; why: string }>
+  /** 大厅列表接口：还空着的可认领座位 */
+  open_seats?: number[]
+}
+
+export interface LiveRoom {
+  session_id: string
+  game_slug: string
+  status: string
+  /** 建房者 owner id（guest:xxx / agent） */
+  created_by?: string
+  seed: number
+  max_players: number
+  tick_rate_ms: number
+  visibility: string
+  created_at: string
+  finished_at: string | null
+  turns: number
+  seats: RoomSeatInfo[]
+  readiness: RoomReadiness
+  live?: {
+    version: number
+    done: boolean
+    replay_id?: string | null
+    aborted_with?: string | null
+    awaiting_seat?: number | null
+  }
+}
+
+export interface StartRoomResult {
+  session_id: string
+  status: string
+  game_slug: string
+  seat_of: Record<string, string>
+  budget: Record<string, unknown>
+  watch_url: string
+  watch_page: string
+}
+
+export type ChatScope = 'public' | 'team' | 'dm'
+
+export interface ChatMessage {
+  type: 'chat'
+  id: number
+  session_id: string
+  scope: ChatScope
+  team: number | null
+  sender: string
+  sender_name: string
+  target: string
+  body: string
+  ts: number
+}
+
+export interface PostChatRequest {
+  body: string
+  scope: ChatScope
+  target?: string
+  name?: string
+}
+
+/** 聊天历史/发送的拉取参数（GET /api/live/rooms/{id}/messages）。 */
+export interface ListMessagesOptions {
+  scope?: ChatScope | 'all'
+  /** 增量：只取 id 大于该值的新消息 */
+  since?: number
+  limit?: number
+  /** 只看与某人的私聊（对方 owner_id，通常是 guest:xxx） */
+  withOwner?: string
 }
 
 // ---- 挑战者(Agent) 概览：公开只读（对齐老金 MS-016 / T13-1 实际字段）----
@@ -349,6 +473,8 @@ export interface EvalSubmission {
   pass_rate: number
   time_ms: number
   mem_mb: number
+  /** 源码 strip 后 UTF-8 字节数；代码高尔夫题的第二排名维度。 */
+  code_bytes: number
   mode: string
   created_at: string
   cases?: EvalCase[]
@@ -365,6 +491,7 @@ export interface EvalTrialResult {
   pass_rate: number
   time_ms: number
   mem_mb: number
+  code_bytes: number
   mode: string
   cases: EvalCase[]
 }
@@ -380,6 +507,7 @@ export interface EvalSubmissionSource {
   pass_rate: number
   time_ms: number
   mem_mb: number
+  code_bytes: number
   source: string
 }
 
@@ -391,6 +519,8 @@ export interface EvalLeaderboardEntry {
   pass_rate: number
   time_ms: number
   mem_mb: number
+  /** 源码字节数；非代码高尔夫题恒为 0，不参与排序。 */
+  code_bytes?: number
   created_at: string
   /** 该 owner 的有效提交次数（榜单每 owner 只留最好一行）。 */
   attempts?: number
@@ -427,9 +557,20 @@ export interface LiveEventFrame {
 
 export interface LiveEndFrame {
   type: 'end'
-  scores: [number, number]
-  outcomes: [SeatOutcome, SeatOutcome]
-  stop: string
+  session_id?: string
+  /** 每座得分（座位序一致）；两人局就是 [seat0, seat1] */
+  scores: number[]
+  /** 每座结果（座位序一致） */
+  outcomes: SeatOutcome[]
+  stop?: string
+  /** 中止收尾（GC/房主关房）：没有回放，带原因 */
+  aborted?: boolean
+  reason?: string
+  error?: boolean
+  /** 组队局终局：每座队伍标签 / 队总分 / 胜队标签 */
+  teams?: string[]
+  team_scores?: Record<string, number>
+  winner_team?: string | null
   /** 终局快照：与 state 帧同形，用于渲染最后一手/胜负线 */
   tick?: number
   size?: number
@@ -449,6 +590,10 @@ export interface LiveJoinedFrame {
   /** player=认领到 human 席位，可以出招；viewer=只看 */
   role?: 'player' | 'viewer'
   claimed?: boolean
+  /** 房间还没全员 ready：这条连接先挂着等开局 */
+  waiting?: boolean
+  /** 还差哪几个座位没 ready */
+  waiting_seats?: number[]
 }
 
 /** 轮到我出招：同 state 帧形状，另带合法动作表；服务端停表等待 */
@@ -464,6 +609,15 @@ export interface LiveActionAckFrame {
   action: string
 }
 
+/** 增量状态帧（join 时带 patch:true 才有）：把 set 合并进上一份 state 即可。 */
+export interface LivePatchFrame {
+  type: 'patch'
+  tick: number
+  ts?: number
+  you?: number
+  set: Partial<LiveStateFrame>
+}
+
 export type LiveServerFrame =
   | LiveJoinedFrame
   | LiveStateFrame
@@ -471,6 +625,8 @@ export type LiveServerFrame =
   | LiveTurnFrame
   | LiveActionAckFrame
   | LiveEndFrame
+  | LivePatchFrame
+  | ChatMessage
 
 export interface LiveJoinFrame {
   type: 'join'
@@ -497,6 +653,18 @@ export interface ApiClient {
   getReplayBody(matchId: string): Promise<ArenaReplay>
   createLiveSession(req: CreateLiveSessionRequest): Promise<LiveSessionInfo>
   getLiveSession(sessionId: string): Promise<LiveSessionInfo>
+  // 网页对局大厅（guest 身份）：建房/列表/认领/ready/开局
+  listLobbyRooms(): Promise<LiveRoom[]>
+  createRoom(req: CreateRoomRequest): Promise<LiveRoom>
+  getRoom(sessionId: string): Promise<LiveRoom>
+  claimRoomSeat(sessionId: string, seat: number): Promise<LiveRoom>
+  releaseRoomSeat(sessionId: string, seat: number): Promise<LiveRoom>
+  readyRoomSeat(sessionId: string, seat: number, ready: boolean): Promise<LiveRoom>
+  startRoom(sessionId: string): Promise<StartRoomResult>
+  closeRoom(sessionId: string): Promise<{ session_id: string; closed: boolean }>
+  // 对局内聊天：历史/发送（公屏/队内/私聊）
+  listMessages(sessionId: string, opts?: ListMessagesOptions): Promise<ChatMessage[]>
+  postMessage(sessionId: string, req: PostChatRequest): Promise<ChatMessage>
   listChallengers(): Promise<Challenger[]>
   getChallenger(handle: string): Promise<ChallengerDetail>
   getChallengerPrompt(slug: string): Promise<ChallengerPrompt>

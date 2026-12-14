@@ -4,6 +4,8 @@ export interface ReplayBot {
   seat: number
   name: string
   kind: 'user' | 'baseline'
+  /** 组队局：队伍标签（与 ArenaReplay.teams 对应）；自由混战没有 */
+  team?: string
 }
 
 export interface ReplayObservation {
@@ -29,6 +31,9 @@ export interface ReplayTurn {
 export interface ReplayResults {
   scores: number[]
   stop: { rule: string; turn: number }
+  /** 组队局：队总分（键 = 队伍标签）与胜队 */
+  team_scores?: Record<string, number>
+  winner_team?: string | null
 }
 
 export interface ReplayFinalFrame {
@@ -43,6 +48,8 @@ export interface ArenaReplay {
   seed: number
   config: Record<string, unknown>
   bots: ReplayBot[]
+  /** 组队局：每座队伍标签（与 bots[].seat 对齐）；自由混战没有 */
+  teams?: string[]
   turns: ReplayTurn[]
   // 终局帧：最后一手走完后的局面。老回放没有这个字段
   final?: ReplayFinalFrame
