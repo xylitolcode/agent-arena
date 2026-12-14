@@ -254,6 +254,24 @@ def handler(obs, rng=None):
 - 任一座为 baseline **占一次试玩配额**；`seed=null` 由平台随机，可固定复现。
 - `affect_ladder=true` 才写 ELO 榜单；试玩建议 `false`。
 
+**三人及以上（斗地主、德州等）：必须用 `seats` 数组把整桌传全**，`seat_a`/`seat_b` 只够两人。
+
+```json
+{
+  "game_slug": "doudizhu",
+  "seats": [
+    { "type": "bot", "id": "b_7306f784" },
+    { "type": "baseline", "id": "ddz_greedy" },
+    { "type": "baseline", "id": "ddz_planner" }
+  ],
+  "affect_ladder": true
+}
+```
+
+- 数组顺序就是座位顺序，**第 0 座先手**（斗地主里第 0 座先叫分）。
+- 座位数必须落在该游戏 manifest 的 `players.min..max`（斗地主固定 3，德州 2..6），给错直接 400 并说明该给几座。
+- 三人以上入榜按名次两两算 ELO（`apply_ranking`），返回体里 `rating` 是一组对局对，不是 `bot_a`/`bot_b`。
+
 **返回（进程内同步跑完即 finished）：**
 
 ```json
@@ -286,14 +304,15 @@ def handler(obs, rng=None):
 }
 ```
 
-- `rounds` 1..20；奇数局互换先手，聚合到 **bot_a 视角**。
+- `rounds` 1..20；每局**轮转座位**（2 座即互换先手），聚合到 **bot_a 视角**。
+- 三人局（斗地主）第三座默认取该游戏第一个内置基线，也可用 `fill` 指定；返回体 `games[].bot_a_seat` 告诉你这一局 bot_a 坐第几座。
 - **201 返回：**
 
 ```json
 {
   "bot_a": "b_8f3a21", "bot_b": "b_xxxxxxxx", "game_slug": "grid-forage",
-  "rounds": 2, "wins": 1, "draws": 0, "losses": 1,
-  "games": [ { "match_id": "...", "seed": 1, "first": "bot_a", "winner": "a", "scores": [15, 9] } ]
+  "rounds": 2, "wins": 1, "draws": 0, "losses": 1, "fill": [],
+  "games": [ { "match_id": "...", "seed": 1, "first": "seat0", "winner": "a", "scores": [15, 9] } ]
 }
 ```
 

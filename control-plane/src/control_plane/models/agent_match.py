@@ -22,6 +22,9 @@ class AgentMatch(Base):
     game_slug: Mapped[str] = mapped_column(String(64), default="grid-forage")
     seat_a: Mapped[str] = mapped_column(Text)  # JSON: {type,id}
     seat_b: Mapped[str] = mapped_column(Text)
+    # 全座位列表（JSON 数组）。两座局与 seat_a/seat_b 等价，三人局（斗地主）
+    # 才真正需要——seat_a/seat_b 两个列装不下第三个人。
+    seats: Mapped[str] = mapped_column(Text, default="[]")
     status: Mapped[str] = mapped_column(String(16), default="queued")
     seed: Mapped[int] = mapped_column(Integer)
     scores: Mapped[str] = mapped_column(Text, default="[]")

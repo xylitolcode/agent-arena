@@ -6,6 +6,7 @@ P1 进程内版：exec 源码到独立命名空间取 `handler(obs, rng)->{actio
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 
 from sqlalchemy import select
@@ -18,6 +19,8 @@ from . import agent_budget
 
 # 进程内 handler 注册表：bot_id -> callable(obs, rng) -> dict
 _handlers: dict[str, callable] = {}
+# 懒重建用：进程重启后内存表是空的，但源码在库里，按需重编译一次
+_rebuild_lock = threading.Lock()
 
 
 def submit_bot(game_slug: str, name: str, source: str,
@@ -83,7 +86,31 @@ def get_bot(bot_id: str, owner_id: str = "local") -> dict | None:
 
 
 def get_handler(bot_id: str) -> callable | None:
-    return _handlers.get(bot_id)
+    """取 handler；进程重启后缓存是空的，就按库里存的源码重建一次。
+
+    这条不是优化：以前 handler 只在 submit 时进内存，服务一重启所有已建好的
+    bot 全变砖，agent 提交成功却打不了榜。源码本来就落库了（AgentBot.source），
+    重建成本是一次 exec，没必要让挑战者为此重提交。
+    """
+    handler = _handlers.get(bot_id)
+    if handler is not None:
+        return handler
+    with _rebuild_lock:
+        handler = _handlers.get(bot_id)
+        if handler is not None:
+            return handler
+        with SessionLocal() as session:
+            bot = session.execute(
+                select(AgentBot).where(AgentBot.bot_id == bot_id)
+            ).scalar_one_or_none()
+            if bot is None or bot.build_status != "built" or not (bot.source or "").strip():
+                return None
+            source, entrypoint = bot.source, bot.entrypoint or "bot.py"
+        result = build.build(source, entrypoint=entrypoint)
+        if result.handler is None:
+            return None
+        _handlers[bot_id] = result.handler
+        return result.handler
 
 
 def retire_bot(bot_id: str, owner_id: str = "local") -> dict:

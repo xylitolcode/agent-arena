@@ -17,6 +17,8 @@ export interface ChallengeRequest {
   opponent?: string
   affect_ladder?: boolean
   game_slug?: string
+  /** 多人局其余座位（内置档位名，第一个是 opponent）；不传则用 opponent 补齐 */
+  seats?: string[]
 }
 
 // 目录枚举：游戏（GET /api/games，MS-017 插件清单驱动）
@@ -85,15 +87,24 @@ export interface ChallengeRating {
   bot_b: RatingEntry
 }
 
+/** 三人及以上：按名次两两算，每一对一条 */
+export interface RankingPair {
+  ladder: string
+  game_slug: string
+  bot_a: RatingEntry
+  bot_b: RatingEntry
+}
+
 export interface ChallengeResult {
   match_id: string
   seed: number
   affect_ladder: boolean
-  scores: [number, number]
-  outcomes: [SeatOutcome, SeatOutcome]
+  scores: number[]
+  outcomes: SeatOutcome[]
   replay_key: string
   turns: number
-  rating: ChallengeRating | null
+  seats?: string[]
+  rating: ChallengeRating | RankingPair[] | null
 }
 
 // ---- M4 榜单 ----

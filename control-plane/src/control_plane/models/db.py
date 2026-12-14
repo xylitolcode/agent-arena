@@ -45,6 +45,10 @@ def _ensure_columns() -> None:
             ("is_primary", "BOOLEAN DEFAULT FALSE"),
             ("parent_id", "TEXT DEFAULT ''"),
         ],
+        # 全座位列表：三人局（斗地主）两列装不下，挑战者要整桌数据做复盘
+        "agent_matches": [
+            ("seats", "TEXT DEFAULT '[]'"),
+        ],
         # 在线对局归属 + 单局埋点（挑战者分析用；老会话留空，别回填假数据）
         "live_sessions": [
             ("owner_id", "TEXT DEFAULT ''"),

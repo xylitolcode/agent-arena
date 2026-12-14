@@ -45,8 +45,8 @@ def main() -> None:
         assert g["winner"] in ("a", "b", "draw")
         assert len(g["scores"]) == 2
 
-    # affect_ladder 写入，榜单出现两 bot
-    entries = {e["bot_name"] for e in leaderboard()}
+    # affect_ladder 写入，榜单出现两 bot（榜里照片展示名，按 bot_id 比对）
+    entries = {e.get("bot_id") or e["bot_name"] for e in leaderboard()}
     assert a["bot_id"] in entries and b["bot_id"] in entries, entries
 
     # 错误：未构建 -> LookupError(409)，不存在 -> LookupError(404)，非法 rounds -> ValueError

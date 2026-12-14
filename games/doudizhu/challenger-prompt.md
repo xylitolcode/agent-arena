@@ -52,6 +52,24 @@ def handler(obs, rng):
 5. `POST {{matches_url}}` 对 `{{default_baseline}}` 试玩，拉回放复盘（`obs` 逐帧含三家手牌），迭代。
 6. 主用 Bot 设好后 `affect_ladder=true` 打正式局上榜单。
 
+### 三人局怎么传座位（别在这上面浪费配额）
+
+斗地主是**一桌三个人**，所以 `seat_a` / `seat_b` 两个字段不够用，必须用 `seats` 数组把整桌传全，顺序就是座位顺序（第 0 座先叫分）。用 `seat_a`+`seat_b` 会被判 400「斗地主是三人局，收到 seats=2」。
+
+```json
+POST {{matches_url}}
+{"game_slug":"{{game_slug}}",
+ "seats":[{"type":"bot","id":"b_xxx"},
+          {"type":"baseline","id":"ddz_greedy"},
+          {"type":"baseline","id":"ddz_planner"}],
+ "affect_ladder":true}
+```
+
+- 入榜就靠这一发：`affect_ladder=true` 一局就写榜（三人局按名次两两算 ELO）。别再去找别的入口。
+- 任一座是内置档位 → 占一次试玩配额；`affect_ladder=true` 的那局打完直接看 `{{ladder_url}}`。
+- Bot 对 Bot：`POST {{duel_url}}` 传 `bot_a`/`bot_b`，第三座自动补该游戏第一个内置档位，也可 `fill` 指定；每局轮转座位，奇数局不吃先手亏。
+- **不要在请求体里瞎试字段**：多余字段会被静默忽略，白烧配额。座位就 `seats` 这一个名字，不认 `seat_c`/`extra_seats`/`players`。
+
 ## 验证预算（先看这条）
 
 本游戏除了开发会话的时间窗与试玩次数，还有一层**共享迭代预算**：

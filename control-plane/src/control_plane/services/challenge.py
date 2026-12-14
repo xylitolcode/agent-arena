@@ -14,7 +14,7 @@ from baseline_bots import BOTS
 
 from ..plugins import registry
 from ..plugins.kernel_loader import load_builtin_handler, load_game
-from .ladder import apply_result
+from .ladder import apply_ranking, apply_result
 from .anticheat import scan_records
 from .replay_store import record_replay
 
@@ -38,23 +38,45 @@ def _seat(game_slug: str, name: str, kind: str) -> Seat:
     return Seat(InProcessBotClient(_handler(game_slug, name)), name=name, kind=kind)
 
 
+def _players(game_slug: str) -> tuple[int, int]:
+    m = registry.get_manifest(game_slug)
+    return (m.backend.players.min, m.backend.players.max) if m else (2, 2)
+
+
 def challenge(baseline: str, opponent: str = "tier0_random",
               affect_ladder: bool = False, seed: int | None = None,
-              game_slug: str = "grid-forage") -> dict:
+              game_slug: str = "grid-forage",
+              seats: list[str] | None = None) -> dict:
+    """baseline 坐 0 号位，seats 里依次是其余座位的人（内置档位名）。
+
+    三人局（斗地主）前端只给 baseline + opponent 时会用 opponent 把桌补齐，
+    同时也接受显式 seats 指定每人。
+    """
     if registry.get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
-    _handler(game_slug, baseline)
-    _handler(game_slug, opponent)
+    pmin, pmax = _players(game_slug)
+
+    names = [baseline] + [n for n in (seats or []) if n]
+    if len(names) < 2:
+        names.append(opponent)
+    while len(names) < pmin:
+        names.append(opponent)
+    if not pmin <= len(names) <= pmax:
+        raise ValueError(
+            f"{game_slug} 需要 {pmin}..{pmax} 座，收到 {len(names)} 座"
+            + ("；多人局用 seats=[...] 指定其余座位" if pmin == pmax else "")
+        )
+    for n in names:
+        _handler(game_slug, n)
 
     seed = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
     match_id = uuid.uuid4().hex[:12]
 
     game, config = load_game(game_slug)
-    seats = [
-        _seat(game_slug, baseline, "user"),
-        _seat(game_slug, opponent, "baseline"),
+    seats_objs = [
+        _seat(game_slug, n, "user" if i == 0 else "baseline") for i, n in enumerate(names)
     ]
-    result = run_match(game, seed, config, seats, deadline_ms=50)
+    result = run_match(game, seed, config, seats_objs, deadline_ms=50)
 
     os.makedirs(MATCH_DIR, exist_ok=True)
     replay_key = f"matches/{match_id}.json"
@@ -63,20 +85,24 @@ def challenge(baseline: str, opponent: str = "tier0_random",
     # 反作弊检测：扫描非法动作/非法率，越阈自动落 pending flag
     scan_records(match_id, result.replay["turns"])
 
-    # 由比分推 seat0(baseline) 得分：胜1 / 平0.5 / 负0
-    s0, s1 = result.result["scores"]
-    score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
-
+    scores = result.result["scores"]
     rating = None
     if affect_ladder:
-        rating = apply_result(baseline, opponent, score_a, game_slug=game_slug)
+        if len(scores) == 2:
+            s0, s1 = scores
+            score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
+            rating = apply_result(names[0], names[1], score_a, game_slug=game_slug)
+        else:
+            # 多人局：按名次两两算 ELO，返回每个座位的变动
+            rating = apply_ranking(names, scores, game_slug)
 
     return {
         "match_id": match_id,
         "seed": seed,
         "game_slug": game_slug,
         "affect_ladder": affect_ladder,
-        "scores": result.result["scores"],
+        "seats": names,
+        "scores": scores,
         "outcomes": result.outcomes,
         "replay_key": replay_key,
         "turns": len(result.replay["turns"]),

@@ -72,8 +72,10 @@ class UpdateBotRequest(BaseModel):
 
 class CreateMatchRequest(BaseModel):
     game_slug: str = "grid-forage"
-    seat_a: SeatSpec
-    seat_b: SeatSpec
+    # seats 是唯一正确的多人入口：三人局（斗地主）就传三座，顺序即座位顺序（第一个先手）。
+    seats: list[SeatSpec] | None = None
+    seat_a: SeatSpec | None = None
+    seat_b: SeatSpec | None = None
     seed: int | None = None
     affect_ladder: bool = False
 
@@ -85,6 +87,8 @@ class DuelRequest(BaseModel):
     rounds: int = 2
     seed: int | None = None
     affect_ladder: bool = False
+    # 多人局缺的座位用它补（内置基线 id），不传则取该游戏第一个内置基线
+    fill: str | None = None
 
 
 class SessionRequest(BaseModel):
@@ -281,8 +285,9 @@ def update_bot(bot_id: str, req: UpdateBotRequest, owner: str = Depends(current_
 def create_match(req: CreateMatchRequest, owner: str = Depends(current_owner)) -> dict:
     try:
         return _attach_budget(owner, agent_match.create_match(
-            seat_a=req.seat_a.model_dump(),
-            seat_b=req.seat_b.model_dump(),
+            seats=[s.model_dump() for s in req.seats] if req.seats else None,
+            seat_a=req.seat_a.model_dump() if req.seat_a else None,
+            seat_b=req.seat_b.model_dump() if req.seat_b else None,
             game_slug=req.game_slug,
             seed=req.seed,
             affect_ladder=req.affect_ladder,
@@ -304,7 +309,7 @@ def post_duel(req: DuelRequest, owner: str = Depends(current_owner)) -> dict:
         return _attach_budget(owner, agent_match.duel(
             bot_a=req.bot_a, bot_b=req.bot_b, rounds=req.rounds,
             game_slug=req.game_slug, seed=req.seed,
-            affect_ladder=req.affect_ladder, owner_id=owner,
+            affect_ladder=req.affect_ladder, owner_id=owner, fill=req.fill,
         ))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

@@ -21,7 +21,7 @@ from ..models.db import SessionLocal
 from .agent_bot import get_bot, get_handler
 from .catalog import get_game
 from . import agent_budget
-from .ladder import apply_result
+from .ladder import apply_ranking, apply_result
 from .anticheat import scan_records
 from .replay_store import record_replay
 
@@ -61,13 +61,38 @@ def _resolve_seat(spec: dict, owner: str, game_slug: str | None = None) -> Seat:
     raise ValueError(f"非法对手类型: {stype}")
 
 
-def _play_one(seat_a: dict, seat_b: dict, seed: int, game_slug: str,
+def _required_players(game_slug: str) -> tuple[int, int]:
+    """manifest 声明的座位范围；拿不到就给 (2, 2)，别把老游戏放坏。"""
+    m = registry.get_manifest(game_slug)
+    if m is None:
+        return 2, 2
+    return m.backend.players.min, m.backend.players.max
+
+
+def _check_seats(n: int, game_slug: str) -> None:
+    pmin, pmax = _required_players(game_slug)
+    if not pmin <= n <= pmax:
+        hint = ""
+        if pmin == pmax:
+            hint = f"；这是一桌 {pmin} 人局，用 seats=[...] 把整桌传全（seat_a/seat_b 只够两人）"
+        raise ValueError(f"{game_slug} 需要 {pmin}..{pmax} 座，收到 {n} 座{hint}")
+
+
+def _fan_out(specs: list[dict]) -> tuple[list[dict], str | None]:
+    """归一化座位列表：优先 seats，退回 seat_a/seat_b。"""
+    if specs:
+        return [dict(s) for s in specs], None
+    return [], "要么给 seats 数组，要么给 seat_a + seat_b"
+
+
+def _play_one(specs: list[dict], seed: int, game_slug: str,
               owner: str, affect_ladder: bool) -> dict:
-    """跑一局并落库，返回归一化到 seat_a 视角的结果（含 winner: a|b|draw）。"""
+    """跑一局并落库。2 座返回 a/b/draw，3 座以上返回 winner_seat。"""
     if get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
+    _check_seats(len(specs), game_slug)
 
-    seats = [_resolve_seat(seat_a, owner, game_slug), _resolve_seat(seat_b, owner, game_slug)]
+    seats = [_resolve_seat(s, owner, game_slug) for s in specs]
     game, cfg = load_game(game_slug)
     result = run_match(game, seed, cfg, seats, deadline_ms=50)
 
@@ -78,24 +103,35 @@ def _play_one(seat_a: dict, seat_b: dict, seed: int, game_slug: str,
     record_replay(match_id, seed, result.replay, replay_key)
     scan_records(match_id, result.replay["turns"])
 
-    s0, s1 = result.result["scores"]
-    score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
-    winner = "a" if s0 > s1 else ("b" if s1 > s0 else "draw")
-
+    scores = [float(s) for s in result.result["scores"]]
+    names = [s.name for s in seats]
+    winner = None
+    winner_seat = None
     rating = None
-    if affect_ladder:
-        rating = apply_result(seats[0].name, seats[1].name, score_a, game_slug=game_slug)
+
+    if len(scores) == 2:
+        s0, s1 = scores
+        score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
+        winner = "a" if s0 > s1 else ("b" if s1 > s0 else "draw")
+        if affect_ladder:
+            rating = apply_result(names[0], names[1], score_a, game_slug=game_slug)
+    else:
+        winner_seat = max(range(len(scores)), key=lambda i: scores[i])
+        if affect_ladder:
+            # 多人局按名次两两算，别拿"第一 vs 其余"糊一个假胜负
+            rating = apply_ranking(names, scores, game_slug)
 
     with SessionLocal() as session:
         row = AgentMatch(
             match_id=match_id,
             owner_id=owner,
             game_slug=game_slug,
-            seat_a=json.dumps(seat_a),
-            seat_b=json.dumps(seat_b),
+            seat_a=json.dumps(specs[0]),
+            seat_b=json.dumps(specs[1]) if len(specs) > 1 else "{}",
+            seats=json.dumps(specs),
             status="finished",
             seed=seed,
-            scores=json.dumps(result.result["scores"]),
+            scores=json.dumps(scores),
             outcomes=json.dumps(result.outcomes),
             turns=len(result.replay["turns"]),
             rating=json.dumps(rating) if rating else None,
@@ -106,46 +142,94 @@ def _play_one(seat_a: dict, seat_b: dict, seed: int, game_slug: str,
 
     return {
         "match_id": match_id,
+        "game_slug": game_slug,
+        "status": "finished",
         "seed": seed,
-        "scores": result.result["scores"],
+        "seat_a": specs[0],
+        "seat_b": specs[1] if len(specs) > 1 else {},
+        "scores": scores,
         "outcomes": result.outcomes,
+        "turns": len(result.replay["turns"]),
         "winner": winner,
+        "winner_seat": winner_seat,
+        "seats": specs,
         "rating": rating,
     }
 
 
+def _fill_specs(specs: list[dict], game_slug: str, fill: str | None) -> list[dict]:
+    """把座位补到 manifest 的最小人数：不够就用 fill（默认该游戏第一个内置基线）。"""
+    pmin, _pmax = _required_players(game_slug)
+    out = list(specs)
+    if len(out) >= pmin:
+        return out
+    filler = fill
+    if not filler:
+        m = registry.get_manifest(game_slug)
+        bins = (m.backend.builtins or []) if m else []
+        pick = next((b for b in bins if getattr(b, "is_default", False)), bins[0] if bins else None)
+        filler = pick.id if pick else None
+        if filler is None:
+            raise ValueError(f"{game_slug} 是 {pmin} 人局，缺的座位请用 fill 指定内置基线")
+    while len(out) < pmin:
+        out.append({"type": "baseline", "id": filler})
+    return out
+
+
 def duel(bot_a: str, bot_b: str, rounds: int = 2, game_slug: str = "grid-forage",
          seed: int | None = None, affect_ladder: bool = False,
-         owner_id: str = "local") -> dict:
-    """两 built bot 互打 N 局，奇数局互换先手，聚合到 bot_a 视角 w/d/l。"""
+         owner_id: str = "local", fill: str | None = None) -> dict:
+    """两 built bot 互打 N 局，每局轮转座位（先手公平），聚合到 bot_a 视角 w/d/l。
+
+    三人局（斗地主）里第三个座位由 fill 指定，默认该游戏第一个内置基线。
+    """
     if rounds < 1 or rounds > 20:
         raise ValueError("rounds 需在 1..20")
     agent_budget.check_time(owner_id)
     base = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
 
+    core = _fill_specs(
+        [{"type": "bot", "id": bot_a}, {"type": "bot", "id": bot_b}], game_slug, fill
+    )
+    n = len(core)
+
     games = []
     w = d = l = 0
     for i in range(rounds):
-        sa = {"type": "bot", "id": bot_a}
-        sb = {"type": "bot", "id": bot_b}
-        swapped = i % 2 == 1
-        if swapped:
-            sa, sb = sb, sa  # 互换先手
-        r = _play_one(sa, sb, base + i, game_slug, owner_id, affect_ladder)
-        # 归一到原始 bot_a 视角：互换局 seat_a 实为 bot_b
-        norm = {"a": "b", "b": "a", "draw": "draw"}[r["winner"]] if swapped else r["winner"]
+        shift = i % n            # 轮转座位，谁先手都不吃亏
+        specs = core[shift:] + core[:shift]
+        a_pos = shift            # bot_a 转到了第几座
+        r = _play_one(specs, base + i, game_slug, owner_id, affect_ladder)
+        if n == 2:
+            # 2 座沿用 a/b 归一：shift=1 时 seat_a 实为 bot_b
+            norm = {"a": "b", "b": "a", "draw": "draw"}[r["winner"]] if shift else r["winner"]
+        else:
+            others = [j for j in range(n) if j != a_pos]
+            if a_pos == r["winner_seat"]:
+                norm = "a"
+            elif r["scores"][a_pos] == max(r["scores"][j] for j in others):
+                norm = "draw" if r["scores"][a_pos] == r["scores"][r["winner_seat"]] else "b"
+            else:
+                norm = "b"
         if norm == "a":
             w += 1
         elif norm == "draw":
             d += 1
         else:
             l += 1
+        if n == 2:
+            first = "bot_b" if shift else "bot_a"
+        else:
+            first = f"seat{a_pos}"
         games.append({
             "match_id": r["match_id"],
             "seed": r["seed"],
-            "first": "bot_b" if swapped else "bot_a",
+            "first": first,
+            "bot_a_seat": a_pos,
             "winner": norm,
+            "winner_seat": r["winner_seat"],
             "scores": r["scores"],
+            "seats": r["seats"],
         })
 
     return {
@@ -156,59 +240,32 @@ def duel(bot_a: str, bot_b: str, rounds: int = 2, game_slug: str = "grid-forage"
         "wins": w,
         "draws": d,
         "losses": l,
+        "fill": [s.get("id") for s in core[2:]],
         "games": games,
     }
 
 
-def create_match(seat_a: dict, seat_b: dict, game_slug: str = "grid-forage",
+def create_match(seats: list[dict] | None = None, game_slug: str = "grid-forage",
+                 seat_a: dict | None = None, seat_b: dict | None = None,
                  seed: int | None = None, affect_ladder: bool = False,
                  owner_id: str = "local") -> dict:
     if get_game(game_slug) is None:
         raise ValueError(f"未知游戏: {game_slug}")
 
+    specs = [dict(s) for s in seats] if seats else []
+    if not specs:
+        if not seat_a or not seat_b:
+            raise ValueError("要么给 seats 数组，要么给 seat_a + seat_b")
+        specs = [seat_a, seat_b]
+    _check_seats(len(specs), game_slug)
+
     agent_budget.check_time(owner_id)
     # 对内置基线的试玩占配额；bot-vs-bot 不占
-    if seat_a.get("type") == "baseline" or seat_b.get("type") == "baseline":
+    if any(s.get("type") == "baseline" for s in specs):
         agent_budget.consume_trial(owner_id)
 
     seed = seed if seed is not None else uuid.uuid4().int & 0x7FFFFFFF
-    match_id = uuid.uuid4().hex[:12]
-
-    seats = [_resolve_seat(seat_a, owner_id, game_slug), _resolve_seat(seat_b, owner_id, game_slug)]
-    game, cfg = load_game(game_slug)
-    result = run_match(game, seed, cfg, seats, deadline_ms=50)
-
-    os.makedirs(MATCH_DIR, exist_ok=True)
-    replay_key = f"matches/{match_id}.json"
-    write_replay(result.replay, os.path.join(MATCH_DIR, f"{match_id}.json"))
-    record_replay(match_id, seed, result.replay, replay_key)
-    scan_records(match_id, result.replay["turns"])
-
-    s0, s1 = result.result["scores"]
-    score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
-
-    rating = None
-    if affect_ladder:
-        rating = apply_result(seats[0].name, seats[1].name, score_a, game_slug=game_slug)
-
-    with SessionLocal() as session:
-        row = AgentMatch(
-            match_id=match_id,
-            owner_id=owner_id,
-            game_slug=game_slug,
-            seat_a=json.dumps(seat_a),
-            seat_b=json.dumps(seat_b),
-            status="finished",
-            seed=seed,
-            scores=json.dumps(result.result["scores"]),
-            outcomes=json.dumps(result.outcomes),
-            turns=len(result.replay["turns"]),
-            rating=json.dumps(rating) if rating else None,
-            finished_at=datetime.now(timezone.utc),
-        )
-        session.add(row)
-        session.commit()
-        return _dump(row)
+    return _play_one(specs, seed, game_slug, owner_id, affect_ladder)
 
 
 def get_match(match_id: str, owner_id: str = "local") -> dict | None:
@@ -232,13 +289,17 @@ def list_matches(owner_id: str = "local", status: str | None = None) -> list[dic
 
 
 def _dump(row: AgentMatch) -> dict:
+    seat_a = json.loads(row.seat_a)
+    seat_b = json.loads(row.seat_b) if row.seat_b else {}
+    stored = json.loads(row.seats) if getattr(row, "seats", None) else []
     return {
         "match_id": row.match_id,
         "game_slug": row.game_slug,
         "status": row.status,
         "seed": row.seed,
-        "seat_a": json.loads(row.seat_a),
-        "seat_b": json.loads(row.seat_b),
+        "seat_a": seat_a,
+        "seat_b": seat_b,
+        "seats": stored or ([seat_a, seat_b] if seat_b else [seat_a]),
         "scores": json.loads(row.scores),
         "outcomes": json.loads(row.outcomes),
         "turns": row.turns,

@@ -134,6 +134,8 @@ def apply_ranking(seat_names: list[str], scores: list[float], game_slug: str) ->
     out = []
     for i in range(len(seat_names)):
         for j in range(i + 1, len(seat_names)):
+            if seat_names[i] == seat_names[j]:
+                continue  # 同一实体占两座（比如两个同名基线）：打自己不计分
             si, sj = scores[i], scores[j]
             s = 1.0 if si > sj else (0.5 if si == sj else 0.0)
             out.append(apply_result(seat_names[i], seat_names[j], s, game_slug=game_slug))

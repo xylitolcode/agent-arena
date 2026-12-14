@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { getApi } from '@/lib/api'
-import type { ChallengeResult, GameInfo, Opponent } from '@/lib/api'
+import type { ChallengeRating, ChallengeResult, GameInfo, Opponent } from '@/lib/api'
 import { friendlyBotName, outcomeLabel } from '@/lib/labels'
 
 export function ChallengePage() {
@@ -12,6 +12,8 @@ export function ChallengePage() {
   const [opponents, setOpponents] = useState<Opponent[]>([])
   const [baseline, setBaseline] = useState('')
   const [opponent, setOpponent] = useState('')
+  // 多人局（斗地主三人）：baseline 之外还要 min_players-1 个对手，第一个是 opponent
+  const [extras, setExtras] = useState<string[]>([])
   const [affectLadder, setAffectLadder] = useState(false)
   const [loadingOpp, setLoadingOpp] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -54,6 +56,7 @@ export function ChallengePage() {
         const def = ops.find((o) => o.is_default) ?? ops[0]
         setBaseline(def?.name ?? '')
         setOpponent(def?.name ?? '')
+        setExtras([])
       })
       .catch((e: unknown) => {
         if (alive) setError(e instanceof Error ? e.message : '对手列表加载失败')
@@ -66,10 +69,20 @@ export function ChallengePage() {
     }
   }, [slug])
 
+  const seatsNeeded = useMemo(() => {
+    const g = games.find((x) => x.slug === slug)
+    const n = g?.min_players ?? 2
+    return Math.max(2, Math.min(n, g?.max_players ?? n))
+  }, [games, slug])
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     if (!baseline || !opponent) {
       setError('请选择我方档位与对手')
+      return
+    }
+    if (seatsNeeded > 2 && extras.some((x) => !x)) {
+      setError(`这桌需要 ${seatsNeeded} 人，请把其余座位选全`)
       return
     }
     setSubmitting(true)
@@ -81,6 +94,7 @@ export function ChallengePage() {
         opponent,
         affect_ladder: affectLadder,
         game_slug: slug,
+        seats: seatsNeeded > 2 ? [opponent, ...extras] : undefined,
       })
       setResult(res)
     } catch (err: unknown) {
@@ -91,6 +105,17 @@ export function ChallengePage() {
   }
 
   const gameName = games.find((g) => g.slug === slug)?.name ?? '—'
+  const ratingPairs = Array.isArray(result?.rating) ? result.rating : null
+  const ratingPair = Array.isArray(result?.rating) ? null : (result?.rating as ChallengeRating | undefined) ?? null
+  const finalRatings = useMemo(() => {
+    if (!ratingPairs) return []
+    const map = new Map<string, number>()
+    for (const p of ratingPairs) {
+      map.set(p.bot_a.name, p.bot_a.rating)
+      map.set(p.bot_b.name, p.bot_b.rating)
+    }
+    return [...map.entries()]
+  }, [ratingPairs])
 
   return (
     <section className="mx-auto flex max-w-3xl flex-col gap-4 p-6 sm:p-8">
@@ -142,7 +167,7 @@ export function ChallengePage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">我方档位</span>
+            <span className="text-muted-foreground">我方档位（1 号位）</span>
             <select
               value={baseline}
               onChange={(e) => setBaseline(e.target.value)}
@@ -157,7 +182,7 @@ export function ChallengePage() {
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">对手</span>
+            <span className="text-muted-foreground">对手（2 号位）</span>
             <select
               value={opponent}
               onChange={(e) => setOpponent(e.target.value)}
@@ -171,7 +196,35 @@ export function ChallengePage() {
               ))}
             </select>
           </label>
+          {Array.from({ length: Math.max(0, seatsNeeded - 2) }).map((_, i) => (
+            <label key={i} className="flex flex-col gap-1 text-sm">
+              <span className="text-muted-foreground">对手（{i + 3} 号位）</span>
+              <select
+                value={extras[i] ?? opponent}
+                onChange={(e) => {
+                  const next = [...extras]
+                  while (next.length <= i) next.push(opponent)
+                  next[i] = e.target.value
+                  setExtras(next)
+                }}
+                disabled={loadingOpp || opponents.length === 0}
+                className="rounded-md border border-border bg-background px-2 py-1.5 text-foreground disabled:opacity-50"
+              >
+                {opponents.map((o) => (
+                  <option key={o.name} value={o.name}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
         </div>
+
+        {seatsNeeded > 2 && (
+          <p className="text-xs text-muted-foreground">
+            这是一桌 {seatsNeeded} 人局，{seatsNeeded - 2} 个额外座位不选就跟你选的那个对手同档。
+          </p>
+        )}
 
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <input
@@ -209,19 +262,28 @@ export function ChallengePage() {
             <span className="text-xs text-muted-foreground">对局编号 {result.match_id}</span>
           </div>
           <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
-            <Stat label="比分" value={`${result.scores[0]} : ${result.scores[1]}`} />
+            <Stat label="比分" value={result.scores.join(' : ')} />
             <Stat label="结果" value={result.outcomes.map(outcomeLabel).join(' / ')} />
             <Stat label="回合" value={String(result.turns)} />
             <Stat label="计入榜单" value={result.affect_ladder ? '是' : '否'} />
           </div>
-          {result.rating && (
+          {ratingPair && (
             <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
               <div className="rounded-md border border-border/60 p-2">
-                我方 {friendlyBotName(result.rating.bot_a.name)} · 积分 {result.rating.bot_a.rating}
+                我方 {friendlyBotName(ratingPair.bot_a.name)} · 积分 {ratingPair.bot_a.rating}
               </div>
               <div className="rounded-md border border-border/60 p-2">
-                对手 {friendlyBotName(result.rating.bot_b.name)} · 积分 {result.rating.bot_b.rating}
+                对手 {friendlyBotName(ratingPair.bot_b.name)} · 积分 {ratingPair.bot_b.rating}
               </div>
+            </div>
+          )}
+          {finalRatings.length > 0 && (
+            <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+              {finalRatings.map(([name, rating]) => (
+                <div key={name} className="rounded-md border border-border/60 p-2">
+                  {friendlyBotName(name)} · 积分 {rating}
+                </div>
+              ))}
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
