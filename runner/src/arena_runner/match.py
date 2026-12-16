@@ -79,14 +79,21 @@ def winner_team_of(result: dict, scores: list[float], teams: list[str]) -> str |
     return tops[0] if len(tops) == 1 else None
 
 
-def rank_outcomes(result: dict, n: int, teams: list[str] | None = None) -> list[str]:
+def rank_outcomes(result: dict, n: int, teams: list[str] | None = None,
+                  coop: bool = False) -> list[str]:
     """把结算翻成每个座位的胜负。
 
+    合作局（coop）全体同胜负：内核 result.outcome 是全队视角（win/loss/draw），
+    n 个座位拿到同一个结果，不翻转、不排名。
     组队局先算队名次再落回座位（同队同胜负）；
     两座游戏沿用 outcome（0 号视角，其余对称翻转）；
     三座以上 outcome 描述不了名次（斗地主两个农民都输），按 winner/分数判。
     """
     scores = list(result.get("scores") or [0] * n)
+    if coop:
+        outcome = result.get("outcome")
+        shared = outcome if outcome in ("win", "loss", "draw") else "draw"
+        return [shared] * n
     if teams is not None:
         if len(teams) != n:
             raise ValueError(f"teams 长度 {len(teams)} 与座位数 {n} 不一致")
@@ -112,7 +119,10 @@ def rank_outcomes(result: dict, n: int, teams: list[str] | None = None) -> list[
 
 def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int = 50) -> MatchResult:
     n = len(seats)
+    coop = bool(config.get("coop"))
     teams = resolve_teams([s.team for s in seats])
+    if coop and teams is not None:
+        raise ValueError("合作局（coop）不带队伍编成：所有座位天然同一阵营")
     config = dict(config)
     if teams is not None:
         # 队伍编成是对局输入的一部分：给内核算合作/敌我，也进回放保证可复现
@@ -158,7 +168,7 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
 
     result = game.result(state)
     scores = result["scores"]    # 汇总每个 seat 最后一条动作记录的状态，映射成终局 outcome
-    rank = rank_outcomes(result, n, teams)
+    rank = rank_outcomes(result, n, teams, coop=coop)
     last_status: dict[int, str] = {}
     for t in turns:
         for r in t["actions"]:
@@ -198,6 +208,9 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
         ]
         replay["results"]["team_scores"] = totals
         replay["results"]["winner_team"] = win_team
+    if coop:
+        replay["results"]["coop"] = True
+        replay["results"]["outcome"] = result.get("outcome")
     # 终局帧：turns 里每条记的是「动作前」的观测，最后一手走完后的局面没人存，
     # 前端回放就会停在倒数第二帧。补一帧终局观测。
     replay["final"] = {

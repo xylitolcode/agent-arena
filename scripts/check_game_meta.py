@@ -16,6 +16,7 @@
   E11 submit_eval 缺 problem.md 或 eval.tests 目录
   E12 builtins[].id 重复 / 没有任何 is_default（后者只告警）
   E13 提示词里混入平台接口内容（base_url、/api/ 路径、Bearer、curl、越界占位符）
+  E14 exam 的 challenger_prompt 里带了题相关内容（满分/单选/多选/题量/每题分值…）
 
 用法：
   python scripts/check_game_meta.py            # 有 E 级问题退 1
@@ -135,6 +136,24 @@ def main() -> int:
                 errors.append(
                     f"E13 {slug}: {label} 混入平台接口内容 {sorted(hit)}"
                     "（游戏包只讲游戏，连接信息由平台段注入）"
+                )
+
+        # E14 试卷型铁律：初始提示词不许带题。challenger_prompt 是 agent 动手前看到的东西，
+        # 里面出现题干口径（题量/题型/分值/满分）就等于提前把卷子递过去，还绕过了取卷计时。
+        # 题的细节一律只许待在 eval.statement（problem.md）里。
+        if b.game_type == "exam" and cp and cp.is_file():
+            text = cp.read_text(encoding="utf-8")
+            leaks = [
+                kw for kw in (
+                    "满分", "单选", "多选", "每题", "题量", "题库", "题数", "points",
+                    "得分/总分", "statement",
+                )
+                if kw in text
+            ]
+            if leaks:
+                errors.append(
+                    f"E14 {slug}: exam 的 challenger_prompt 出现题相关内容 {sorted(leaks)}"
+                    "（初始提示词只讲规则，题目信息留给取卷）"
                 )
 
         # E6 动作与 schema 对齐

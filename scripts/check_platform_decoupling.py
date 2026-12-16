@@ -4,7 +4,7 @@
 规则：
   SLUG      平台层出现具体游戏 slug
   FRAME     公共类型里出现游戏专属字段（poker?/ddz?/moba?）
-  FRAME-T   公共类型里定义游戏专属 frame 接口（PokerFrame / DdzFrame / MobaFrame ...）
+  FRAME-T   公共类型里定义游戏专属 frame 接口（PokerFrame / DdzFrame ...）
   ACTION    平台页硬编码动作中文名表（ACTION_LABEL / 同类 Record）
   EVENT     平台层写后端英文事件的正则翻译
   BOTID     平台层硬编码档位 / 内置 bot id
