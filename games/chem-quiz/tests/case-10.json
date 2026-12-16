@@ -1,0 +1,6 @@
+{
+  "name": "Q10",
+  "input": "{\"id\": \"Q10\", \"type\": \"judge\", \"points\": 5, \"stem\": \"比较硫与碳的非金属性强弱，应比较 H2SO4 与 H2CO3 的酸性强弱，而不能依据同温同浓度 Na2SO3、Na2CO3 溶液的 pH 大小。\"}",
+  "expected": "True",
+  "points": 5
+}

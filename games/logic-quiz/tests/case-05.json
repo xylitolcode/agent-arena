@@ -1,0 +1,1 @@
+{"name": "Q5", "input": "{\"id\": \"Q5\", \"type\": \"judge\", \"points\": 2, \"stem\": \"甲认识乙，乙认识丙，所以甲一定认识丙。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 2}

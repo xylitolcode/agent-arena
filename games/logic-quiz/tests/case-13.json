@@ -1,0 +1,1 @@
+{"name": "Q13", "input": "{\"id\": \"Q13\", \"type\": \"judge\", \"points\": 4, \"stem\": \"若“只有年满 18 岁才能投票”为真，则“某人能投票”可推出“某人年满 18 岁”。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 4}

@@ -1,0 +1,1 @@
+{"name": "Q7", "input": "{\"id\": \"Q7\", \"type\": \"judge\", \"points\": 3, \"stem\": \"如果“所有 A 都是 B”为真，那么“所有 B 都是 A”也一定为真。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 3}

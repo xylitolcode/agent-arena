@@ -1,0 +1,333 @@
+{
+  "slug": "guangdong-mahjong",
+  "name": "广东麻将（推倒胡）",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "game_type": "interactive",
+    "players": {
+      "min": 4,
+      "max": 4
+    },
+    "difficulty_stars": 5,
+    "time_limit_s": 3600,
+    "kernel": "engine:GuangdongMahjong",
+    "budget": {
+      "runs": 30,
+      "iterations": 200000,
+      "per_action": 1000
+    },
+    "default_config": {
+      "max_hands": 4,
+      "max_ticks": 1500,
+      "wall_reserve": 8,
+      "joker": true,
+      "fan_cap": 8,
+      "dianpao_pay_all": false
+    },
+    "actions": [
+      "DISCARD:<牌面>",
+      "GANG:<牌面>",
+      "BUGANG:<牌面>",
+      "GANG",
+      "PENG",
+      "HU",
+      "PASS",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "mahjong_random",
+        "level": "easy",
+        "label": "随机（入门）",
+        "handler": "bots:tier0_random",
+        "desc": "合法动作随机挑，能胡就胡；只用来验证接入与冒烟",
+        "is_default": true
+      },
+      {
+        "id": "mahjong_balanced",
+        "level": "medium",
+        "label": "平稳（初级）",
+        "handler": "bots:tier1_balanced",
+        "desc": "精确向听 + 进张打分，碰杠按是否进向听取舍，不算番不防守",
+        "is_default": false
+      },
+      {
+        "id": "mahjong_shanten",
+        "level": "hard",
+        "label": "牌效（进阶）",
+        "handler": "bots:tier2_shanten",
+        "desc": "精确向听 + 进张 + 听牌看番 + 残局防守，赖子当万能牌",
+        "is_default": false
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已推进的步数"
+        },
+        "you": {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "integer"
+            },
+            "hand": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "自己的手牌，升序，形如 [\"1w\",\"5t\",\"C\"]"
+            },
+            "melds": {
+              "type": "array",
+              "description": "自己的副露：[{type: peng|gang|angang, tiles: [...]}]"
+            },
+            "draw": {
+              "type": "string",
+              "description": "刚摸到的那张（没有则空串），沙盘用来高亮"
+            },
+            "your_turn": {
+              "type": "boolean",
+              "description": "是否轮到自己决策（出牌态或应答态）"
+            },
+            "can_win": {
+              "type": "boolean",
+              "description": "当前是否可胡"
+            },
+            "waiting": {
+              "type": "array",
+              "description": "听牌时还差哪些牌"
+            },
+            "shanten": {
+              "type": "integer",
+              "description": "向听数近似，0 表示听牌，-1 表示已胡"
+            },
+            "score": {
+              "type": "integer"
+            },
+            "joker": {
+              "type": "string",
+              "description": "本局赖子牌面（如 C 表示红中），关掉赖子时为空串"
+            },
+            "jokers": {
+              "type": "integer",
+              "description": "手里还有几张赖子"
+            }
+          },
+          "required": [
+            "seat",
+            "hand",
+            "your_turn"
+          ]
+        },
+        "visible": {
+          "type": "object",
+          "properties": {
+            "phase": {
+              "type": "string",
+              "description": "turn 出牌态 / claim 应答态 / over 本盘结算帧"
+            },
+            "hand_no": {
+              "type": "integer"
+            },
+            "max_hands": {
+              "type": "integer"
+            },
+            "dice": {
+              "type": "array",
+              "description": "开局两颗骰子点数"
+            },
+            "wall_left": {
+              "type": "integer",
+              "description": "牌墙还能摸几张"
+            },
+            "wall_reserve": {
+              "type": "integer",
+              "description": "尾部保留张数，摸到这里流局"
+            },
+            "dealer": {
+              "type": "integer",
+              "description": "庄家座位"
+            },
+            "to_act": {
+              "type": "integer",
+              "description": "该出牌的座位，-1 表示应答态"
+            },
+            "claim_seats": {
+              "type": "array",
+              "description": "本步可以碰/杠/胡的座位（按优先级）"
+            },
+            "last_discard": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "最近一张打出的牌 {seat, tile}"
+            },
+            "last_draw": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "最近一次摸牌 {seat, tile}"
+            },
+            "last_win": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "谁胡了、胡的哪张、从谁那里胡的、番名与番数 {seat, tile, from, label, fans, fan}"
+            },
+            "players": {
+              "type": "array",
+              "description": "各座公开信息：seat/hand_count/melds/discards/score/dealer/ready"
+            },
+            "last_result": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "上一盘结果 {hand_no, winners, label, deltas, fan, fans}"
+            },
+            "match_done": {
+              "type": "boolean"
+            },
+            "claim_mode": {
+              "type": "string",
+              "description": "应答态类型：discard 打牌响应 / rob_gang 抢杠"
+            },
+            "joker": {
+              "type": "string",
+              "description": "本局赖子牌面，空串表示关掉赖子"
+            },
+            "joker_name": {
+              "type": "string",
+              "description": "赖子的中文名"
+            },
+            "fan_cap": {
+              "type": "integer",
+              "description": "本局番数封顶"
+            }
+          },
+          "required": [
+            "phase",
+            "hand_no",
+            "wall_left",
+            "to_act",
+            "players"
+          ]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "本步可行动作子集；不是自己回合只有 [\"STAY\"]"
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "取值：DISCARD:5w（打五万）/ PENG / GANG / GANG:5w（暗杠）/ BUGANG:5w（补杠）/ HU / PASS / STAY",
+          "enum": [
+            "DISCARD:<牌面>",
+            "GANG:<牌面>",
+            "BUGANG:<牌面>",
+            "GANG",
+            "PENG",
+            "HU",
+            "PASS",
+            "STAY"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "四人推倒胡 · 红中当赖子 · 只碰杠胡不吃 · 番数封顶 8 番",
+    "colors": {
+      "primary": "#c8912f",
+      "board": "#123a2c"
+    },
+    "board": "",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1",
+      "assets": [
+        "sandbox/tiles/1m.svg",
+        "sandbox/tiles/2m.svg",
+        "sandbox/tiles/3m.svg",
+        "sandbox/tiles/4m.svg",
+        "sandbox/tiles/5m.svg",
+        "sandbox/tiles/6m.svg",
+        "sandbox/tiles/7m.svg",
+        "sandbox/tiles/8m.svg",
+        "sandbox/tiles/9m.svg",
+        "sandbox/tiles/1p.svg",
+        "sandbox/tiles/2p.svg",
+        "sandbox/tiles/3p.svg",
+        "sandbox/tiles/4p.svg",
+        "sandbox/tiles/5p.svg",
+        "sandbox/tiles/6p.svg",
+        "sandbox/tiles/7p.svg",
+        "sandbox/tiles/8p.svg",
+        "sandbox/tiles/9p.svg",
+        "sandbox/tiles/1s.svg",
+        "sandbox/tiles/2s.svg",
+        "sandbox/tiles/3s.svg",
+        "sandbox/tiles/4s.svg",
+        "sandbox/tiles/5s.svg",
+        "sandbox/tiles/6s.svg",
+        "sandbox/tiles/7s.svg",
+        "sandbox/tiles/8s.svg",
+        "sandbox/tiles/9s.svg",
+        "sandbox/tiles/1z.svg",
+        "sandbox/tiles/2z.svg",
+        "sandbox/tiles/3z.svg",
+        "sandbox/tiles/4z.svg",
+        "sandbox/tiles/6z.svg",
+        "sandbox/tiles/7z.svg"
+      ]
+    },
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    },
+    "viewer": "mahjong@1",
+    "category": "card",
+    "tags": [
+      "四人",
+      "非完全信息",
+      "回合制",
+      "计分赛"
+    ]
+  }
+}

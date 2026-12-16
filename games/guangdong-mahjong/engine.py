@@ -1,0 +1,1285 @@
+"""广东麻将（推倒胡，四人）：136 张、无吃、只碰杠胡、四盘定胜负。
+
+平台薄内核六方法实现（duck-typed，不 import 平台层、不 import 其它游戏包，纯标准库）：
+  init / observe / step / result / is_terminal / hash
+
+引擎分层（每层都能脱离对局单测）：
+  1) 牌编码：34 种牌 x 4 张 = 136；红中当赖子
+  2) 发牌引擎：build_wall / roll_dice / open_offset / deal_opening / draw / draw_tail
+  3) 胡牌判定：赖子感知（红中可以当任意牌）
+  4) 番种表：FAN_TABLE 数据驱动，加番种只往表里塞一条
+  5) 对局状态机：turn（出牌方）→ claim（响应方）→ 结算帧 → 下一盘
+  6) 结算：番数 → 分，自摸三家付、点炮一家付
+
+规则取舍（推倒胡 + 红中赖子，刻意收窄以适合 Agent 对战）：
+  - **不能吃**，只能碰、杠、胡；无花牌。番种见第 4 节。
+  - **红中（kind 32）是赖子**：可以当任意牌用来胡；不能碰、不能杠、不能当别人打的牌
+    去响应（打出去的红中是废牌，无人可碰/杠/胡）；碰杠只能用真牌。
+  - 杠分三种：暗杠、补杠、明杠，一律从牌墙尾部补一张（岭上牌）。补杠可被抢杠胡。
+  - 响应优先级：胡 > 杠 > 碰；同类按出牌者下家起顺序（截胡，不一炮多响）。
+  - 牌墙剩 wall_reserve 张（默认 8）时不再摸牌，本盘流局。
+  - 一局打 max_hands 盘（默认 4）；庄家胡则连庄，否则庄位下移。
+
+牌用 0..33 的 kind 整数（不区分四张副本，记牌与哈希都更稳）：
+  0..8   一万..九万
+  9..17  一筒..九筒
+  18..26 一条..九条
+  27..33 东南西北中发白
+字符串形如 "5w"、"3t"、"9s"、"C"（中）。
+"""
+from __future__ import annotations
+
+import hashlib
+import random
+from collections import Counter
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from typing import Callable
+
+# ---------------------------------------------------------------- 牌编码
+
+SUITS = ("w", "t", "s")                 # 万 筒 条
+SUIT_NAMES = ("万", "筒", "条")
+HONORS = ("E", "S", "W", "N", "C", "F", "P")   # 东南西北 中发白
+HONOR_NAMES = ("东", "南", "西", "北", "中", "发", "白")
+
+KIND_COUNT = 34
+COPIES = 4
+HONOR_START = 27                          # 字牌起始 kind（东南西北中发白）
+WALL_SIZE = KIND_COUNT * COPIES          # 136
+WALL_STACKS = WALL_SIZE // 2             # 68 墩
+
+JOKER_KIND = 31                          # 红中（东南西北「中」发白 里的第 5 张）：赖子
+JOKER_NAME = "红中（赖子）"
+
+PHASE_TURN = "turn"
+PHASE_CLAIM = "claim"
+PHASE_OVER = "over"
+
+CLAIM_DISCARD = "discard"
+CLAIM_ROB_GANG = "rob_gang"
+
+STAY = "STAY"
+PASS = "PASS"
+HU = "HU"
+PENG = "PENG"
+GANG = "GANG"
+
+MELD_PENG = "peng"
+MELD_GANG = "gang"
+MELD_ANGANG = "angang"
+
+DEFAULT_FAN_CAP = 8
+
+
+def tile_str(kind: int) -> str:
+    """kind -> "5w" / "1t" / "9s" / "C"。越界抛 ValueError。"""
+    if not 0 <= kind < KIND_COUNT:
+        raise ValueError(f"牌超出 0..33: {kind}")
+    if kind < 27:
+        return f"{kind % 9 + 1}{SUITS[kind // 9]}"
+    return HONORS[kind - 27]
+
+
+def parse_tile(text: str) -> int:
+    """"5w" / "C" -> kind。"""
+    s = str(text).strip()
+    if not s:
+        raise ValueError("空牌面")
+    head = s[0].upper()
+    if head in HONORS:
+        return 27 + HONORS.index(head)
+    if len(s) < 2:
+        raise ValueError(f"牌面格式应为 1w..9s: {text!r}")
+    rank = int(s[0])
+    suit = s[1].lower()
+    if not 1 <= rank <= 9 or suit not in SUITS:
+        raise ValueError(f"牌面格式应为 1w..9s: {text!r}")
+    return SUITS.index(suit) * 9 + (rank - 1)
+
+
+def tile_name(kind: int) -> str:
+    """中文牌名，沙盘与日志用。"""
+    if kind < 27:
+        return f"{kind % 9 + 1}{SUIT_NAMES[kind // 9]}"
+    return HONOR_NAMES[kind - 27]
+
+
+def tiles_str(tiles) -> str:
+    return " ".join(tile_str(t) for t in sorted(tiles))
+
+
+def _counts(tiles) -> list[int]:
+    out = [0] * KIND_COUNT
+    for t in tiles:
+        out[t] += 1
+    return out
+
+
+def _split_jokers(tiles, joker_kind: int | None) -> tuple[list[int], int]:
+    """把手牌拆成（真牌表, 赖子张数）。joker_kind 为 None 时全部当真牌。"""
+    if joker_kind is None:
+        return list(tiles), 0
+    real: list[int] = []
+    jokers = 0
+    for t in tiles:
+        if t == joker_kind:
+            jokers += 1
+        else:
+            real.append(t)
+    return real, jokers
+
+
+# ---------------------------------------------------------------- 2) 发牌引擎
+#
+# 这一节不碰对局状态，输入输出都是朴素类型，可以单独跑、单独测：
+#   wall = build_wall(rng)              # 136 张洗好的牌
+#   dice = roll_dice(rng)               # 两颗骰子
+#   wall = rotate_wall(wall, offset)    # 转到开牌位
+#   hands, pos = deal_opening(wall, dealer=0, seats=4)
+#   kind, pos = draw_from_wall(wall, pos)      # 正常摸牌
+#   kind, tail = draw_from_tail(wall, tail)    # 杠后岭上牌
+
+def build_wall(rng: random.Random) -> tuple[int, ...]:
+    """按 seed 洗出 136 张牌（每种牌 4 张副本，kind 序列）。"""
+    tiles = [k for k in range(KIND_COUNT) for _ in range(COPIES)]
+    rng.shuffle(tiles)
+    return tuple(tiles)
+
+
+def roll_dice(rng: random.Random) -> tuple[int, int]:
+    """两颗骰子，各 1..6。"""
+    return (rng.randint(1, 6), rng.randint(1, 6))
+
+
+def open_offset(dice: tuple[int, int]) -> int:
+    """骰子点数 -> 开牌位（以牌为单位，偶数对齐到墩）。
+
+    真实流程是「点数和从庄家起数墩、再按点数较小者数垛」，观感上等价于
+    在牌墙上落一个固定的开口。这里保住「同一 seed 必然同一开口 + 点数可见」，
+    不追求还原摸牌手势。
+    """
+    total = sum(dice)
+    stack = (total - 1) % WALL_STACKS
+    return stack * 2
+
+
+def rotate_wall(wall: tuple[int, ...], offset: int) -> tuple[int, ...]:
+    """把牌墙转到开牌位：offset 之后的牌排在最前，剩下绕回尾部。"""
+    if not wall:
+        return wall
+    k = offset % len(wall)
+    return wall[k:] + wall[:k]
+
+
+def deal_opening(wall: tuple[int, ...], dealer: int, seats: int = 4) -> tuple[list[list[int]], int]:
+    """起手发牌：庄闲各 13 张。
+
+    顺序：从庄家起每家 4 张，连发 3 轮（12 张），再每家 1 张（13 张）。
+    庄家的第 14 张由开局摸牌补，与真实「庄家多摸一张」一致。
+    返回 (hands, 下一张的墙位置)。
+    """
+    if seats < 2:
+        raise ValueError(f"至少 2 座，收到 {seats}")
+    if len(wall) < seats * 13:
+        raise ValueError(f"牌墙只有 {len(wall)} 张，不够 {seats} 家起手 13 张")
+    hands: list[list[int]] = [[] for _ in range(seats)]
+    order = [(dealer + i) % seats for i in range(seats)]
+    pos = 0
+    for _ in range(3):
+        for s in order:
+            hands[s].extend(wall[pos:pos + 4])
+            pos += 4
+    for s in order:
+        hands[s].append(wall[pos])
+        pos += 1
+    return hands, pos
+
+
+def draw_from_wall(wall: tuple[int, ...], pos: int) -> tuple[int, int]:
+    """正常摸牌：取 pos 处一张，返回 (kind, 新 pos)。"""
+    if pos >= len(wall):
+        raise IndexError("牌墙已摸空")
+    return wall[pos], pos + 1
+
+
+def draw_from_tail(wall: tuple[int, ...], tail: int) -> tuple[int, int]:
+    """杠后岭上牌：从牌墙尾部倒着取，返回 (kind, 新 tail)。"""
+    if tail < 0:
+        raise IndexError("牌墙尾部已取空")
+    return wall[tail], tail - 1
+
+
+# ---------------------------------------------------------------- 3) 胡牌判定
+#
+# 赖子（红中）当任意牌用，所以拆解要「真牌 + 赖子填充」一起来。
+# 做法：先定雀头（可真可赖），剩下的面子交给 _melds_ok 递归，
+# 递归时永远拿手里最小的真牌去配，它的去处只有两种：刻子、顺子。
+
+@lru_cache(maxsize=262144)
+def _melds_ok(key: tuple[int, ...], need: int, jokers: int, peng_only: bool) -> bool:
+    """key（34 张计数，已剔除赖子）能否配上 jokers 张赖子拆成 need 个面子。"""
+    if need == 0:
+        return jokers == 0 and not any(key)
+    first = -1
+    for k in range(KIND_COUNT):
+        if key[k]:
+            first = k
+            break
+    if first < 0:
+        # 只剩赖子：三张赖子当一个面子
+        return jokers == 3 * need
+
+    count = key[first]
+    # a) 刻子：用 t 张真牌 + (3-t) 张赖子
+    for t in range(min(3, count), 0, -1):
+        need_j = 3 - t
+        if need_j > jokers:
+            continue
+        nk = list(key)
+        nk[first] = count - t
+        if _melds_ok(tuple(nk), need - 1, jokers - need_j, peng_only):
+            return True
+    if peng_only:
+        return False
+
+    # b) 顺子：最小的真牌一定被用上，枚举它在顺子里当第几张
+    if first < 27:
+        for off in (0, 1, 2):
+            start = first - off
+            if start < 0 or start // 9 != first // 9 or start % 9 > 6:
+                continue
+            others = [k for k in (start, start + 1, start + 2) if k != first]
+            for use_a in ((True, False) if key[others[0]] else (False,)):
+                for use_b in ((True, False) if key[others[1]] else (False,)):
+                    need_j = (0 if use_a else 1) + (0 if use_b else 1)
+                    if need_j > jokers:
+                        continue
+                    nk = list(key)
+                    nk[first] = count - 1
+                    if use_a:
+                        nk[others[0]] -= 1
+                    if use_b:
+                        nk[others[1]] -= 1
+                    if min(nk) < 0:
+                        continue
+                    if _melds_ok(tuple(nk), need - 1, jokers - need_j, peng_only):
+                        return True
+    return False
+
+
+def is_seven_pairs(tiles, joker_kind: int | None = None) -> bool:
+    """七对：14 张、成 7 对（四张算两对）。赖子可以补单张。"""
+    tiles = tuple(tiles)
+    if len(tiles) != 14:
+        return False
+    real, jokers = _split_jokers(tiles, joker_kind)
+    counts = Counter(real)
+    pairs = sum(c // 2 for c in counts.values())
+    singles = sum(1 for c in counts.values() if c % 2)
+    if jokers < singles:
+        return False
+    if (jokers - singles) % 2:
+        return False
+    return pairs + singles + (jokers - singles) // 2 == 7
+
+
+def _has_quad(tiles, joker_kind: int | None) -> bool:
+    """有没有真牌四张（豪华七对判定；赖子不算四张）。"""
+    real, _ = _split_jokers(tiles, joker_kind)
+    return any(c >= 4 for c in Counter(real).values())
+
+
+def _peng_shape(tiles, melds_left: int, joker_kind: int | None) -> bool:
+    """能否拆成「全刻子 + 将」（碰碰胡）。"""
+    tiles = tuple(tiles)
+    if len(tiles) != melds_left * 3 + 2:
+        return False
+    real, jokers = _split_jokers(tiles, joker_kind)
+    key = tuple(_counts(real))
+    for p in range(KIND_COUNT):
+        if key[p] >= 2:
+            nk = list(key)
+            nk[p] -= 2
+            if _melds_ok(tuple(nk), melds_left, jokers, True):
+                return True
+        if key[p] >= 1 and jokers >= 1:
+            nk = list(key)
+            nk[p] -= 1
+            if _melds_ok(tuple(nk), melds_left, jokers - 1, True):
+                return True
+    if jokers >= 2:
+        return _melds_ok(key, melds_left, jokers - 2, True)
+    return False
+
+
+def is_winning(tiles, melds: int = 0, joker_kind: int | None = JOKER_KIND) -> bool:
+    """手牌 + 副露数是否成胡。
+
+    melds 是已经亮出的面子数（碰/杠各算 1 组），手里只需再凑 4-melds 个面子 + 1 将。
+    七对只在全暗（melds == 0）时成立。
+    """
+    tiles = tuple(tiles)
+    need = 4 - int(melds)
+    if need < 0:
+        return False
+    if len(tiles) != need * 3 + 2:
+        return False
+    if melds == 0 and is_seven_pairs(tiles, joker_kind):
+        return True
+    real, jokers = _split_jokers(tiles, joker_kind)
+    key = tuple(_counts(real))
+    for p in range(KIND_COUNT):
+        if key[p] >= 2:
+            nk = list(key)
+            nk[p] -= 2
+            if _melds_ok(tuple(nk), need, jokers, False):
+                return True
+        if key[p] >= 1 and jokers >= 1:
+            nk = list(key)
+            nk[p] -= 1
+            if _melds_ok(tuple(nk), need, jokers - 1, False):
+                return True
+    if jokers >= 2 and _melds_ok(key, need, jokers - 2, False):
+        return True
+    return False
+
+
+def waiting_tiles(tiles, melds: int = 0, joker_kind: int | None = JOKER_KIND) -> list[int]:
+    """听牌判定：补哪几张能胡（0..33）。"""
+    have = _counts(tiles)
+    out = []
+    for k in range(KIND_COUNT):
+        if have[k] >= COPIES:
+            continue
+        if is_winning(tuple(tiles) + (k,), melds, joker_kind):
+            out.append(k)
+    return out
+
+
+def _shanten_greedy(tiles, melds: int = 0, joker_kind: int | None = JOKER_KIND) -> int:
+    """向听数的贪心近似（0 即听牌，-1 已胡）。
+
+    正式公式要枚举雀头与拆解方式；这里按「面子优先 → 对子 → 搭子」贪心取，
+    赖子按「每张抵 2 向听」粗算，只给基线 bot 比较候选打牌用，不保证精确。
+    """
+    tiles = tuple(tiles)
+    if is_winning(tiles, melds, joker_kind):
+        return -1
+    real, jokers = _split_jokers(tiles, joker_kind)
+    counts = _counts(real)
+    need = 4 - int(melds)                      # 手里还缺几个面子
+    sets = 0
+    for k in range(KIND_COUNT):                # 刻子
+        while counts[k] >= 3 and sets < need:
+            counts[k] -= 3
+            sets += 1
+    for k in range(27):                        # 顺子
+        while k % 9 <= 6 and sets < need and counts[k] and counts[k + 1] and counts[k + 2]:
+            counts[k] -= 1
+            counts[k + 1] -= 1
+            counts[k + 2] -= 1
+            sets += 1
+    pairs = sum(c // 2 for c in counts)
+    if pairs and sets < need:                  # 留一个对子当搭子，剩下的算将
+        left = counts[:]
+        for k in range(KIND_COUNT):
+            if left[k] >= 2:
+                left[k] -= 2
+                pairs -= 1
+                break
+        counts = left
+    partial = pairs
+    for k in range(27):
+        if partial >= need - sets:
+            break
+        if k % 9 <= 7 and counts[k] and counts[k + 1]:
+            counts[k] -= 1
+            counts[k + 1] -= 1
+            partial += 1
+        elif k % 9 <= 6 and counts[k] and counts[k + 2]:
+            counts[k] -= 1
+            counts[k + 2] -= 1
+            partial += 1
+    partial = min(partial, max(0, need - sets))
+    shanten = 8 - 2 * sets - partial
+    if jokers:
+        shanten -= 2 * min(jokers, 4)
+    return max(-1, shanten)
+
+
+# --- 3.5) 精确向听 ---------------------------------------------------
+#
+# 上面那个贪心版只当兜底。沙盘显示和 bot 决策都走下面这套：
+# 按万/筒/条/字四门分别枚举拆解方案，再用 DP 合成 (面子, 搭子, 将)。
+
+_OPT_CACHE: dict = {}
+_SH_CACHE: dict = {}
+
+
+def _suit_options(seg, allow_seq: bool):
+    """一门牌的拆解方案集合 {(面子, 搭子, 将)}，面子+搭子 ≤ 4。"""
+    key = (seg, allow_seq)
+    hit = _OPT_CACHE.get(key)
+    if hit is not None:
+        return hit
+    c = list(seg)
+    n = len(c)
+    out = set()
+
+    def dfs(i, m, t, p):
+        if m + t > 4:
+            return
+        while i < n and c[i] == 0:
+            i += 1
+        if i >= n:
+            out.add((m, t, p))
+            return
+        if c[i] >= 3:                                             # 刻子
+            c[i] -= 3
+            dfs(i, m + 1, t, p)
+            c[i] += 3
+        if allow_seq and i + 2 < n and c[i + 1] and c[i + 2]:      # 顺子
+            c[i] -= 1
+            c[i + 1] -= 1
+            c[i + 2] -= 1
+            dfs(i, m + 1, t, p)
+            c[i] += 1
+            c[i + 1] += 1
+            c[i + 2] += 1
+        if c[i] >= 2:                                             # 对子：当将 / 当搭子
+            c[i] -= 2
+            if not p:
+                dfs(i, m, t, 1)
+            if m + t < 4:
+                dfs(i, m, t + 1, p)
+            c[i] += 2
+        if allow_seq and i + 1 < n and c[i + 1] and m + t < 4:     # 两面/边张
+            c[i] -= 1
+            c[i + 1] -= 1
+            dfs(i, m, t + 1, p)
+            c[i] += 1
+            c[i + 1] += 1
+        if allow_seq and i + 2 < n and c[i + 2] and m + t < 4:     # 嵌张
+            c[i] -= 1
+            c[i + 2] -= 1
+            dfs(i, m, t + 1, p)
+            c[i] += 1
+            c[i + 2] += 1
+        c[i] -= 1                                                 # 浮牌
+        dfs(i, m, t, p)
+        c[i] += 1
+
+    dfs(0, 0, 0, 0)
+    _OPT_CACHE[key] = out
+    return out
+
+
+def _shanten_plain(counts, melds: int) -> int:
+    """不含赖子的精确向听。"""
+    key = (counts, melds)
+    hit = _SH_CACHE.get(key)
+    if hit is not None:
+        return hit
+    states = {(0, 0, 0)}
+    for idx in range(4):
+        if idx < 3:
+            opts = _suit_options(tuple(counts[idx * 9: idx * 9 + 9]), True)
+        else:
+            opts = _suit_options(tuple(counts[27:34]), False)
+        nxt = set()
+        for m0, t0, p0 in states:
+            for m1, t1, p1 in opts:
+                m = m0 + m1
+                if m > 4:
+                    continue
+                nxt.add((m, min(t0 + t1, 4 - m), p0 | p1))
+        states = nxt
+    need = 4 - melds
+    best = 99
+    for m, t, p in states:
+        m2 = min(m, need)
+        val = 8 - 2 * (m2 + melds) - min(t, max(0, need - m2)) - p
+        if val < best:
+            best = val
+    if len(_SH_CACHE) > 400000:
+        _SH_CACHE.clear()
+    _SH_CACHE[key] = best
+    return best
+
+
+def _joker_spots(counts):
+    """赖子具体化的候选牌面：手牌本身 + 同花色 ±1/±2 邻张；有字牌就带全字牌。"""
+    spots = set()
+    has_honor = False
+    for k in range(KIND_COUNT):
+        if not counts[k]:
+            continue
+        spots.add(k)
+        if k >= HONOR_START:
+            has_honor = True
+            continue
+        base = k - k % 9
+        for step in (-2, -1, 1, 2):
+            n = k + step
+            if 0 <= n - base < 9:
+                spots.add(n)
+    if has_honor:
+        spots.update(range(HONOR_START, KIND_COUNT))
+    if not spots:
+        spots = set(range(KIND_COUNT))
+    return tuple(sorted(spots))
+
+
+def _shanten_with(base, melds: int, jokers: int) -> int:
+    if jokers <= 0:
+        return _shanten_plain(base, melds)
+    key = (base, melds, jokers)
+    hit = _SH_CACHE.get(key)
+    if hit is not None:
+        return hit
+    spots = _joker_spots(base)
+    if len(spots) > 7:
+        spots = spots[:7]
+    best = 99
+    for k in spots:
+        if base[k] >= COPIES:
+            continue
+        c = list(base)
+        c[k] += 1
+        val = _shanten_with(tuple(c), melds, jokers - 1)
+        if val < best:
+            best = val
+            if best <= -1:
+                break
+    best = max(-1, best)
+    if len(_SH_CACHE) > 400000:
+        _SH_CACHE.clear()
+    _SH_CACHE[key] = best
+    return best
+
+
+def shanten_counts(counts, melds: int = 0, joker_kind: int | None = JOKER_KIND) -> int:
+    """向听数（0 听牌、-1 已胡）。counts 是含赖子的手牌计数。"""
+    counts = tuple(counts)
+    base = list(counts)
+    jokers = 0
+    if joker_kind is not None:
+        jokers = base[joker_kind]
+        base[joker_kind] = 0
+    return _shanten_with(tuple(base), int(melds), jokers)
+
+
+def shanten(tiles, melds: int = 0, joker_kind: int | None = JOKER_KIND) -> int:
+    """向听数，牌面入参版本（内部转计数）。"""
+    return shanten_counts(_counts(tiles), melds, joker_kind)
+
+
+# ---------------------------------------------------------------- 4) 番种
+#
+# 加番种只改这一节：往 FAN_TABLE 里塞一条 Fan，或者在 WinContext 上加一个判定属性。
+# 结算顺序：按番值从大到小命中的先占位，被占位番种的 excludes 挡掉的不再计。
+
+class WinContext:
+    """一次胡牌的判定上下文。所有「牌型」判定都在这里算一次，番种只做读取。"""
+
+    def __init__(self, tiles, melds=(), meld_types=(), joker_kind: int | None = JOKER_KIND,
+                 zimo: bool = False, after_gang: bool = False, rob_gang: bool = False,
+                 last_wall: bool = False):
+        self.tiles = tuple(tiles)
+        self.melds = tuple(tuple(m) for m in melds)
+        self.meld_types = tuple(meld_types)
+        self.joker_kind = joker_kind
+        self.zimo = bool(zimo)
+        self.after_gang = bool(after_gang)
+        self.rob_gang = bool(rob_gang)
+        self.last_wall = bool(last_wall)
+
+        real, jokers = _split_jokers(self.tiles, joker_kind)
+        self.jokers = jokers
+        meld_count = len(self.melds)
+
+        # 门清：没有副露，或者副露全是暗杠
+        self.concealed = all(t == MELD_ANGANG for t in self.meld_types)
+
+        # 牌型（互不排斥，各自独立判一次）
+        self.seven_pairs = meld_count == 0 and is_seven_pairs(self.tiles, joker_kind)
+        self.all_pengs = _peng_shape(self.tiles, 4 - meld_count, joker_kind)
+
+        # 花色：赖子不计花色，真牌 + 副露统一看
+        all_real = list(real)
+        for group in self.melds:
+            all_real.extend(group)
+        suits = {k // 9 for k in all_real if k < 27}
+        has_honor = any(k >= 27 for k in all_real)
+        self.pure_flush = len(suits) == 1 and not has_honor
+        self.half_flush = len(suits) == 1 and has_honor
+        self.quad = _has_quad(self.tiles, joker_kind)
+
+
+@dataclass(frozen=True)
+class Fan:
+    key: str
+    name: str
+    value: int
+    check: Callable[[WinContext], bool]
+    excludes: tuple[str, ...] = ()
+
+
+FAN_TABLE: tuple[Fan, ...] = (
+    Fan("qing_peng", "清一色碰碰胡", 6,
+        lambda c: c.pure_flush and c.all_pengs,
+        excludes=("qing_yi", "peng_peng", "ping_hu")),
+    Fan("hao_hua_qi_dui", "豪华七对", 4,
+        lambda c: c.seven_pairs and c.quad, excludes=("qi_dui", "ping_hu")),
+    Fan("qing_yi", "清一色", 4, lambda c: c.pure_flush, excludes=("ping_hu",)),
+    Fan("qi_dui", "七对", 3, lambda c: c.seven_pairs, excludes=("ping_hu",)),
+    Fan("peng_peng", "碰碰胡", 2, lambda c: c.all_pengs, excludes=("ping_hu",)),
+    Fan("hun_yi", "混一色", 2, lambda c: c.half_flush, excludes=("ping_hu",)),
+    Fan("gang_kai", "杠上开花", 1, lambda c: c.zimo and c.after_gang),
+    Fan("qiang_gang", "抢杠胡", 1, lambda c: c.rob_gang),
+    Fan("hai_di", "海底捞月", 1, lambda c: c.zimo and c.last_wall),
+    Fan("men_qing", "门清", 1, lambda c: c.concealed),
+    Fan("zi_mo", "自摸", 1, lambda c: c.zimo),
+    Fan("ping_hu", "平胡", 1, lambda c: True),
+)
+
+
+def fan_of(ctx: WinContext, cap: int = DEFAULT_FAN_CAP) -> tuple[tuple[str, ...], int]:
+    """算番：返回（命中的番种名, 总番数）。总番数封顶 cap。"""
+    blocked: set[str] = set()
+    names: list[str] = []
+    total = 0
+    for fan in FAN_TABLE:                      # 表已按番值从大到小排好
+        if fan.key in blocked:
+            continue
+        if not fan.check(ctx):
+            continue
+        names.append(fan.name)
+        total += fan.value
+        blocked.update(fan.excludes)
+    cap = max(1, int(cap))
+    return tuple(names), min(total, cap)
+
+
+def score_of(fan_total: int, cap: int = DEFAULT_FAN_CAP) -> int:
+    """番 -> 分：1 番 1 分、2 番 2 分、3 番 4 分……封顶取 cap 那一档。"""
+    fan = max(1, min(int(fan_total), max(1, int(cap))))
+    return 2 ** (fan - 1)
+
+
+# ---------------------------------------------------------------- 5) 状态
+
+@dataclass(frozen=True)
+class MahjongState:
+    """不可变局面：手牌/副露/弃牌全是定长元组，step 返回新对象。"""
+
+    tick: int
+    hand_no: int
+    max_hands: int
+    max_ticks: int
+    phase: str                                  # turn / claim / over
+    wall: tuple[int, ...]                       # 136 张，已转到开牌位
+    wall_pos: int                               # 下一张正常摸牌的位置
+    wall_tail: int                              # 岭上牌指针（倒着走）
+    wall_reserve: int                           # 尾部留张（低于它流局）
+    dice: tuple[int, int]
+    open_offset: int
+    hands: tuple[tuple[int, ...], ...]          # 每家手牌（升序存）
+    melds: tuple[tuple[tuple[int, ...], ...], ...]      # 每家副露的牌组
+    meld_types: tuple[tuple[str, ...], ...]             # 与 melds 一一对应：peng/gang/angang
+    meld_froms: tuple[tuple[int, ...], ...]    # 与 melds 一一对应：吃自哪家，暗杠=-1
+    discards: tuple[tuple[int, ...], ...]       # 每家牌河
+    dealer: int
+    to_act: int                                 # -1 表示没人该出牌（claim 阶段）
+    last_discard: tuple[int, int] | None        # (seat, kind)，claim 阶段的目标
+    last_draw: tuple[int, int] | None           # (seat, kind)，刚摸到的牌（高亮用）
+    last_draw_tail: bool                        # 刚摸的是岭上牌（杠上开花判定）
+    last_draw_last: bool                        # 刚摸的是最后一张（海底判定）
+    claim_seats: tuple[int, ...]                # 本 tick 可响应的座位（优先级顺序）
+    claim_mode: str                             # discard（打牌）/ rob_gang（抢杠）
+    scores: tuple[int, ...]                     # 累计分
+    last_win: tuple | None                      # (seat, kind, from_seat, label, fans, fan)
+    last_result: tuple | None                   # (hand_no, winners, label, deltas, fan_info)
+    joker_kind: int | None                      # 赖子牌种，None 表示关掉
+    fan_cap: int                                # 番数封顶
+    dianpao_pay_all: bool                       # 点炮是否炮家包三家
+    match_done: bool
+    seed: int
+
+
+class GuangdongMahjong:
+    """广东麻将（推倒胡 + 红中赖子）内核，固定四人。"""
+
+    # --- 1) 开局 ---
+    def init(self, seed: int, config: dict, seats: int) -> MahjongState:
+        if seats != 4:
+            raise ValueError(f"广东麻将是四人局，收到 seats={seats}")
+        cfg = {
+            "max_hands": int(config.get("max_hands", 4)),
+            "max_ticks": int(config.get("max_ticks", 1500)),
+            "wall_reserve": int(config.get("wall_reserve", 8)),
+            "fan_cap": int(config.get("fan_cap", DEFAULT_FAN_CAP)),
+            "joker": bool(config.get("joker", True)),
+            "dianpao_pay_all": bool(config.get("dianpao_pay_all", False)),
+        }
+        if cfg["wall_reserve"] < 0:
+            raise ValueError("wall_reserve 不能为负")
+        if not 0 <= cfg["wall_reserve"] < WALL_SIZE - 53:
+            raise ValueError("wall_reserve 太大，开局就流局了")
+        if cfg["fan_cap"] < 1:
+            raise ValueError("fan_cap 至少 1 番")
+        base = MahjongState(
+            tick=0, hand_no=0,
+            max_hands=max(1, cfg["max_hands"]), max_ticks=max(1, cfg["max_ticks"]),
+            phase=PHASE_TURN,
+            wall=(), wall_pos=0, wall_tail=WALL_SIZE - 1,
+            wall_reserve=cfg["wall_reserve"],
+            dice=(1, 1), open_offset=0,
+            hands=tuple(() for _ in range(4)),
+            melds=tuple(() for _ in range(4)),
+            meld_types=tuple(() for _ in range(4)),
+            meld_froms=tuple(() for _ in range(4)),
+            discards=tuple(() for _ in range(4)),
+            dealer=3,                            # 第一盘由 _next_hand 轮成 0 号庄
+            to_act=0,
+            last_discard=None, last_draw=None,
+            last_draw_tail=False, last_draw_last=False,
+            claim_seats=(), claim_mode="",
+            scores=tuple(0 for _ in range(4)),
+            last_win=None, last_result=None,
+            joker_kind=JOKER_KIND if cfg["joker"] else None,
+            fan_cap=cfg["fan_cap"], dianpao_pay_all=cfg["dianpao_pay_all"],
+            match_done=False, seed=int(seed),
+        )
+        return self._next_hand(base, 0)
+
+    # --- 2) 观察 ---
+    def observe(self, state: MahjongState, seat: int) -> dict:
+        if not 0 <= seat < 4:
+            seat = 0
+        legal = self._legal(state, seat)
+        your_turn = legal != [STAY]
+        hand = list(state.hands[seat])
+        jk = state.joker_kind
+        players = []
+        for i in range(4):
+            melds = [
+                {"type": t, "tiles": [tile_str(k) for k in group], "from": f}
+                for group, t, f in zip(state.melds[i], state.meld_types[i], state.meld_froms[i])
+            ]
+            players.append({
+                "seat": i,
+                "hand_count": len(state.hands[i]),
+                "melds": melds,
+                "discards": [tile_str(k) for k in state.discards[i]],
+                "score": state.scores[i],
+                "dealer": i == state.dealer,
+                "ready": self._is_ready(state, i),
+            })
+        last_result = None
+        if state.last_result is not None:
+            hno, winners, label, deltas, fan_info = state.last_result
+            fans = ()
+            fan_total = 0
+            if fan_info:
+                _wseat, fan_total, fans = fan_info
+            last_result = {
+                "hand_no": hno,
+                "winners": list(winners),
+                "label": label,
+                "deltas": list(deltas),
+                "fan": fan_total,
+                "fans": list(fans),
+            }
+        last_discard = None
+        if state.last_discard is not None:
+            last_discard = {
+                "seat": state.last_discard[0],
+                "tile": tile_str(state.last_discard[1]),
+            }
+        last_win = None
+        if state.last_win is not None:
+            wseat, kind, from_seat, label, fans, fan_total = state.last_win
+            last_win = {
+                "seat": wseat,
+                "tile": tile_str(kind) if isinstance(kind, int) else "",
+                "from": from_seat,
+                "label": label,
+                "fans": list(fans or ()),
+                "fan": fan_total or 0,
+            }
+        visible = {
+            "phase": state.phase,
+            "hand_no": state.hand_no,
+            "max_hands": state.max_hands,
+            "dice": list(state.dice),
+            "open_offset": state.open_offset,
+            "wall_left": self.wall_left(state),
+            "wall_reserve": state.wall_reserve,
+            "dealer": state.dealer,
+            "to_act": state.to_act,
+            "turn": state.to_act,
+            "claim_seats": list(state.claim_seats),
+            "claim_mode": state.claim_mode,
+            "last_discard": last_discard,
+            "last_draw": (
+                {"seat": state.last_draw[0], "tile": tile_str(state.last_draw[1]),
+                 "tail": state.last_draw_tail}
+                if state.last_draw else None
+            ),
+            "last_win": last_win,
+            "players": players,
+            "last_result": last_result,
+            "joker": tile_str(jk) if jk is not None else "",
+            "joker_name": JOKER_NAME if jk is not None else "",
+            "fan_cap": state.fan_cap,
+            "match_done": state.match_done,
+            "size": 0,
+            "food": [],
+        }
+        return {
+            "tick": state.tick,
+            "you": {
+                "seat": seat,
+                "hand": [tile_str(k) for k in sorted(hand)],
+                "melds": [
+                    {"type": t, "tiles": [tile_str(k) for k in group], "from": f}
+                    for group, t, f in zip(state.melds[seat], state.meld_types[seat],
+                                           state.meld_froms[seat])
+                ],
+                "draw": (
+                    tile_str(state.last_draw[1])
+                    if state.last_draw is not None and state.last_draw[0] == seat else ""
+                ),
+                "your_turn": your_turn,
+                "can_win": HU in legal,
+                "waiting": [tile_str(k) for k in
+                            waiting_tiles(tuple(hand), len(state.melds[seat]), jk)],
+                "shanten": shanten_counts(_counts(hand), len(state.melds[seat]), jk),
+                "joker": tile_str(jk) if jk is not None else "",
+                "jokers": hand.count(jk) if jk is not None else 0,
+                "score": state.scores[seat],
+            },
+            "visible": visible,
+            "legal_actions": legal,
+        }
+
+    # --- 3) 推进一步 ---
+    def step(self, state: MahjongState, actions: list[dict]) -> MahjongState:
+        if state.match_done:
+            return state
+        if state.tick >= state.max_ticks:
+            return replace(state, phase=PHASE_OVER, match_done=True, to_act=-1,
+                           last_result=(state.hand_no, (), "timeout", [0, 0, 0, 0], None))
+        if state.phase == PHASE_OVER:
+            return self._next_hand(state, state.hand_no + 1)
+        if state.phase == PHASE_CLAIM:
+            return self._resolve_claim(state, actions)
+        return self._apply_turn(state, state.to_act, self._pick(state, state.to_act, actions))
+
+    # --- 4) 结算 ---
+    def result(self, state: MahjongState) -> dict:
+        scores = list(state.scores)
+        best = max(scores) if scores else 0
+        top = [i for i, s in enumerate(scores) if s == best]
+        if len(top) > 1:
+            outcome = "draw"
+        elif top and top[0] == 0:
+            outcome = "win"
+        else:
+            outcome = "loss"
+        return {"scores": scores, "outcome": outcome}
+
+    # --- 5) 终局 ---
+    def is_terminal(self, state: MahjongState) -> bool:
+        return state.match_done
+
+    # --- 6) 指纹 ---
+    def hash(self, state: MahjongState) -> str:
+        payload = (
+            state.tick, state.hand_no, state.phase, state.wall_pos, state.wall_tail,
+            state.hands, state.melds, state.meld_types, state.discards, state.dealer,
+            state.to_act, state.last_discard, state.last_draw,
+            state.last_draw_tail, state.last_draw_last,
+            state.claim_seats, state.claim_mode, state.joker_kind, state.fan_cap,
+            state.scores, state.last_win, state.last_result, state.match_done,
+        )
+        return hashlib.sha256(repr(payload).encode()).hexdigest()[:16]
+
+    # --- 牌墙 ----------------------------------------------------------
+    def wall_left(self, state: MahjongState) -> int:
+        """还能摸几张（扣掉尾部保留，不含岭上牌）。"""
+        return max(0, state.wall_tail - state.wall_pos + 1 - state.wall_reserve)
+
+    def _is_ready(self, state: MahjongState, seat: int) -> bool:
+        """是否听牌（只做展示，不参与判定）。"""
+        hand = state.hands[seat]
+        if len(hand) % 3 != 1:
+            return False
+        return bool(waiting_tiles(tuple(hand), len(state.melds[seat]), state.joker_kind))
+
+    # --- 合法动作 ------------------------------------------------------
+    def _legal(self, state: MahjongState, seat: int) -> list[str]:
+        if state.match_done or state.phase == PHASE_OVER:
+            return [STAY]
+        if state.phase == PHASE_TURN:
+            if seat != state.to_act:
+                return [STAY]
+            return self._legal_turn(state, seat)
+        if state.phase == PHASE_CLAIM:
+            if seat not in state.claim_seats:
+                return [STAY]
+            return self._legal_claim(state, seat)
+        return [STAY]
+
+    def _legal_turn(self, state: MahjongState, seat: int) -> list[str]:
+        hand = state.hands[seat]
+        jk = state.joker_kind
+        out: list[str] = []
+        melds = len(state.melds[seat])
+        if is_winning(tuple(hand), melds, jk):
+            out.append(HU)
+        for kind in sorted(set(hand)):
+            out.append("DISCARD:" + tile_str(kind))
+        cnt = Counter(hand)
+        for kind, n in sorted(cnt.items()):
+            if n == 4 and kind != jk:            # 赖子不能杠
+                out.append("GANG:" + tile_str(kind))
+        for kind, _n in sorted(cnt.items()):
+            for group, mtype in zip(state.melds[seat], state.meld_types[seat]):
+                if mtype == MELD_PENG and group[0] == kind:
+                    out.append("BUGANG:" + tile_str(kind))
+                    break
+        return out or [STAY]
+
+    def _legal_claim(self, state: MahjongState, seat: int) -> list[str]:
+        kind = state.last_discard[1]
+        hand = state.hands[seat]
+        jk = state.joker_kind
+        out: list[str] = []
+        if is_winning(tuple(hand) + (kind,), len(state.melds[seat]), jk):
+            out.append(HU)
+        if state.claim_mode == CLAIM_ROB_GANG:
+            # 抢杠只能胡，不能碰/杠
+            out.append(PASS)
+            return out
+        if kind != jk:
+            n = hand.count(kind)                 # 碰杠只认真牌，赖子不充数
+            if n >= 3:
+                out.append(GANG)
+            if n >= 2:
+                out.append(PENG)
+        out.append(PASS)
+        return out
+
+    @staticmethod
+    def _pick(state: MahjongState, seat: int, actions: list[dict]) -> str | None:
+        """从这一 tick 的动作数组里取本座提交的动作名。"""
+        act = actions[seat] if 0 <= seat < len(actions) else None
+        name = act.get("action") if isinstance(act, dict) else None
+        return name if isinstance(name, str) else None
+
+    def _fallback(self, state: MahjongState, seat: int) -> str:
+        """非法/缺失动作兜底：能胡就胡，否则打最右（最大）一张。"""
+        legal = self._legal(state, seat)
+        if HU in legal:
+            return HU
+        for name in legal:
+            if name.startswith("DISCARD:"):
+                return name
+        return STAY
+
+    # --- 出牌方动作 ----------------------------------------------------
+    def _apply_turn(self, state: MahjongState, seat: int, name: str | None) -> MahjongState:
+        legal = self._legal_turn(state, seat) if state.phase == PHASE_TURN else [STAY]
+        if name not in legal:
+            name = self._fallback(state, seat)
+            if name not in legal:
+                return replace(state, tick=state.tick + 1)
+        if name == HU:
+            # 自摸那张就是刚摸到的牌，记下来给结算帧显示
+            kind = state.last_draw[1] if state.last_draw is not None and state.last_draw[0] == seat else None
+            return self._finish(state, winner=seat, kind=kind, from_seat=seat, label="zimo",
+                                zimo=True, after_gang=state.last_draw_tail,
+                                last_wall=state.last_draw_last)
+        if name.startswith("DISCARD:"):
+            kind = parse_tile(name.split(":", 1)[1])
+            return self._discard(state, seat, kind)
+        if name.startswith("GANG:"):
+            kind = parse_tile(name.split(":", 1)[1])
+            return self._concealed_gang(state, seat, kind)
+        if name.startswith("BUGANG:"):
+            kind = parse_tile(name.split(":", 1)[1])
+            return self._added_gang(state, seat, kind)
+        return replace(state, tick=state.tick + 1)
+
+    def _discard(self, state: MahjongState, seat: int, kind: int) -> MahjongState:
+        hand = list(state.hands[seat])
+        if kind not in hand:
+            return replace(state, tick=state.tick + 1)
+        hand.remove(kind)
+        discards = [list(d) for d in state.discards]
+        discards[seat].append(kind)
+        nxt = replace(
+            state,
+            tick=state.tick + 1,
+            hands=self._set(state.hands, seat, tuple(sorted(hand))),
+            discards=tuple(tuple(d) for d in discards),
+            last_discard=(seat, kind),
+            last_draw=None, last_draw_tail=False, last_draw_last=False,
+            to_act=-1,
+        )
+        claimers = self._claimers(nxt, seat, kind)
+        if claimers:
+            return replace(nxt, phase=PHASE_CLAIM, claim_seats=claimers,
+                           claim_mode=CLAIM_DISCARD)
+        return self._draw(nxt, (seat + 1) % 4)
+
+    def _claimers(self, state: MahjongState, from_seat: int, kind: int) -> tuple[int, ...]:
+        if kind == state.joker_kind:
+            return ()                            # 打出的赖子没人要
+        out = []
+        for k in range(1, 4):
+            s = (from_seat + k) % 4
+            hand = state.hands[s]
+            n = hand.count(kind)
+            if is_winning(tuple(hand) + (kind,), len(state.melds[s]), state.joker_kind) or n >= 2:
+                out.append(s)
+        return tuple(out)
+
+    def _concealed_gang(self, state: MahjongState, seat: int, kind: int) -> MahjongState:
+        hand = list(state.hands[seat])
+        if kind == state.joker_kind or hand.count(kind) < 4:
+            return replace(state, tick=state.tick + 1)
+        for _ in range(4):
+            hand.remove(kind)
+        nxt = self._add_meld(state, seat, (kind, kind, kind, kind), MELD_ANGANG)
+        nxt = replace(nxt, hands=self._set(nxt.hands, seat, tuple(sorted(hand))),
+                      last_discard=None, last_draw=None,
+                      last_draw_tail=False, last_draw_last=False)
+        nxt = self._draw(nxt, seat, from_tail=True)
+        return replace(nxt, to_act=seat) if nxt.phase == PHASE_TURN else nxt
+
+    def _added_gang(self, state: MahjongState, seat: int, kind: int) -> MahjongState:
+        hand = list(state.hands[seat])
+        if kind not in hand:
+            return replace(state, tick=state.tick + 1)
+        groups = [list(g) for g in state.melds[seat]]
+        types = list(state.meld_types[seat])
+        idx = next((i for i, (g, t) in enumerate(zip(groups, types))
+                    if t == MELD_PENG and g[0] == kind), -1)
+        if idx < 0:
+            return replace(state, tick=state.tick + 1)
+        hand.remove(kind)
+        groups[idx] = groups[idx] + [kind]
+        types[idx] = MELD_GANG
+        nxt = replace(
+            state, tick=state.tick + 1,
+            hands=self._set(state.hands, seat, tuple(sorted(hand))),
+            melds=self._set(state.melds, seat, tuple(tuple(g) for g in groups)),
+            meld_types=self._set(state.meld_types, seat, tuple(types)),
+            last_discard=None, last_draw=None,
+            last_draw_tail=False, last_draw_last=False,
+            to_act=-1,
+        )
+        # 补杠先给别家抢杠的机会
+        robbers = tuple(
+            s for s in range(4)
+            if s != seat and is_winning(tuple(nxt.hands[s]) + (kind,),
+                                        len(nxt.melds[s]), nxt.joker_kind)
+        )
+        if robbers:
+            return replace(nxt, phase=PHASE_CLAIM, claim_seats=robbers,
+                           last_discard=(seat, kind), claim_mode=CLAIM_ROB_GANG)
+        nxt = self._draw(nxt, seat, from_tail=True)
+        return replace(nxt, to_act=seat) if nxt.phase == PHASE_TURN else nxt
+
+    # --- 响应方动作 ----------------------------------------------------
+    def _resolve_claim(self, state: MahjongState, actions: list[dict]) -> MahjongState:
+        """一次 tick 收走所有座位的响应，按 胡 > 杠 > 碰 的优先级判给一家。"""
+        for wanted in (HU, GANG, PENG):
+            for seat in state.claim_seats:
+                if wanted not in self._legal_claim(state, seat):
+                    continue
+                if self._pick(state, seat, actions) == wanted:
+                    return self._apply_claim(state, seat, wanted)
+        if state.claim_mode == CLAIM_ROB_GANG:
+            # 没人抢杠：补杠者继续摸岭上牌
+            gangger = state.last_discard[0] if state.last_discard else state.to_act
+            nxt = replace(state, phase=PHASE_TURN, claim_seats=(), last_discard=None,
+                          claim_mode="", to_act=gangger)
+            nxt = self._draw(nxt, gangger, from_tail=True)
+            return replace(nxt, to_act=gangger) if nxt.phase == PHASE_TURN else nxt
+        # 无人要：出牌者的下家摸牌
+        from_seat = state.last_discard[0] if state.last_discard else state.to_act
+        nxt = replace(state, phase=PHASE_TURN, claim_seats=(), last_discard=None,
+                      claim_mode="", to_act=(from_seat + 1) % 4)
+        return self._draw(nxt, (from_seat + 1) % 4)
+
+    def _apply_claim(self, state: MahjongState, seat: int, name: str) -> MahjongState:
+        from_seat, kind = state.last_discard
+        hand = list(state.hands[seat])
+        rob = state.claim_mode == CLAIM_ROB_GANG
+        if name == HU:
+            return self._finish(state, winner=seat, kind=kind, from_seat=from_seat,
+                                label="qianggang" if rob else "dianpao",
+                                zimo=False, rob_gang=rob)
+        if name == GANG:
+            if hand.count(kind) < 3:
+                return replace(state, tick=state.tick + 1)
+            for _ in range(3):
+                hand.remove(kind)
+            nxt = self._add_meld(state, seat, (kind, kind, kind, kind), MELD_GANG, from_seat)
+            nxt = replace(nxt, tick=nxt.tick + 1,
+                          hands=self._set(nxt.hands, seat, tuple(sorted(hand))),
+                          phase=PHASE_TURN, claim_seats=(), claim_mode="",
+                          last_discard=None, to_act=seat)
+            nxt = self._draw(nxt, seat, from_tail=True)
+            return replace(nxt, to_act=seat) if nxt.phase == PHASE_TURN else nxt
+        # PENG
+        for _ in range(2):
+            hand.remove(kind)
+        nxt = self._add_meld(state, seat, (kind, kind, kind), MELD_PENG, from_seat)
+        return replace(nxt, tick=nxt.tick + 1,
+                       hands=self._set(nxt.hands, seat, tuple(sorted(hand))),
+                       phase=PHASE_TURN, claim_seats=(), claim_mode="", last_discard=None,
+                       last_draw=None, last_draw_tail=False, last_draw_last=False,
+                       to_act=seat)
+
+    # --- 摸牌 ----------------------------------------------------------
+    def _draw(self, state: MahjongState, seat: int, from_tail: bool = False) -> MahjongState:
+        if from_tail:
+            if state.wall_tail <= state.wall_pos + state.wall_reserve:
+                return self._finish(state, winner=None, kind=None, from_seat=-1, label="liuju")
+            kind, tail = draw_from_tail(state.wall, state.wall_tail)
+            nxt = replace(state, wall_tail=tail)
+            is_last = tail <= nxt.wall_pos + nxt.wall_reserve
+        else:
+            if self.wall_left(state) <= 0:
+                return self._finish(state, winner=None, kind=None, from_seat=-1, label="liuju")
+            kind, pos = draw_from_wall(state.wall, state.wall_pos)
+            nxt = replace(state, wall_pos=pos)
+            is_last = self.wall_left(nxt) <= 0
+        hands = self._set(nxt.hands, seat, tuple(sorted(nxt.hands[seat] + (kind,))))
+        return replace(
+            nxt, tick=nxt.tick + 1, hands=hands,
+            phase=PHASE_TURN, to_act=seat, claim_seats=(), claim_mode="",
+            last_draw=(seat, kind), last_draw_tail=from_tail, last_draw_last=is_last,
+        )
+
+    # --- 结算与开新盘 --------------------------------------------------
+    def _finish(self, state: MahjongState, winner: int | None, kind: int | None,
+                from_seat: int, label: str, zimo: bool = False,
+                after_gang: bool = False, rob_gang: bool = False,
+                last_wall: bool = False) -> MahjongState:
+        scores = list(state.scores)
+        deltas = [0, 0, 0, 0]
+        winners: tuple[int, ...] = ()
+        fans: tuple[str, ...] = ()
+        fan_total = 0
+        if winner is not None:
+            winners = (winner,)
+            ctx = WinContext(
+                tiles=(tuple(state.hands[winner]) + (kind,)) if isinstance(kind, int) and not zimo
+                else tuple(state.hands[winner]),
+                melds=state.melds[winner],
+                meld_types=state.meld_types[winner],
+                joker_kind=state.joker_kind,
+                zimo=zimo,
+                after_gang=after_gang,
+                rob_gang=rob_gang,
+                last_wall=last_wall,
+            )
+            fans, fan_total = fan_of(ctx, state.fan_cap)
+            pts = score_of(fan_total, state.fan_cap)
+            if zimo:
+                for i in range(4):
+                    if i == winner:
+                        continue
+                    deltas[i] -= pts
+                    deltas[winner] += pts
+            else:
+                pay = pts * 3 if state.dianpao_pay_all else pts
+                deltas[from_seat] -= pay
+                deltas[winner] += pay
+            for i in range(4):
+                scores[i] += deltas[i]
+        last_win = ((winner, kind, from_seat, label, fans, fan_total)
+                    if winner is not None else None)
+        done = (state.hand_no + 1) >= state.max_hands
+        return replace(
+            state,
+            tick=state.tick + 1,
+            scores=tuple(scores),
+            phase=PHASE_OVER,
+            to_act=-1,
+            claim_seats=(),
+            claim_mode="",
+            last_discard=None,
+            last_draw=None,
+            last_draw_tail=False,
+            last_draw_last=False,
+            last_win=last_win,
+            last_result=(state.hand_no, winners, label, deltas,
+                         (winner, fan_total, fans) if winner is not None else None),
+            match_done=done,
+        )
+
+    def _next_hand(self, state: MahjongState, hand_no: int) -> MahjongState:
+        """开新盘：洗牌、掷骰、定开牌位、发牌、庄家摸第 14 张。"""
+        if hand_no >= state.max_hands:
+            return replace(state, match_done=True, phase=PHASE_OVER, to_act=-1)
+        rng = random.Random((state.seed * 1_000_003) ^ (hand_no * 7919) ^ 0x4D4A)
+        wall = build_wall(rng)
+        dice = roll_dice(rng)
+        offset = open_offset(dice)
+        wall = rotate_wall(wall, offset)
+        dealer = 0 if hand_no == 0 else self._next_dealer(state)
+        hands, pos = deal_opening(wall, dealer, 4)
+        fresh = replace(
+            state,
+            tick=state.tick + 1,
+            hand_no=hand_no,
+            phase=PHASE_TURN,
+            wall=wall, wall_pos=pos, wall_tail=WALL_SIZE - 1,
+            dice=dice, open_offset=offset,
+            hands=tuple(tuple(sorted(h)) for h in hands),
+            melds=tuple(() for _ in range(4)),
+            meld_types=tuple(() for _ in range(4)),
+            meld_froms=tuple(() for _ in range(4)),
+            discards=tuple(() for _ in range(4)),
+            dealer=dealer, to_act=dealer,
+            last_discard=None, last_draw=None,
+            last_draw_tail=False, last_draw_last=False,
+            claim_seats=(), claim_mode="",
+            last_win=None, last_result=None,
+            match_done=False,
+        )
+        return self._draw(fresh, dealer)
+
+    def _next_dealer(self, state: MahjongState) -> int:
+        """庄家胡则连庄，否则庄位下移一位。"""
+        if state.last_win is not None and state.last_win[0] == state.dealer:
+            return state.dealer
+        return (state.dealer + 1) % 4
+
+    # --- 小工具 --------------------------------------------------------
+    @staticmethod
+    def _set(tup: tuple, idx: int, value) -> tuple:
+        out = list(tup)
+        out[idx] = value
+        return tuple(out)
+
+    def _add_meld(self, state: MahjongState, seat: int, group: tuple[int, ...],
+                  mtype: str, from_seat: int = -1) -> MahjongState:
+        melds = list(state.melds[seat]) + [group]
+        types = list(state.meld_types[seat]) + [mtype]
+        froms = list(state.meld_froms[seat]) + [from_seat]
+        return replace(
+            state,
+            melds=self._set(state.melds, seat, tuple(tuple(g) for g in melds)),
+            meld_types=self._set(state.meld_types, seat, tuple(types)),
+            meld_froms=self._set(state.meld_froms, seat, tuple(froms)),
+        )
+

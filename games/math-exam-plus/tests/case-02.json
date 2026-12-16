@@ -1,0 +1,1 @@
+{"name": "Q2", "input": "{\"id\": \"Q2\", \"type\": \"judge\", \"points\": 2, \"stem\": \"数列 {aₙ} 满足 a₁=1，aₙ₊₁=2aₙ+1，则通项公式为 aₙ=2ⁿ−1。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 2}

@@ -1,0 +1,1 @@
+{"name": "Q3", "input": "{\"id\": \"Q3\", \"type\": \"judge\", \"points\": 2, \"stem\": \"物体受到平衡力作用时，一定保持静止状态。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 2}

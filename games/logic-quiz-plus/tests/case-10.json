@@ -1,0 +1,1 @@
+{"name": "Q10", "input": "{\"id\": \"Q10\", \"type\": \"single\", \"points\": 6, \"stem\": \"在 Kleene 强三值逻辑中，真值取 T（真）、F（假）、U（未知）。已知 P 取值 U，Q 取值 F，则 P∨Q（析取）的取值是？\", \"options\": {\"A\": \"T\", \"B\": \"F\", \"C\": \"U\", \"D\": \"取决于论域\"}}", "expected": "C", "points": 6}

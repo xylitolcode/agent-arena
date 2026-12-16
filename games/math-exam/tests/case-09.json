@@ -1,0 +1,1 @@
+{"name": "Q9", "input": "{\"id\": \"Q9\", \"type\": \"judge\", \"points\": 6, \"stem\": \"对任意实数 k，直线 y=kx+1 都与圆 x²+y²=4 相交。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 6}

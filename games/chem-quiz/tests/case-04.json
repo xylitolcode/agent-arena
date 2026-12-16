@@ -1,0 +1,6 @@
+{
+  "name": "Q4",
+  "input": "{\"id\": \"Q4\", \"type\": \"judge\", \"points\": 4, \"stem\": \"试管内壁残留的银和铜，都可以用稀硝酸浸泡洗涤除去。\"}",
+  "expected": "True",
+  "points": 4
+}

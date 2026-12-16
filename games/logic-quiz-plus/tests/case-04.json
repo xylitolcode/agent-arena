@@ -1,0 +1,1 @@
+{"name": "Q4", "input": "{\"id\": \"Q4\", \"type\": \"single\", \"points\": 4, \"stem\": \"A、B、C、D、E 五人比赛，无并列，满足：① A 名次在 B 之前；② B 在 C 之前；③ C 在 D 之前；④ E 是第 5 名。则第 2 名是？\", \"options\": {\"A\": \"A\", \"B\": \"B\", \"C\": \"C\", \"D\": \"D\"}}", "expected": "B", "points": 4}

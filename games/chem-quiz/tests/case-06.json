@@ -1,0 +1,6 @@
+{
+  "name": "Q6",
+  "input": "{\"id\": \"Q6\", \"type\": \"judge\", \"points\": 4, \"stem\": \"向 BaCl2 溶液中通入 SO2 气体，观察不到沉淀生成。\"}",
+  "expected": "True",
+  "points": 4
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Q1",
+  "input": "{\"id\": \"Q1\", \"type\": \"judge\", \"points\": 3, \"stem\": \"向某未知溶液中加入 CCl4 充分振荡、静置分层后，CCl4 层显紫色，据此可以证明原溶液中存在大量 I⁻。\"}",
+  "expected": "False",
+  "points": 3
+}

@@ -1,0 +1,1 @@
+{"name": "Q4", "input": "{\"id\": \"Q4\", \"type\": \"judge\", \"points\": 2, \"stem\": \"甲比乙高，乙比丙高，所以甲一定比丙高。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 2}

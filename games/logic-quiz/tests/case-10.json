@@ -1,0 +1,1 @@
+{"name": "Q10", "input": "{\"id\": \"Q10\", \"type\": \"judge\", \"points\": 3, \"stem\": \"集合 X 包含于 Y，Y 包含于 Z，则 X 一定包含于 Z。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 3}

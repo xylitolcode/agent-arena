@@ -1,0 +1,1 @@
+{"name": "Q5", "input": "{\"id\": \"Q5\", \"type\": \"judge\", \"points\": 4, \"stem\": \"复数 z=(1+i)² 的共轭复数是 −2i。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 4}

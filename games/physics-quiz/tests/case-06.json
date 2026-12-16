@@ -1,0 +1,1 @@
+{"name": "Q6", "input": "{\"id\": \"Q6\", \"type\": \"judge\", \"points\": 4, \"stem\": \"浸没在水中的物体，所受浮力的大小随浸没深度的增加而增大。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 4}

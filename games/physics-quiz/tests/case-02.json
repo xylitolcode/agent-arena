@@ -1,0 +1,1 @@
+{"name": "Q2", "input": "{\"id\": \"Q2\", \"type\": \"single\", \"points\": 2, \"stem\": \"某金属块质量为 158 g，体积为 20 cm³，它的密度是多少？\", \"options\": {\"A\": \"7.9 g/cm³\", \"B\": \"0.79 g/cm³\", \"C\": \"79 g/cm³\", \"D\": \"3.16 g/cm³\"}}", "expected": "A", "points": 2}

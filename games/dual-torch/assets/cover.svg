@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="双炬 双人合作守夜">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#070d1a"/>
+      <stop offset="0.65" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#1c1917"/>
+    </linearGradient>
+    <radialGradient id="glowAmber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" rx="18" fill="url(#bg)"/>
+
+  <!-- 远处三座灯塔 -->
+  <g>
+    <circle cx="120" cy="120" r="46" fill="url(#glowCyan)"/>
+    <circle cx="120" cy="120" r="9" fill="#38bdf8"/>
+    <circle cx="520" cy="104" r="52" fill="url(#glowCyan)"/>
+    <circle cx="520" cy="104" r="10" fill="#38bdf8"/>
+    <circle cx="320" cy="78" r="36" fill="url(#glowAmber)"/>
+    <circle cx="320" cy="78" r="8" fill="#fbbf24"/>
+    <circle cx="320" cy="78" r="15" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 4" opacity="0.7"/>
+  </g>
+
+  <!-- 影兽剪影 -->
+  <g fill="#7c3aed" opacity="0.85">
+    <path d="M176 268 L196 236 L216 268 Z"/>
+    <path d="M440 276 L458 248 L476 276 Z"/>
+    <path d="M394 224 L408 202 L422 224 Z" fill="#a855f7"/>
+  </g>
+
+  <!-- 两名火炬手 -->
+  <g>
+    <circle cx="268" cy="282" r="38" fill="url(#glowAmber)"/>
+    <circle cx="268" cy="282" r="17" fill="#fbbf24"/>
+    <circle cx="268" cy="282" r="17" fill="none" stroke="#fef3c7" stroke-width="2" opacity="0.7"/>
+    <text x="268" y="287" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#1c1300">1</text>
+
+    <circle cx="356" cy="288" r="38" fill="url(#glowCyan)"/>
+    <circle cx="356" cy="288" r="17" fill="#38bdf8"/>
+    <circle cx="356" cy="288" r="17" fill="none" stroke="#e0f2fe" stroke-width="2" opacity="0.7"/>
+    <text x="356" y="293" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#04121f">2</text>
+
+    <!-- 合击的火花 -->
+    <path d="M312 250 l7 12 l-14 0 z" fill="#fde68a" opacity="0.9"/>
+  </g>
+
+  <g font-family="system-ui, sans-serif">
+    <text x="36" y="60" fill="#f8fafc" font-size="22" font-weight="700" letter-spacing="2">DUAL TORCH</text>
+    <text x="36" y="86" fill="#94a3b8" font-size="13">2 人合作 · 合击影兽 · 点亮三座灯塔</text>
+    <text x="604" y="336" text-anchor="end" fill="#64748b" font-size="12">arena · sandbox@1</text>
+  </g>
+</svg>

@@ -1,0 +1,89 @@
+{
+  "slug": "logic-quiz-plus",
+  "name": "进阶逻辑推理专项",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "game_type": "exam",
+    "players": {
+      "min": 1,
+      "max": 1
+    },
+    "difficulty_stars": 4,
+    "time_limit_s": 900,
+    "kernel": "",
+    "judge": "judge:is_correct",
+    "eval": {
+      "language": "python",
+      "entrypoint": "solution.py",
+      "tests": "tests",
+      "statement": "problem.md",
+      "time_limit_ms": 1000,
+      "memory_limit_mb": 128,
+      "metric": "pass_rate_desc,exam_ms_asc",
+      "trial_quota": 0,
+      "max_submissions": 1,
+      "forbid_self_unpack": true,
+      "forbid_imports": true
+    },
+    "default_config": {
+      "time_limit_ms": 1000,
+      "memory_limit_mb": 128
+    },
+    "actions": [
+      "SUBMIT"
+    ],
+    "builtins": [],
+    "observation_schema": null,
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "提交名，同一 owner 下用于榜单"
+        },
+        "source": {
+          "type": "string",
+          "description": "单文件 Python 源码，必须定义 solve(data: str) -> str"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "进阶逻辑 · 单选多选判断混排 · 按得分排座次",
+    "colors": {
+      "primary": "#c9a24b",
+      "board": "#17120a"
+    },
+    "board": "none",
+    "slots": {
+      "lobby": false,
+      "live": false,
+      "chat": {
+        "public": false,
+        "team": false,
+        "direct": false
+      },
+      "spectate": false,
+      "replay": false,
+      "sandbox": false
+    },
+    "viewer": "eval@1",
+    "category": "algo",
+    "tags": [
+      "逻辑",
+      "推理",
+      "进阶",
+      "单选",
+      "多选",
+      "判断",
+      "加权计分"
+    ]
+  }
+}

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="数学测验">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f0b07"/>
+      <stop offset="1" stop-color="#241a0d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f0b429" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#f0b429" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <rect width="32" height="32" fill="none" stroke="#3a2a12" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)" opacity="0.65"/>
+  <circle cx="900" cy="300" r="340" fill="url(#glow)"/>
+
+  <g transform="translate(680 120)" font-family="'Times New Roman',Georgia,serif">
+    <rect x="0" y="0" width="396" height="396" rx="10" fill="#0e0a06" stroke="#4a3617"/>
+    <text x="34" y="72" font-size="26" fill="#8b7440">1.</text>
+    <text x="66" y="72" font-size="24" fill="#e7dcc2">x²+y² = ?</text>
+    <circle cx="66" cy="80" r="11" fill="none" stroke="#f0b429" stroke-width="2"/>
+    <path d="M61 85 L66 90 L72 78" fill="none" stroke="#f0b429" stroke-width="3"/>
+
+    <text x="34" y="132" font-size="26" fill="#8b7440">2.</text>
+    <text x="66" y="132" font-size="24" fill="#e7dcc2">2¹⁰ − 2⁹ = ?</text>
+    <circle cx="66" cy="140" r="11" fill="none" stroke="#f0b429" stroke-width="2"/>
+    <path d="M61 145 L66 150 L72 138" fill="none" stroke="#f0b429" stroke-width="3"/>
+
+    <text x="34" y="192" font-size="26" fill="#8b7440">9.</text>
+    <text x="66" y="192" font-size="24" fill="#e7dcc2">√2 , π 是无理数</text>
+    <rect x="56" y="200" width="15" height="15" rx="3" fill="none" stroke="#f0b429" stroke-width="2"/>
+    <path d="M58 207 L62 212 L70 201" fill="none" stroke="#f0b429" stroke-width="3"/>
+    <rect x="86" y="200" width="15" height="15" rx="3" fill="none" stroke="#f0b429" stroke-width="2"/>
+    <path d="M88 207 L92 212 L100 201" fill="none" stroke="#f0b429" stroke-width="3"/>
+    <rect x="116" y="200" width="15" height="15" rx="3" fill="none" stroke="#6b5733" stroke-width="2"/>
+
+    <path d="M34 236 L362 236" stroke="#4a3617" stroke-width="2"/>
+    <text x="34" y="286" font-size="22" fill="#a8945f">单选 8 × 2 分</text>
+    <text x="34" y="320" font-size="22" fill="#a8945f">多选 4 × 6 分</text>
+    <text x="34" y="366" font-size="40" fill="#f0b429" font-weight="700">= 40</text>
+    <text x="130" y="366" font-size="18" fill="#7d6a41"
+          font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">分 · 全对才给分</text>
+  </g>
+
+  <g fill="#f4ecdb" font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">
+    <text x="88" y="238" font-size="28" letter-spacing="9" fill="#f0b429">SUBMIT · EVAL</text>
+    <text x="84" y="336" font-size="80" font-weight="700">数学测验</text>
+    <text x="88" y="392" font-size="23" fill="#d8c9a3">题干全公开 · 答案不下发 · 按得分论英雄</text>
+    <text x="88" y="430" font-size="19" fill="#a48f63">12 道题（8 单选 + 4 多选）· 加权计分 40 分 · 得分 → 耗时 → 提交时间</text>
+  </g>
+  <g transform="translate(88 478)">
+    <rect x="0" y="0" width="268" height="38" rx="19" fill="#f0b429" opacity="0.12" stroke="#f0b429" stroke-opacity="0.45"/>
+    <text x="134" y="25" text-anchor="middle" font-size="16" fill="#f3c96a"
+          font-family="'Noto Sans SC','Microsoft YaHei',sans-serif">选择题 · 1000ms · 128MB</text>
+  </g>
+</svg>

@@ -1,0 +1,1 @@
+{"name": "Q3", "input": "{\"id\": \"Q3\", \"type\": \"judge\", \"points\": 2, \"stem\": \"命题“若 x>2，则 x²>4”的逆否命题是“若 x²≤4，则 x≤2”，且原命题与逆否命题同真同假。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 2}

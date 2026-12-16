@@ -1,0 +1,288 @@
+{
+  "slug": "dual-torch",
+  "name": "双炬",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "game_type": "interactive",
+    "players": {
+      "min": 2,
+      "max": 2
+    },
+    "coop": true,
+    "difficulty_stars": 3,
+    "time_limit_s": 1800,
+    "kernel": "engine:DualTorch",
+    "default_config": {
+      "size": 7,
+      "max_ticks": 36,
+      "hero_hp": 5,
+      "beacons": 3,
+      "rocks": 4
+    },
+    "actions": [
+      "MOVE:N",
+      "MOVE:S",
+      "MOVE:E",
+      "MOVE:W",
+      "ATTACK:<影兽id>",
+      "LIGHT",
+      "GUARD",
+      "WAIT",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "dt_random",
+        "level": "easy",
+        "label": "游魂（入门）",
+        "handler": "bots:tier0_random",
+        "desc": "随机走合法动作，用来验证接入与补位",
+        "is_default": true
+      },
+      {
+        "id": "dt_guardian",
+        "level": "medium",
+        "label": "守灯人（初级）",
+        "handler": "bots:tier1_guardian",
+        "desc": "贴脸就打（优先合击目标），站在灯塔上就点，没怪就走向最近的暗灯塔"
+      },
+      {
+        "id": "dt_tactician",
+        "level": "hard",
+        "label": "执炬者（进阶）",
+        "handler": "bots:tier2_tactician",
+        "desc": "会合击、残血时贴身为队友挡刀、队友被围时先靠过去，再点灯"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已推进的 tick 数"
+        },
+        "you": {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "type": "integer"
+            },
+            "pos": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "[x, y]"
+            },
+            "hp": {
+              "type": "integer"
+            },
+            "alive": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "seat",
+            "pos",
+            "hp",
+            "alive"
+          ]
+        },
+        "visible": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "type": "integer",
+              "description": "棋盘边长（7）"
+            },
+            "max_ticks": {
+              "type": "integer",
+              "description": "回合上限（36）"
+            },
+            "heroes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "seat": {
+                    "type": "integer"
+                  },
+                  "pos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "hp": {
+                    "type": "integer"
+                  },
+                  "max_hp": {
+                    "type": "integer"
+                  },
+                  "alive": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "description": "两名队友（0 号、1 号）的位置与血量，共享视野"
+            },
+            "beacons": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "pos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "lit": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "description": "三座灯塔，lit=true 表示已点亮"
+            },
+            "monsters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "shard",
+                      "brute"
+                    ]
+                  },
+                  "pos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "hp": {
+                    "type": "integer"
+                  },
+                  "max_hp": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "description": "影兽：shard 影仆 2 血、brute 影卫 5 血"
+            },
+            "rocks": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "description": "石堆坐标，不可通行"
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "上一 tick 的播报（带 t<数字> 前缀）"
+            },
+            "over": {
+              "type": "boolean"
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "",
+                "win",
+                "loss"
+              ]
+            }
+          },
+          "required": [
+            "size",
+            "heroes",
+            "beacons",
+            "monsters",
+            "rocks",
+            "events",
+            "over",
+            "outcome"
+          ]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "本 tick 本座的全部合法动作，唯一合法性来源"
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "pattern": "^(MOVE:[NSEW]|ATTACK:m\\d+|LIGHT|GUARD|WAIT|STAY)$",
+          "description": "MOVE:N/S/E/W 走一格；ATTACK:<影兽id> 打相邻影兽；LIGHT 在未点亮灯塔上点灯；GUARD 本 tick 替相邻队友挡伤害；WAIT 原地不动；STAY 仅倒下时出现"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "双人合作守夜：合击影兽，点亮三座灯塔",
+    "colors": {
+      "primary": "#f59e0b",
+      "board": "#0f172a"
+    },
+    "board": "grid2d",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1"
+    },
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    },
+    "viewer": "sandbox@1",
+    "category": "grid",
+    "tags": [
+      "双人",
+      "合作",
+      "回合制",
+      "守塔"
+    ]
+  }
+}

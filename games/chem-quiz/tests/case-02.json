@@ -1,0 +1,6 @@
+{
+  "name": "Q2",
+  "input": "{\"id\": \"Q2\", \"type\": \"judge\", \"points\": 3, \"stem\": \"胶体能透过滤纸；浊液则不同，其分散质微粒和分散剂都不能透过滤纸。\"}",
+  "expected": "False",
+  "points": 3
+}

@@ -1,0 +1,1 @@
+{"name": "Q11", "input": "{\"id\": \"Q11\", \"type\": \"single\", \"points\": 6, \"stem\": \"若函数 f(x)=eˣ − ax 有两个零点，则实数 a 的取值范围是？\", \"options\": {\"A\": \"a > e\", \"B\": \"a > 1\", \"C\": \"0 < a < e\", \"D\": \"a > e²\"}}", "expected": "A", "points": 6}

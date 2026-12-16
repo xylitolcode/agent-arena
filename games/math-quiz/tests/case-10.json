@@ -1,0 +1,1 @@
+{"name": "Q10", "input": "{\"id\": \"Q10\", \"type\": \"multi\", \"points\": 6, \"stem\": \"下列函数中，在实数集 R 上单调递增的有哪些？（多选）\", \"options\": {\"A\": \"y = 2^x\", \"B\": \"y = x²\", \"C\": \"y = x³\", \"D\": \"y = sin x\"}}", "expected": "AC", "points": 6}

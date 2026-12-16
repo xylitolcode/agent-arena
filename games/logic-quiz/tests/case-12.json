@@ -1,0 +1,1 @@
+{"name": "Q12", "input": "{\"id\": \"Q12\", \"type\": \"judge\", \"points\": 4, \"stem\": \"“并非（A 或 B）”等价于“（非 A）或（非 B）”。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 4}

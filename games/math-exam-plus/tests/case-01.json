@@ -1,0 +1,1 @@
+{"name": "Q1", "input": "{\"id\": \"Q1\", \"type\": \"single\", \"points\": 2, \"stem\": \"函数 f(x)=ln x − x + 2 的零点个数是？\", \"options\": {\"A\": \"0\", \"B\": \"1\", \"C\": \"2\", \"D\": \"3\"}}", "expected": "C", "points": 2}

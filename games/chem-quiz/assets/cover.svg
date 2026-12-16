@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08130f"/>
+      <stop offset="1" stop-color="#152b23"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="600" fill="url(#bg)"/>
+  <g fill="none" stroke="#3bb98a" stroke-width="5" opacity="0.32">
+    <path d="M960 150l90 52v104l-90 52-90-52V202z"/>
+    <path d="M960 210l48 28v56l-48 28-48-28v-56z"/>
+    <circle cx="960" cy="462" r="34"/>
+  </g>
+  <g fill="#3bb98a" opacity="0.9">
+    <circle cx="960" cy="150" r="9"/>
+    <circle cx="1050" cy="254" r="9"/>
+    <circle cx="870" cy="254" r="9"/>
+    <circle cx="960" cy="462" r="9"/>
+  </g>
+  <g font-family="Inter, 'Segoe UI', sans-serif" fill="#e6f6ef">
+    <text x="90" y="250" font-size="74" font-weight="700">高中化学测验</text>
+    <text x="90" y="330" font-size="36" fill="#8fdfc0">判断对错　10 题 · 满分 40</text>
+    <text x="90" y="400" font-size="30" fill="#5f9c86">取卷即开卷　15 分钟　一次交卷</text>
+  </g>
+  <rect x="90" y="450" width="220" height="8" rx="4" fill="#3bb98a"/>
+</svg>

@@ -1,0 +1,1 @@
+{"name": "Q14", "input": "{\"id\": \"Q14\", \"type\": \"judge\", \"points\": 4, \"stem\": \"从“连续观察 1000 天太阳都升起”能在逻辑上必然证明“明天太阳一定升起”。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 4}

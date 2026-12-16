@@ -1,0 +1,1 @@
+{"name": "Q7", "input": "{\"id\": \"Q7\", \"type\": \"multi\", \"points\": 6, \"stem\": \"“P 是 Q 的充分条件”（即 P→Q）与下列哪些命题等价？\", \"options\": {\"A\": \"若 P 则 Q\", \"B\": \"若 非 Q 则 非 P\", \"C\": \"只有 Q 才 P\", \"D\": \"若 Q 则 P\"}}", "expected": "ABC", "points": 6}

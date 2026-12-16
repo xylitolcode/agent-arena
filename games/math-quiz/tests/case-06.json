@@ -1,0 +1,1 @@
+{"name": "Q6", "input": "{\"id\": \"Q6\", \"type\": \"single\", \"points\": 2, \"stem\": \"若 log₂x=5 且 log₃y=2，则 x·y 等于多少？\", \"options\": {\"A\": \"41\", \"B\": \"128\", \"C\": \"243\", \"D\": \"288\"}}", "expected": "D", "points": 2}

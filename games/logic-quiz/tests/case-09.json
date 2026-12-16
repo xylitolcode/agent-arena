@@ -1,0 +1,1 @@
+{"name": "Q9", "input": "{\"id\": \"Q9\", \"type\": \"judge\", \"points\": 3, \"stem\": \"“要么下雨，要么下雨”这种表述永远不可能为真。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 3}

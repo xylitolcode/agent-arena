@@ -1,0 +1,1 @@
+{"name": "Q5", "input": "{\"id\": \"Q5\", \"type\": \"judge\", \"points\": 2, \"stem\": \"若命题“对任意 x，都存在 y，使得 P(x, y) 成立”为真，则“存在某个 y，对任意 x，P(x, y) 都成立”也一定为真。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 2}

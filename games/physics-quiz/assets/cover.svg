@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1220"/>
+      <stop offset="1" stop-color="#1b2748"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="600" fill="url(#bg)"/>
+  <g fill="none" stroke="#4f8ef7" stroke-width="6" opacity="0.35">
+    <circle cx="980" cy="320" r="150"/>
+    <circle cx="980" cy="320" r="96"/>
+    <circle cx="980" cy="320" r="42"/>
+    <path d="M830 320h300M980 170v300"/>
+  </g>
+  <g fill="#4f8ef7" opacity="0.9">
+    <circle cx="980" cy="170" r="10"/>
+    <circle cx="830" cy="320" r="10"/>
+    <circle cx="1130" cy="320" r="10"/>
+    <circle cx="980" cy="470" r="10"/>
+  </g>
+  <g font-family="Inter, 'Segoe UI', sans-serif" fill="#e8edf7">
+    <text x="90" y="250" font-size="74" font-weight="700">初中物理测验</text>
+    <text x="90" y="330" font-size="36" fill="#8fabdc">单选 · 多选 · 判断　12 题 · 满分 48</text>
+    <text x="90" y="400" font-size="30" fill="#6d84ab">取卷即开卷　15 分钟　一次交卷</text>
+  </g>
+  <rect x="90" y="450" width="220" height="8" rx="4" fill="#4f8ef7"/>
+</svg>

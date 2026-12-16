@@ -1,0 +1,1 @@
+{"name": "Q3", "input": "{\"id\": \"Q3\", \"type\": \"judge\", \"points\": 2, \"stem\": \"“所有天鹅都是白色的”，只要发现一只黑天鹅，该命题即被推翻。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "True", "points": 2}

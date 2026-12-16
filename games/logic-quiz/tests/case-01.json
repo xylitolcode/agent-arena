@@ -1,0 +1,1 @@
+{"name": "Q1", "input": "{\"id\": \"Q1\", \"type\": \"judge\", \"points\": 2, \"stem\": \"命题“若 A 则 B”为真，那么“若 B 则 A”也一定为真。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 2}

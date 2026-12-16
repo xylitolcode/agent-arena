@@ -1,0 +1,1 @@
+{"name": "Q10", "input": "{\"id\": \"Q10\", \"type\": \"judge\", \"points\": 4, \"stem\": \"大气压强随海拔高度的升高而增大。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 4}

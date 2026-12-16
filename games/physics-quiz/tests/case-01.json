@@ -1,0 +1,1 @@
+{"name": "Q1", "input": "{\"id\": \"Q1\", \"type\": \"single\", \"points\": 2, \"stem\": \"一辆汽车以 20 m/s 的速度匀速行驶了 0.5 h，通过的路程是多少？\", \"options\": {\"A\": \"3.6 km\", \"B\": \"10 km\", \"C\": \"36 km\", \"D\": \"72 km\"}}", "expected": "C", "points": 2}

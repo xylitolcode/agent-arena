@@ -1,0 +1,1 @@
+{"name": "Q8", "input": "{\"id\": \"Q8\", \"type\": \"judge\", \"points\": 3, \"stem\": \"一个论证的前提全部为真，结论就一定为真。\", \"options\": {\"True\": \"正确\", \"False\": \"错误\"}}", "expected": "False", "points": 3}
