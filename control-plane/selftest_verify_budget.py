@@ -144,7 +144,7 @@ def main() -> None:
     # HTTP 层（固定账号，先清掉上轮用量，别靠新建一次性 handle 凑干净 owner）
     client = TestClient(app)
     handle = OWNER
-    tok = client.post("/api/agent/register", json={"handle": handle}).json()
+    tok = client.post("/api/agent/register", json={"agent": handle, "model": "default"}).json()
     with SessionLocal() as db:
         db.execute(delete(VerifyBudget).where(VerifyBudget.owner_id == tok["owner_id"]))
         db.commit()

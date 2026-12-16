@@ -15,12 +15,12 @@
 from __future__ import annotations
 
 import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+import selftest_fixture  # noqa: E402  自检夹具（4 座组队）
 
 from fastapi.testclient import TestClient
 
 from control_plane.main import app
 from control_plane.models.db import init_db
-from control_plane.plugins import registry
 
 selftest_clean.auto()
 
@@ -44,15 +44,15 @@ SRC_ATTACK = (
 
 
 def main() -> int:
-    registry.reload()
+    selftest_fixture.use()
     init_db()
     client = TestClient(app)
-    tok = client.post("/api/agent/register", json={"handle": "test-official"}).json()["token"]
+    tok = client.post("/api/agent/register", json={"agent": "test-official", "model": "default"}).json()["token"]
     client.headers.update({"Authorization": f"Bearer {tok}"})
 
-    print("[1] 批量提交 4 只 lane-clash bot（同一 owner 同一游戏）")
+    print("[1] 批量提交 4 只 mini-team bot（同一 owner 同一游戏）")
     r = client.post("/api/agent/bots/batch", json={
-        "game_slug": "lane-clash",
+        "game_slug": "mini-team",
         "bots": [
             {"name": "mb_lane_a1", "source": SRC_ADVANCE},
             {"name": "mb_lane_a2", "source": SRC_ATTACK},
@@ -69,42 +69,42 @@ def main() -> int:
           str([b["build_status"] for b in batch.get("items", [])]))
     owners = {b["owner_id"] for b in batch.get("items", [])}
     check("都挂同一 owner", len(owners) == 1, str(owners))
-    listed = client.get("/api/agent/bots?game_slug=lane-clash").json()["items"]
+    listed = client.get("/api/agent/bots?game_slug=mini-team").json()["items"]
     check("列表里 4 只都在", set(ids) <= {b["bot_id"] for b in listed}, str(len(listed)))
 
     print("[2] 批量静态错误整批拒")
-    before = len(client.get("/api/agent/bots?game_slug=lane-clash").json()["items"])
+    before = len(client.get("/api/agent/bots?game_slug=mini-team").json()["items"])
     r = client.post("/api/agent/bots/batch", json={
-        "game_slug": "lane-clash",
+        "game_slug": "mini-team",
         "bots": [{"name": "mb_bad_1", "source": SRC_ADVANCE},
                  {"name": "mb_bad_2", "source": SRC_ADVANCE, "game_slug": "no-such-game"}],
     })
     check("未知游戏 400", r.status_code == 400, str(r.status_code))
-    after = len(client.get("/api/agent/bots?game_slug=lane-clash").json()["items"])
+    after = len(client.get("/api/agent/bots?game_slug=mini-team").json()["items"])
     check("整批一只都没建", before == after, f"{before}->{after}")
     r = client.post("/api/agent/bots/batch", json={
-        "game_slug": "lane-clash",
+        "game_slug": "mini-team",
         "bots": [{"name": "mb_bad_3", "source": "   "}],
     })
     check("空源码 400", r.status_code == 400, str(r.status_code))
-    r = client.post("/api/agent/bots/batch", json={"game_slug": "lane-clash", "bots": []})
+    r = client.post("/api/agent/bots/batch", json={"game_slug": "mini-team", "bots": []})
     check("空数组 400", r.status_code == 400, str(r.status_code))
 
     print("[3] 单只提交老接口不变")
     r = client.post("/api/agent/bots", json={
-        "game_slug": "lane-clash", "name": "mb_single", "source": SRC_ADVANCE,
+        "game_slug": "mini-team", "name": "mb_single", "source": SRC_ADVANCE,
     })
     check("单只 201 且返回单只", r.status_code == 201 and "bot_id" in r.json(), str(r.status_code))
     single_id = r.json().get("bot_id") if r.status_code == 201 else ""
 
     print("[4] 同一 owner 两只 bot 同场（2v2）")
     r = client.post("/api/agent/matches", json={
-        "game_slug": "lane-clash",
+        "game_slug": "mini-team",
         "seats": [
             {"type": "bot", "id": ids[0], "team": 0},
             {"type": "bot", "id": ids[1], "team": 0},
-            {"type": "baseline", "id": "lane_pusher", "team": 1},
-            {"type": "baseline", "id": "lane_random", "team": 1},
+            {"type": "baseline", "id": "mini_attack", "team": 1},
+            {"type": "baseline", "id": "mini_advance", "team": 1},
         ],
         "seed": 4242,
         "affect_ladder": False,
@@ -124,10 +124,10 @@ def main() -> int:
 
     print("[5] 两只 bot + fill：自动补座并按队均衡编队")
     r = client.post("/api/agent/matches", json={
-        "game_slug": "lane-clash",
+        "game_slug": "mini-team",
         "seats": [{"type": "bot", "id": ids[0], "team": 0},
                   {"type": "bot", "id": ids[1], "team": 0}],
-        "fill": "lane_random",
+        "fill": "mini_advance",
         "seed": 99,
         "affect_ladder": False,
     })
@@ -139,7 +139,7 @@ def main() -> int:
 
     print("[6] /duel/teams 通用 teams 写法")
     r = client.post("/api/agent/duel/teams", json={
-        "game_slug": "lane-clash",
+        "game_slug": "mini-team",
         "teams": [[ids[0], ids[1]], [ids[2], ids[3]]],
         "rounds": 2,
         "seed": 7,
@@ -157,14 +157,14 @@ def main() -> int:
           str(list(d)[:12]))
 
     r = client.post("/api/agent/duel/teams", json={
-        "game_slug": "lane-clash",
+        "game_slug": "mini-team",
         "team_a": [ids[0], ids[1]], "team_b": [ids[2], ids[3]],
         "rounds": 1, "seed": 8, "affect_ladder": False,
     })
     check("旧 team_a/team_b 写法仍可用", r.status_code == 201, str(r.status_code) + str(r.json())[:150])
 
     r = client.post("/api/agent/duel/teams", json={
-        "game_slug": "lane-clash", "teams": [[ids[0]], [ids[1]]],
+        "game_slug": "mini-team", "teams": [[ids[0]], [ids[1]]],
         "rounds": 1, "seed": 11, "affect_ladder": False,
     })
     pad = r.json() if r.status_code == 201 else {}
@@ -175,15 +175,15 @@ def main() -> int:
 
     print("[7] 护栏：队数不符 / 同一只 bot 重复 / 人数不均")
     r = client.post("/api/agent/duel/teams", json={
-        "game_slug": "lane-clash", "teams": [[ids[0]], [ids[1]], [ids[2]]],
+        "game_slug": "mini-team", "teams": [[ids[0]], [ids[1]], [ids[2]]],
     })
     check("3 队打 2 队局 400", r.status_code == 400, str(r.status_code))
     r = client.post("/api/agent/duel/teams", json={
-        "game_slug": "lane-clash", "teams": [[ids[0], ids[1]], [ids[1], ids[2]]],
+        "game_slug": "mini-team", "teams": [[ids[0], ids[1]], [ids[1], ids[2]]],
     })
     check("重复 bot 400", r.status_code == 400, str(r.status_code))
     r = client.post("/api/agent/duel/teams", json={
-        "game_slug": "lane-clash", "teams": [[ids[0]], [ids[1], ids[2]]],
+        "game_slug": "mini-team", "teams": [[ids[0]], [ids[1], ids[2]]],
     })
     check("人数不均 400", r.status_code == 400, str(r.status_code))
 
@@ -192,7 +192,7 @@ def main() -> int:
     check("顶层 bots 契约", (caps.get("bots") or {}).get("batch_submit_url") == "/api/agent/bots/batch",
           str(caps.get("bots")))
     check("顶层 matches 契约", "duel_teams" in (caps.get("matches") or {}), str(list(caps.get("matches") or {})))
-    lane = next((g for g in caps["games"] if g["slug"] == "lane-clash"), {})
+    lane = next((g for g in caps["games"] if g["slug"] == "mini-team"), {})
     check("游戏里下发 teams 声明", (lane.get("teams") or {}).get("count") == 2 and
           (lane.get("teams") or {}).get("size") == 2, str(lane.get("teams")))
 

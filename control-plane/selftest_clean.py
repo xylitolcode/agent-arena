@@ -21,26 +21,27 @@ import sys
 import psycopg
 
 DSN = "postgresql://postgres@127.0.0.1:5432/postgres"
-HANDLE_LIKE = "test-official%"
+AGENT_LIKE = "test-official%"
 OWN = "any(string_to_array(%s, ','))"
-# 直接调 service 时 owner 可能就是 handle 字符串本身（不经过 token 换 owner_id），两边都要收
-OWN_MATCH = f"(owner_id = {OWN} or left(owner_id, 13) = 'test-official')"
+# 1.0 三级身份：自测 agent 软件名下的全部 principal(owner_id)
+OWN_MATCH = f"owner_id = {OWN}"
 TABLES = ("eval_submissions", "live_sessions", "agent_bots", "agent_tokens",
           "agent_budget", "verify_budget", "agent_matches")
 
 
 def _owners(conn) -> str:
     rows = conn.execute(
-        "select distinct owner_id from agent_identities where handle like %s", (HANDLE_LIKE,)
+        "select p.owner_id from agent_principals p "
+        "join agent_apps a on p.app_id = a.id where a.name like %s",
+        (AGENT_LIKE,),
     ).fetchall()
     return ",".join(r[0].decode() if isinstance(r[0], bytes) else r[0] for r in rows)
 
 
 def wipe(apply: bool = True, quiet: bool = True) -> dict:
-    """删掉自测账号名下的一切痕迹。返回各表删除行数。"""
+    """删掉自测身份名下的一切痕迹。返回各表删除行数。"""
     with psycopg.connect(DSN) as conn:
         conn.execute("set client_encoding to 'SQL_ASCII'")
-        # 没账号也要收：直接调 service 的测试可能只留下 owner=handle 的 bot
         owners = _owners(conn) or "u_none"
         stats: dict[str, int] = {}
         with conn.transaction():
@@ -49,8 +50,9 @@ def wipe(apply: bool = True, quiet: bool = True) -> dict:
             cur = conn.execute(
                 "delete from ladder_entries where bot_name in "
                 f"(select bot_id from agent_bots where {OWN_MATCH}) "
-                f"or bot_name in (select handle from agent_identities where {OWN_MATCH})",
-                (owners, owners))
+                f"or bot_name in (select owner_id from agent_principals "
+                f"join agent_apps a on agent_principals.app_id=a.id where a.name like %s)",
+                (owners, AGENT_LIKE))
             stats["ladder_entries"] = cur.rowcount
             for table in TABLES:
                 cur = conn.execute(f"delete from {table} where {OWN_MATCH}", (owners,))
@@ -74,6 +76,6 @@ if __name__ == "__main__":
             print("owner:", _owners(conn) or "—")
             for table in ("agent_bots", "eval_submissions", "agent_matches"):
                 n = conn.execute(f"select count(*) from {table} where {OWN_MATCH}",
-                                 (_owners(conn),)).fetchone()[0]
+                                  (_owners(conn),)).fetchone()[0]
                 print(f"  {table}: {n}")
         print("dry-run：加 --apply 才删")

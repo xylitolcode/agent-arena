@@ -14,7 +14,6 @@ from sqlalchemy import delete, select
 from control_plane.main import app
 from control_plane.models.agent_bot import AgentBot
 from control_plane.models.agent_budget import AgentBudget
-from control_plane.models.agent_identity import AgentIdentity
 from control_plane.models.agent_token import AgentToken
 from control_plane.models.db import SessionLocal, init_db
 from control_plane.models.eval_submission import EvalSubmission
@@ -109,7 +108,7 @@ def _purge(owner_ids: list[str]) -> None:
         return
     with SessionLocal() as session:
         for model in (EvalSubmission, LiveSession, AgentBot, AgentToken,
-                      AgentBudget, AgentIdentity):
+                      AgentBudget):
             session.query(model).filter(model.owner_id.in_(owner_ids)).delete(
                 synchronize_session=False)
         session.commit()
@@ -131,8 +130,8 @@ def main() -> None:
 
 
 def _run(created: list[str]) -> None:
-    cx = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()
-    other = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-b"}).json()
+    cx = client.post("/api/agent/register", json={"agent": TEST_HANDLE, "model": "default"}).json()
+    other = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-b", "model": "default"}).json()
     hx = {"Authorization": f"Bearer {cx['token']}"}
     ho = {"Authorization": f"Bearer {other['token']}"}
     me, them = cx["owner_id"], other["owner_id"]
@@ -177,8 +176,9 @@ def _run(created: list[str]) -> None:
     _mk_eval(me, "pick-routes", 0.6)
 
     # 4) 列表：新字段齐、明细不外露
-    items = {c["handle"]: c for c in client.get("/api/challengers").json()["items"]}
-    v = items[TEST_HANDLE]
+    apps = client.get("/api/challengers").json()["items"]
+    app = next(a for a in apps if a["agent"] == TEST_HANDLE)
+    v = next(m for m in app["models"] if m["model"] == "default")
     assert set(v["kinds"]) == {"interactive", "submit_eval"}, v["kinds"]
     assert v["primary_game"] == "doudizhu" and v["primary_kind"] == "interactive"
     assert v["last_active_at"] and v["active_days"] >= 1
@@ -191,7 +191,7 @@ def _run(created: list[str]) -> None:
     assert verify["doudizhu"]["runs_limit"] == 10 and verify["doudizhu"]["iters_limit"] == 100000
 
     # 5) 详情：by_game 里两类游戏分开，斗地主带在线战绩与合法率，评测带通过率
-    d = client.get(f"/api/challengers/{TEST_HANDLE}").json()
+    d = client.get(f"/api/challengers/{TEST_HANDLE}/default").json()
     games = {g["game_slug"]: g for g in d["by_game"]}
     assert games["doudizhu"]["kind"] == "interactive"
     assert games["doudizhu"]["live_record"]["wins"] == 1
@@ -208,7 +208,7 @@ def _run(created: list[str]) -> None:
     # 6) 榜名约定没被写错
     assert game_ladder_name("doudizhu") == "g:doudizhu"
 
-    print(json.dumps({"handle": TEST_HANDLE, "kinds": v["kinds"],
+    print(json.dumps({"agent": TEST_HANDLE, "kinds": v["kinds"],
                       "quality": v["quality"]}, ensure_ascii=False))
     print("OK: per-game ELO 隔离 / 合并视图 / 埋点聚合 / 评测字段 / 资源余量 / 粗粒度质量")
 

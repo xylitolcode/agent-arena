@@ -13,12 +13,12 @@
 from __future__ import annotations
 
 import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+import selftest_fixture  # noqa: E402  自检夹具（4 座组队）
 
 from fastapi.testclient import TestClient
 
 from control_plane.main import app
 from control_plane.models.db import init_db
-from control_plane.plugins import registry
 
 selftest_clean.auto()
 
@@ -36,15 +36,15 @@ GUEST_B = {"X-Guest-Id": "guest-bbbbbb", "X-Guest-Name": "yi"}
 
 
 def main() -> int:
-    registry.reload()
+    selftest_fixture.use()
     init_db()
     with TestClient(app) as c:
-        tok = c.post("/api/agent/register", json={"handle": "test-official-chat"}).json()["token"]
+        tok = c.post("/api/agent/register", json={"agent": "test-official-chat", "model": "default"}).json()["token"]
         agent = {"Authorization": f"Bearer {tok}"}
 
         print("[1] 游客建房 + agent 认领")
         r = c.post("/api/live/rooms", headers=GUEST_A, json={
-            "game_slug": "lane-clash",
+            "game_slug": "mini-team",
             "host_seat": 0,
             "seats": [
                 {"type": "human", "team": 0},
@@ -107,7 +107,7 @@ def main() -> int:
         check("不能私聊自己 400", r.status_code == 400, r.text[:160])
 
         print("[5] 开局后 WS 推送")
-        tok2 = c.post("/api/agent/register", json={"handle": "test-official-chat2"}).json()["token"]
+        tok2 = c.post("/api/agent/register", json={"agent": "test-official-chat2", "model": "default"}).json()["token"]
         agent2 = {"Authorization": f"Bearer {tok2}"}
         c.post(f"/api/live/rooms/{sid}/seats/3/claim", headers=agent2, json={})
         for i, h in ((0, GUEST_A), (1, GUEST_B), (2, agent), (3, agent2)):

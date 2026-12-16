@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 import selftest_clean
+import selftest_fixture
 
 selftest_clean.auto()
 
@@ -29,8 +30,6 @@ from fastapi.testclient import TestClient  # noqa: E402
 from control_plane.main import app  # noqa: E402
 from control_plane.plugins import registry  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
-GAMES = ROOT / "games"
 GUEST = {"X-Guest-Id": "selftest-slots-0001"}
 
 FAILS: list[str] = []
@@ -43,9 +42,9 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def make_variant(tmp: Path, slug: str, slots: dict) -> None:
-    """拷一份 lane-clash，改 slug 与 slots，塞进临时 games 根。"""
+    """拷一份四座组队夹具 mini-team，改 slug 与 slots，塞进临时 games 根。"""
     dst = tmp / slug
-    shutil.copytree(GAMES / "lane-clash", dst)
+    shutil.copytree(selftest_fixture.FIXTURES / "mini-team", dst)
     mf = dst / "manifest.json"
     data = json.loads(mf.read_text(encoding="utf-8"))
     data["slug"] = slug
@@ -64,10 +63,10 @@ def main() -> int:
     registry.reload()
 
     seats4 = [
-        {"type": "baseline", "name": "lane_random", "team": 0},
-        {"type": "baseline", "name": "lane_random", "team": 0},
-        {"type": "baseline", "name": "lane_random", "team": 1},
-        {"type": "baseline", "name": "lane_random", "team": 1},
+        {"type": "baseline", "name": "mini_random", "team": 0},
+        {"type": "baseline", "name": "mini_random", "team": 0},
+        {"type": "baseline", "name": "mini_random", "team": 1},
+        {"type": "baseline", "name": "mini_random", "team": 1},
     ]
 
     try:
@@ -75,7 +74,7 @@ def main() -> int:
             print("\n[1] lobby/live=false → 建房被拒")
             r = c.post("/api/live/rooms", json={"game_slug": "gate-nolive", "seats": seats4}, headers=GUEST)
             check("网页建房 400", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
-            r = c.post("/api/agent/register", json={"handle": "slots-gate-agent"})
+            r = c.post("/api/agent/register", json={"agent": "slots-gate-agent", "model": "default"})
             check("agent 注册", r.status_code in (200, 201), f"{r.status_code} {r.text[:120]}")
             ah = {"Authorization": f"Bearer {r.json()['token']}"}
             r = c.post("/api/agent/live/rooms", json={"game_slug": "gate-nolive", "seats": seats4}, headers=ah)
@@ -101,19 +100,19 @@ def main() -> int:
                 check("先收到 error 帧", frame.get("type") == "error" and frame.get("reason") == "spectate_disabled", str(frame)[:160])
             print("  OK   连接被服务端关闭（收到 error 后不再推状态）")
 
-        print("\n[4] 存量游戏不声明 slots → 零变化")
-        os.environ["ARENA_GAMES_ROOT"] = str(GAMES)
+        print("\n[4] 存量包不声明 slots（夹具 mini-team）→ 推导值零变化")
+        os.environ["ARENA_GAMES_ROOT"] = str(selftest_fixture.FIXTURES)
         registry.reload()
         with TestClient(app) as c:
-            r = c.post("/api/live/rooms", json={"game_slug": "lane-clash", "seats": seats4}, headers=GUEST)
-            check("lane-clash 建房仍 201", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
+            r = c.post("/api/live/rooms", json={"game_slug": "mini-team", "seats": seats4}, headers=GUEST)
+            check("mini-team 建房仍 201", r.status_code == 201, f"{r.status_code} {r.text[:160]}")
             sid = (r.json() or {}).get("session_id") or ((r.json() or {}).get("room") or {}).get("session_id")
             r = c.post(f"/api/live/rooms/{sid}/messages", json={"scope": "public", "body": "回归"}, headers=GUEST)
-            check("lane-clash 公屏仍可用", r.status_code in (200, 201), f"{r.status_code} {r.text[:120]}")
+            check("mini-team 公屏仍可用", r.status_code in (200, 201), f"{r.status_code} {r.text[:120]}")
             with c.websocket_connect(f"/ws/live/{sid}") as ws:
                 ws.send_json({"type": "join", "role": "viewer"})
                 frame = ws.receive_json()
-                check("lane-clash 观众仍能 join", frame.get("type") in ("joined", "state"), str(frame)[:120])
+                check("mini-team 观众仍能 join", frame.get("type") in ("joined", "state"), str(frame)[:120])
     finally:
         if old_env is None:
             os.environ.pop("ARENA_GAMES_ROOT", None)

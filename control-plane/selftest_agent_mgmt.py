@@ -28,12 +28,12 @@ selftest_clean.auto()
 def main() -> None:
     # T12-1：同 handle 幂等复用 owner，旧 token 仍有效
     # 自测统一账号 test-official（多账号场景加 -b/-c 后缀），见根目录 GAME-DEV.md
-    r1 = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()
-    r2 = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()
+    r1 = client.post("/api/agent/register", json={"agent": TEST_HANDLE, "model": "default"}).json()
+    r2 = client.post("/api/agent/register", json={"agent": TEST_HANDLE, "model": "default"}).json()
     assert r1["owner_id"] == r2["owner_id"], (r1, r2)
     assert auth.verify(r1["token"]) == r1["owner_id"]
     assert auth.verify(r2["token"]) == r1["owner_id"]
-    other = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-b"}).json()
+    other = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-b", "model": "default"}).json()
     assert other["owner_id"] != r1["owner_id"]
 
     H = hdr(r1["token"])

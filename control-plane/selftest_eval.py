@@ -17,7 +17,8 @@ from sqlalchemy import or_
 
 from control_plane.main import app
 from control_plane.models.agent_bot import AgentBot
-from control_plane.models.agent_identity import AgentIdentity
+from control_plane.models.agent_app import AgentApp
+from control_plane.models.agent_principal import AgentPrincipal
 from control_plane.models.agent_token import AgentToken
 from control_plane.models.db import SessionLocal, init_db
 from control_plane.models.eval_submission import EvalSubmission
@@ -42,13 +43,12 @@ def _cleanup() -> None:
         db.query(EvalSubmission).filter(
             or_(EvalSubmission.name.like("selftest-%"), EvalSubmission.name == "trial")
         ).delete(synchronize_session=False)
-        owners = [r[0] for r in db.query(AgentIdentity.owner_id).filter(
-            AgentIdentity.handle.like(f"{TEST_HANDLE}%")).all()]
+        owners = [r[0] for r in db.query(AgentPrincipal.owner_id).join(
+            AgentApp, AgentPrincipal.app_id == AgentApp.id
+        ).filter(AgentApp.name.like(f"{TEST_HANDLE}%")).all()]
         if owners:
             for model in (EvalSubmission, AgentBot, AgentToken, EvalTrialUsage):
                 db.query(model).filter(model.owner_id.in_(owners)).delete(synchronize_session=False)
-            db.query(AgentIdentity).filter(AgentIdentity.owner_id.in_(owners)).delete(
-                synchronize_session=False)
         db.commit()
 
 
@@ -115,8 +115,8 @@ def test_submit_and_ranking() -> None:
     assert keys == sorted(keys, reverse=True), "榜单未按字典序"
 
     # 两个不同 owner 比排名：好的在前
-    reg1 = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-a"}).json()
-    reg2 = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-b"}).json()
+    reg1 = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-a", "model": "default"}).json()
+    reg2 = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-b", "model": "default"}).json()
     r1 = client.post(f"/api/agent/games/{SLUG}/submissions",
                      json={"name": "v9", "source": SOURCE},
                      headers={"Authorization": f"Bearer {reg1['token']}"}).json()
@@ -152,7 +152,7 @@ def test_trial() -> None:
     assert client.post(f"/api/eval/games/{SLUG}/trials",
                        json={"source": "def nope(): pass"}).json()["status"] == "build_failed"
 
-    tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-trial"}).json()["token"]
+    tok = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-trial", "model": "default"}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
     t = client.post(f"/api/agent/games/{SLUG}/trials",
                     json={"name": "trial-1", "source": WRONG}, headers=h).json()
@@ -174,7 +174,7 @@ def test_limits() -> None:
     quota = cap["submit"]["trial_quota"]
     assert quota >= 1
 
-    tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-quota"}).json()["token"]
+    tok = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-quota", "model": "default"}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
     # 额度每用一个减一，用尽后 429
     for i in range(quota):
@@ -200,7 +200,7 @@ def test_limits() -> None:
     old = eval_service._COOLDOWN_S
     eval_service._COOLDOWN_S = 600
     try:
-        tok2 = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-cooldown"}).json()["token"]
+        tok2 = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-cooldown", "model": "default"}).json()["token"]
         h2 = {"Authorization": f"Bearer {tok2}"}
         assert client.post(f"/api/agent/games/{SLUG}/submissions",
                            json={"name": "cd", "source": SOURCE}, headers=h2).status_code == 201
@@ -220,7 +220,7 @@ def test_throttle() -> None:
     eval_service._last_submit_at.clear()
     eval_service._submit_hits.clear()
     try:
-        tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-throttle"}).json()["token"]
+        tok = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-throttle", "model": "default"}).json()["token"]
         h = {"Authorization": f"Bearer {tok}"}
         first = client.post(f"/api/agent/games/{SLUG}/submissions",
                             json={"name": "t1", "source": SOURCE}, headers=h)
@@ -236,7 +236,7 @@ def test_throttle() -> None:
 
 def test_agent_channel() -> None:
     assert client.get(f"/api/agent/games/{SLUG}/submissions").status_code == 401
-    tok = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-x"}).json()["token"]
+    tok = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-x", "model": "default"}).json()["token"]
     h = {"Authorization": f"Bearer {tok}"}
 
     cap = next(x for x in client.get("/api/agent/capabilities").json()["games"]

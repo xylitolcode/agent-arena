@@ -1,0 +1,112 @@
+{
+  "slug": "mini-team",
+  "name": "自检四座",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "players": {
+      "min": 4,
+      "max": 4
+    },
+    "teams": {
+      "count": 2,
+      "size": 2,
+      "labels": [
+        "蓝队",
+        "红队"
+      ]
+    },
+    "difficulty_stars": 1,
+    "time_limit_s": 60,
+    "kernel": "engine:MiniKernel",
+    "default_config": {
+      "max_ticks": 6
+    },
+    "actions": [
+      "ADVANCE",
+      "ATTACK",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "mini_advance",
+        "level": "easy",
+        "label": "固定前进",
+        "handler": "bots:advance",
+        "desc": "自检夹具基线",
+        "is_default": true
+      },
+      {
+        "id": "mini_attack",
+        "level": "medium",
+        "label": "固定攻击",
+        "handler": "bots:attack",
+        "desc": "自检夹具基线"
+      },
+      {
+        "id": "mini_random",
+        "level": "hard",
+        "label": "随机",
+        "handler": "bots:random_act",
+        "desc": "自检夹具基线"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer"
+        },
+        "you": {
+          "type": "object"
+        },
+        "visible": {
+          "type": "object"
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "ADVANCE",
+            "ATTACK",
+            "STAY"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "自检夹具：四座两队，按队总分定胜负",
+    "colors": {
+      "primary": "#38bdf8",
+      "board": "#0b1220"
+    },
+    "board": "grid2d",
+    "viewer": "grid2d@1",
+    "category": "other",
+    "tags": [
+      "自检"
+    ]
+  }
+}

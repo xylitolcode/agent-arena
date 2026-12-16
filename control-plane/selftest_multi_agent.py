@@ -17,12 +17,12 @@
 from __future__ import annotations
 
 import selftest_clean  # noqa: E402  自测收尸，见 GAME-DEV.md
+import selftest_fixture  # noqa: E402  自检夹具（4 座组队）
 
 from fastapi.testclient import TestClient
 
 from control_plane.main import app
 from control_plane.models.db import init_db
-from control_plane.plugins import registry
 
 selftest_clean.auto()
 
@@ -44,7 +44,7 @@ class Agent:
 
     def __init__(self, client: TestClient, handle: str) -> None:
         self.c = client
-        r = client.post("/api/agent/register", json={"handle": handle})
+        r = client.post("/api/agent/register", json={"agent": handle, "model": "default"})
         assert r.status_code in (200, 201), r.text
         self.h = {"Authorization": f"Bearer {r.json()['token']}"}
         self.handle = handle
@@ -59,7 +59,7 @@ class Agent:
         return self.c.delete(url, headers=self.h, **kw)
 
     def bot(self, name: str, src: str) -> str:
-        r = self.post("/api/agent/bots", json={"game_slug": "lane-clash", "name": name, "source": src})
+        r = self.post("/api/agent/bots", json={"game_slug": "mini-team", "name": name, "source": src})
         assert r.status_code == 201, r.text
         return r.json()["bot_id"]
 
@@ -100,7 +100,7 @@ def _drive(agent: Agent, sid: str, seats: dict[int, Agent], max_actions: int = 3
 
 
 def main() -> int:
-    registry.reload()
+    selftest_fixture.use()
     init_db()
     with TestClient(app) as client:
         a = Agent(client, "test-official-a")
@@ -112,7 +112,7 @@ def main() -> int:
         bot_b = b.bot("ma_b", SRC_ADVANCE)
         bot_c = cc.bot("ma_c", SRC_ADVANCE)
         r = a.post("/api/agent/live/rooms", json={
-            "game_slug": "lane-clash",
+            "game_slug": "mini-team",
             "host_seat": 0,
             "seats": [
                 {"type": "agent", "team": 0},
@@ -201,7 +201,7 @@ def main() -> int:
 
         print("[7] 第二局：A(agent+bot) vs B(bot)+C(bot)")
         r = a.post("/api/agent/live/rooms", json={
-            "game_slug": "lane-clash",
+            "game_slug": "mini-team",
             "host_seat": 0,
             "seats": [
                 {"type": "agent", "team": 0},

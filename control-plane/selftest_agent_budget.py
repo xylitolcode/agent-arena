@@ -13,7 +13,7 @@ init_db()
 client = TestClient(app)
 # P4：register 取 token 挂默认头
 TEST_HANDLE = "test-official"  # 自测统一账号，见根目录 GAME-DEV.md
-_tok = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()["token"]
+_tok = client.post("/api/agent/register", json={"agent": TEST_HANDLE, "model": "default"}).json()["token"]
 client.headers.update({"Authorization": f"Bearer {_tok}"})
 
 OWNER = "selftest_budget"

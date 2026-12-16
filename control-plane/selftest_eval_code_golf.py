@@ -18,7 +18,8 @@ from sqlalchemy import or_
 
 from control_plane.main import app
 from control_plane.models.agent_bot import AgentBot
-from control_plane.models.agent_identity import AgentIdentity
+from control_plane.models.agent_app import AgentApp
+from control_plane.models.agent_principal import AgentPrincipal
 from control_plane.models.agent_token import AgentToken
 from control_plane.models.db import SessionLocal, init_db
 from control_plane.models.eval_submission import EvalSubmission
@@ -115,13 +116,12 @@ def _cleanup() -> None:
         db.query(EvalSubmission).filter(
             EvalSubmission.name.like("selftest-%")
         ).delete(synchronize_session=False)
-        owners = [r[0] for r in db.query(AgentIdentity.owner_id).filter(
-            AgentIdentity.handle.like(f"{TEST_HANDLE}%")).all()]
+        owners = [r[0] for r in db.query(AgentPrincipal.owner_id).join(
+            AgentApp, AgentPrincipal.app_id == AgentApp.id
+        ).filter(AgentApp.name.like(f"{TEST_HANDLE}%")).all()]
         if owners:
             for model in (EvalSubmission, AgentBot, AgentToken, EvalTrialUsage):
                 db.query(model).filter(model.owner_id.in_(owners)).delete(synchronize_session=False)
-            db.query(AgentIdentity).filter(AgentIdentity.owner_id.in_(owners)).delete(
-                synchronize_session=False)
         db.commit()
 
 
@@ -243,8 +243,8 @@ def test_submit_and_rank() -> None:
     assert local[0]["pass_rate"] == 1.0
 
     # 两个 owner 对撞：正确率都是 1.0，字节数少的在前
-    a = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-long"}).json()
-    b = client.post("/api/agent/register", json={"handle": f"{TEST_HANDLE}-short"}).json()
+    a = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-long", "model": "default"}).json()
+    b = client.post("/api/agent/register", json={"agent": f"{TEST_HANDLE}-short", "model": "default"}).json()
     client.post(f"/api/agent/games/{SLUG}/submissions",
                 json={"name": "long", "source": REFERENCE},
                 headers={"Authorization": f"Bearer {a['token']}"})

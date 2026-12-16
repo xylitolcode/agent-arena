@@ -11,7 +11,7 @@ init_db()
 client = TestClient(app)
 # P4：register 取 token 后挂默认头，全部受保护调用自动带
 TEST_HANDLE = "test-official"  # 自测统一账号，见根目录 GAME-DEV.md
-_tok = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()["token"]
+_tok = client.post("/api/agent/register", json={"agent": TEST_HANDLE, "model": "default"}).json()["token"]
 client.headers.update({"Authorization": f"Bearer {_tok}"})
 
 GREEDY = (
@@ -32,8 +32,8 @@ def main() -> None:
     bid = rb.json()["bot_id"]
     assert rb.json()["build_status"] == "built"
 
-    # 提交一个 failed bot（用于 409）
-    rf = client.post("/api/agent/bots", json={"name": "broken", "source": "print(1)"})
+    # 提交一个 failed bot（用于 409）；new 独立新建，别被 greedy 接管拦截
+    rf = client.post("/api/agent/bots", json={"name": "broken", "source": "print(1)", "new": True})
     fbid = rf.json()["bot_id"]
 
     # bot vs 基线开战

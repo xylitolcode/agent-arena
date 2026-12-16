@@ -122,14 +122,6 @@ def main() -> int:
         os.environ["ARENA_GAMES_ROOT"] = str(games_root)
         registry.reload()
         with TestClient(app) as c:
-            r = c.get("/api/games/lane-clash")
-            fe = (r.json().get("game") or {}).get("frontend") or {}
-            # lane-clash 是沙盘试点包（TASK-105）：有沙盘就验结构，没有也不该崩
-            sb = fe.get("sandbox")
-            check("lane-clash 沙盘声明合法或为 null",
-                  sb is None or bool(sb.get("entry") and sb.get("url") and sb.get("contract")),
-                  str(sb))
-            check("lane-clash board 原样", fe.get("board") == "lane", str(fe.get("board")))
             r = c.get("/api/games/gomoku")
             gfe = (r.json().get("game") or {}).get("frontend") or {}
             # TASK-112 后 5 个交互游戏都自带沙盘，gomoku 不再是空态样本；空态改用评测类（palindrome 只有 chat 插槽）
@@ -138,12 +130,8 @@ def main() -> int:
             r = c.get("/api/games/palindrome")
             pfe = (r.json().get("game") or {}).get("frontend") or {}
             check("评价类无 sandbox → null", pfe.get("sandbox") is None, str(pfe.get("sandbox")))
-            slots = fe.get("slots") or {}
-            check("lane-clash 有 teams → seats=team", slots.get("seats") == "team", str(slots.get("seats")))
-            check("lane-clash chat.team 打开", slots.get("chat", {}).get("team") is True, str(slots.get("chat")))
-            check("lane-clash chat.direct 默认开（存量行为）", slots.get("chat", {}).get("direct") is True, str(slots.get("chat")))
             r = c.get("/api/games")
-            check("清单接口仍 200 且含 lane-clash", r.status_code == 200 and any(g["slug"] == "lane-clash" for g in r.json()["games"]), str(r.status_code))
+            check("清单接口仍 200 且含 gomoku", r.status_code == 200 and any(g["slug"] == "gomoku" for g in r.json()["games"]), str(r.status_code))
     finally:
         if old_env is None:
             os.environ.pop("ARENA_GAMES_ROOT", None)

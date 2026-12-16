@@ -15,7 +15,7 @@ GOOD = "def handler(obs, rng=None):\n    return {'action': obs['legal_actions'][
 # P4：先 register 取 Bearer token，受保护端点统一带
 # 自测统一账号，见根目录 GAME-DEV.md「自测账号」
 TEST_HANDLE = "test-official"
-_tok = client.post("/api/agent/register", json={"handle": TEST_HANDLE}).json()["token"]
+_tok = client.post("/api/agent/register", json={"agent": TEST_HANDLE, "model": "default"}).json()["token"]
 H = {"Authorization": f"Bearer {_tok}"}
 
 
