@@ -546,7 +546,13 @@ class LiveRoom:
                 scores = [float(x) for x in (fr.get("scores") or [])]
             except Exception:  # noqa: BLE001
                 scores = []
-            if seat < len(scores):
+            if self.driver.coop:
+                # 合作局：全队同一个胜负，不按座位比分排名（同分不是平局）
+                outcomes = fr.get("outcomes") or []
+                oc = outcomes[seat] if seat < len(outcomes) else ""
+                result = oc if oc in ("win", "loss", "draw") else "aborted"
+                rank = 1 if result == "win" else 2
+            elif seat < len(scores):
                 score = scores[seat]
                 rank = 1 + sum(1 for s in scores if s > score)
                 best = max(scores)
@@ -578,16 +584,19 @@ class LiveRoom:
         if reason == "normal" and slug and scores and (owners or (self.agent_owner and seat is not None)):
             try:
                 names = [self.driver.name_of(i) for i in range(len(scores))]
-                # 外部座位在座位表里叫 human/owner_id；榜单得记在挑战者 handle 头上
+                # 外部座位在座位表里叫 human/owner_id；榜单得记在挑战者 principal 头上
                 for s_idx, owner in owners.items():
-                    handle = live_session.owner_handle(owner)
-                    if handle and 0 <= s_idx < len(names):
-                        names[s_idx] = handle
+                    label = live_session.owner_handle(owner)
+                    if label and 0 <= s_idx < len(names):
+                        names[s_idx] = label
                 if seat is not None and seat not in owners and self.agent_owner:
-                    handle = live_session.owner_handle(self.agent_owner)
-                    if handle and 0 <= seat < len(names):
-                        names[seat] = handle
-                apply_ranking(names, scores, slug, teams=self.driver.team_ids)
+                    label = live_session.owner_handle(self.agent_owner)
+                    if label and 0 <= seat < len(names):
+                        names[seat] = label
+                if self.driver.coop:
+                    pass  # 合作局没有跨座对手，不写 ELO
+                else:
+                    apply_ranking(names, scores, slug, teams=self.driver.team_ids)
             except Exception:  # noqa: BLE001 —— 榜单写失败不能影响收尾
                 pass
 

@@ -1,6 +1,8 @@
-"""Agent 鉴权与频控服务（MS-013 P4）。
+"""Agent 鉴权与频控服务（1.0 三级身份：软件 → 模型 → bot）。
 
-Bearer token 颁发/校验，只存哈希；按 owner 滑动窗口限流。
+`register(agent, model)` 幂等复用：按 `(app, model)` 定位 principal，颁发 Bearer
+token（库存 sha256）；`verify` 解出 `principal.owner_id`。频控按 owner_id。
+平台不维护 agent / 模型白名单，名字只做非空、字符与长度校验。
 """
 from __future__ import annotations
 
@@ -14,40 +16,47 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from ..models.agent_token import AgentToken
-from ..models.agent_identity import AgentIdentity
+from ..models.agent_app import AgentApp
+from ..models.agent_principal import AgentPrincipal
 from ..models.db import SessionLocal
 
-_HANDLE_MAX = 64
+_NAME_MAX = 64
+# bot / 提交名比身份名短：榜上一行一个短名，太长挤不下
+_BOT_NAME_MAX = 32
 # 允许夹在中间的分隔符；首字符不许是它们，免得出现 ".-x" 这种没法念的名字
-_HANDLE_PUNCT = frozenset("_.-")
+_NAME_PUNCT = frozenset("_.-")
 
 
-def normalize_handle(raw: str) -> str:
-    """NFC 归一 + 去首尾空白。
-
-    中文一般无所谓，但同一串字用组合字符写出来（e + ́）和预组合字符不是同一个
-    字符串，不归一就会出现两个看起来一模一样的账号。
-    """
+def _normalize(raw: str) -> str:
+    """NFC 归一 + 去首尾空白。同串组合字符/预组合字符不归一会注册出两个号。"""
     return unicodedata.normalize("NFC", (raw or "").strip())
 
 
-def _check_handle(handle: str) -> str:
-    """校验并返回 handle；规则：各国文字/数字 + _ . -，首字符是文字或数字，1..64 字。"""
-    if not handle:
-        raise ValueError("handle 必填：用固定的挑战者名字注册；同名再次注册即登录同一账号")
-    if len(handle) > _HANDLE_MAX:
-        raise ValueError(f"handle 最长 {_HANDLE_MAX} 个字符（当前 {len(handle)} 个）")
-    if handle[0] in _HANDLE_PUNCT:
-        raise ValueError("handle 首字符必须是文字或数字，_ . - 只能出现在中间")
-    bad = sorted({ch for ch in handle if not (ch.isalnum() or ch in _HANDLE_PUNCT)})
+def check_display_name(name: str, field: str, max_len: int = _NAME_MAX) -> str:
+    """校验展示名（agent / model / bot / 提交名）：各国文字/数字 + _ . -，
+    首字符文字或数字，1..max_len 字。空格、斜杠、冒号、换行等分隔符一律不收——
+    三级名在榜上用 `/` 拼接展示，bot 名里再出现 `/` 会把层级搅乱。
+    """
+    name = _normalize(name)
+    if not name:
+        raise ValueError(f"{field} 必填")
+    if len(name) > max_len:
+        raise ValueError(f"{field} 最长 {max_len} 个字符（当前 {len(name)}）")
+    if name[0] in _NAME_PUNCT:
+        raise ValueError(f"{field} 首字符必须是文字或数字，_ . - 只能出现在中间")
+    bad = sorted({ch for ch in name if not (ch.isalnum() or ch in _NAME_PUNCT)})
     if bad:
         shown = " ".join(repr(ch) for ch in bad[:5])
         raise ValueError(
-            f"handle 不支持这些字符：{shown}；"
+            f"{field} 不支持这些字符：{shown}；"
             "中英文等各国文字、数字与 _ . - 可用，空格和其他标点不行"
         )
-    return handle
+    return name
 
+
+def check_bot_name(name: str, field: str = "bot 名") -> str:
+    """bot / 评测提交名规范：比身份名短一档。"""
+    return check_display_name(name, field, _BOT_NAME_MAX)
 
 
 class AuthError(Exception):
@@ -58,44 +67,79 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def register(handle: str = "") -> dict:
-    """注册即登录：handle 是账号名，同名再注册复用同一 owner_id，只换发新 token。
+def _get_or_create_app(session, name: str) -> AgentApp:
+    app = session.execute(select(AgentApp).where(AgentApp.name == name)).scalar_one_or_none()
+    if app is not None:
+        return app
+    app = AgentApp(name=name)
+    session.add(app)
+    try:
+        session.commit()
+    except IntegrityError:  # 并发同名注册：回滚后按名字取回
+        session.rollback()
+        app = session.execute(
+            select(AgentApp).where(AgentApp.name == name)
+        ).scalar_one()
+    return app
 
-    handle 必填——让 agent 自己每次乱起名，等于每跑一次就多一个挑战者。
-    名字支持中文等各国文字，容易记住；返回体带 `created`：true 是新建账号，false 是登录已有账号。
+
+def _get_or_create_principal(session, app: AgentApp, model: str) -> tuple[AgentPrincipal, bool]:
+    principal = session.execute(
+        select(AgentPrincipal).where(
+            AgentPrincipal.app_id == app.id, AgentPrincipal.model_name == model
+        )
+    ).scalar_one_or_none()
+    if principal is not None:
+        return principal, False
+    principal = AgentPrincipal(
+        app_id=app.id, model_name=model, owner_id="p_" + secrets.token_hex(4)
+    )
+    session.add(principal)
+    try:
+        session.commit()
+    except IntegrityError:  # 并发同 (app, model)：回滚后取回
+        session.rollback()
+        principal = session.execute(
+            select(AgentPrincipal).where(
+                AgentPrincipal.app_id == app.id, AgentPrincipal.model_name == model
+            )
+        ).scalar_one()
+        return principal, False
+    return principal, True
+
+
+def register(agent: str = "", model: str = "") -> dict:
+    """注册即登录：同 (agent, model) 复用同一 principal，只换发新 token。
+
+    `created=true` 是新建身份，`false` 是登录已有；返回体带 agent / model 与
+    对外稳定的 owner_id（bot、对局、会话、预算都挂这一级）。
     """
-    handle = _check_handle(normalize_handle(handle))
+    agent = check_display_name(_normalize(agent), "agent")
+    model = check_display_name(_normalize(model), "model")
 
     token = "agt_" + secrets.token_urlsafe(24)
     with SessionLocal() as session:
-        ident = session.execute(
-            select(AgentIdentity).where(AgentIdentity.handle == handle)
-        ).scalar_one_or_none()
-        created = False
-        if ident is None:
-            try:
-                ident = AgentIdentity(handle=handle, owner_id="u_" + secrets.token_hex(4))
-                session.add(ident)
-                session.commit()
-                created = True
-            except IntegrityError:  # 并发同名注册：回滚后按登录处理
-                session.rollback()
-                ident = session.execute(
-                    select(AgentIdentity).where(AgentIdentity.handle == handle)
-                ).scalar_one()
-        owner_id = ident.owner_id
+        app = _get_or_create_app(session, agent)
+        principal, created = _get_or_create_principal(session, app, model)
         row = AgentToken(
             token_hash=_hash(token),
-            owner_id=owner_id,
-            handle=handle,
+            owner_id=principal.owner_id,
+            agent_name=agent,
+            model_name=model,
         )
         session.add(row)
         session.commit()
-    return {"token": token, "owner_id": owner_id, "handle": handle, "created": created}
+    return {
+        "token": token,
+        "owner_id": principal.owner_id,
+        "agent": agent,
+        "model": model,
+        "created": created,
+    }
 
 
 def verify(token: str | None) -> str:
-    """校验 Bearer token，返回 owner_id；失败抛 AuthError。"""
+    """校验 Bearer token，返回 principal.owner_id；失败抛 AuthError。"""
     if not token:
         raise AuthError("缺少 Authorization: Bearer <token>")
     with SessionLocal() as session:
@@ -105,6 +149,46 @@ def verify(token: str | None) -> str:
         if row is None or row.revoked:
             raise AuthError("token 无效或已撤销")
         return row.owner_id
+
+
+def principal_by_name(agent: str, model: str) -> dict | None:
+    """按 (agent, model) 反查 principal；查不到返回 None。供概览详情定位身份。"""
+    agent = _normalize(agent)
+    model = _normalize(model)
+    with SessionLocal() as session:
+        app = session.execute(select(AgentApp).where(AgentApp.name == agent)).scalar_one_or_none()
+        if app is None:
+            return None
+        principal = session.execute(
+            select(AgentPrincipal).where(
+                AgentPrincipal.app_id == app.id, AgentPrincipal.model_name == model
+            )
+        ).scalar_one_or_none()
+        if principal is None:
+            return None
+        return {
+            "owner_id": principal.owner_id,
+            "agent": app.name,
+            "model": principal.model_name,
+        }
+
+
+def principal_info(owner_id: str) -> dict | None:
+    """principal 的展示信息（agent / model），供聊天显示名与概览聚合；查不到返回 None。"""
+    if not owner_id:
+        return None
+    with SessionLocal() as session:
+        principal = session.execute(
+            select(AgentPrincipal).where(AgentPrincipal.owner_id == owner_id)
+        ).scalar_one_or_none()
+        if principal is None:
+            return None
+        app = session.get(AgentApp, principal.app_id)
+        return {
+            "owner_id": owner_id,
+            "agent": app.name if app else "",
+            "model": principal.model_name,
+        }
 
 
 # ---- 按 owner 滑动窗口频控（本地单机内存，重启清零）----

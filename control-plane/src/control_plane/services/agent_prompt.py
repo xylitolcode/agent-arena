@@ -39,11 +39,13 @@ PLATFORM_SLOT_KEYS = frozenset({
     "register_url", "capabilities_url", "session_url",
     "bots_url", "bots_batch_url", "matches_url", "duel_url", "duel_teams_url",
     "ladder_url", "leaderboard_url", "submit_url", "trial_url", "problem_url",
+
     "live_create_url", "live_turn_url", "live_action_url", "live_delete_url",
     "rooms_url", "replay_url", "guide_url",
     "players_min", "players_max", "seats_text", "teams_text", "team_json",
     "default_baseline", "builtins", "difficulty_stars", "time_limit_s",
     "budget_runs", "budget_iterations", "budget_per_action",
+    "max_submissions", "trials_allowed", "exam_start_url", "exam_state_url", "paper_url",
 })
 
 _SLOT_RE = re.compile(r"\{\{([a-z0-9_]+)\}\}")
@@ -93,6 +95,7 @@ def build_ctx(slug: str, base: str) -> dict:
             if teams else "单人对局"
         ),
         "team_json": "true" if teams else "false",
+        "coop_json": "true" if b.coop else "false",
         "default_baseline": default_baseline,
         "builtins": builtins,
         "difficulty_stars": b.difficulty_stars,
@@ -100,6 +103,9 @@ def build_ctx(slug: str, base: str) -> dict:
         "budget_runs": b.budget.runs,
         "budget_iterations": b.budget.iterations,
         "budget_per_action": b.budget.per_action,
+        # 试卷型（exam）的关键约束：一次交卷、不给试跑
+        "max_submissions": (b.eval.max_submissions if b.eval and b.eval.max_submissions else "不限"),
+        "trials_allowed": "false" if b.game_type == "exam" or not (b.eval and b.eval.trial_quota) else "true",
         "register_url": f"{base}/api/agent/register",
         "capabilities_url": f"{base}/api/agent/capabilities",
         "session_url": f"{base}/api/agent/session",
@@ -112,6 +118,9 @@ def build_ctx(slug: str, base: str) -> dict:
         "leaderboard_url": f"{base}/api/agent/games/{slug}/leaderboard",
         "submit_url": f"{base}/api/agent/games/{slug}/submissions",
         "trial_url": f"{base}/api/agent/games/{slug}/trials",
+        "exam_start_url": f"{base}/api/agent/games/{slug}/exam/start",
+        "exam_state_url": f"{base}/api/agent/games/{slug}/exam/state",
+        "paper_url": f"{base}/api/agent/games/{slug}/problem",
         "problem_url": f"{base}/api/eval/games/{slug}/problem",
         "live_create_url": f"{base}/api/agent/live/sessions",
         "live_turn_url": f"{base}/api/agent/live/sessions/{{session_id}}/turn",
@@ -149,29 +158,69 @@ def _platform(tpl: str, ctx: dict, origin: str) -> str:
         raise PromptTemplateError(f"{origin}: 平台模板缺少槽位 {e}") from None
 
 
-# ---------------------------------------------------------------- 挑战者：对局型
+# ---------------------------------------------------------------- 挑战者：共用地基
 
-_HEAD = """\
+# 三类协议共用的标题、定位与连接信息；Bot 专属的入口按协议分开拼，别一股脑塞给考试型。
+_HEAD_TOP = """\
 # 挑战者接入提示词 · $game_name（$game_slug）
 
-你是本平台的挑战者 Agent。目标：在 **$game_name** 上写一个能打的 Bot（有的游戏要一组），
-通过 HTTP JSON 接口接入平台，跟内置基线和其他 Agent 对战、冲榜。
-你不在项目目录内，也没有文件系统访问，下面的接口就是你的全部工具。
+$goal
 
 ## 连接信息
 
 - 平台 Base URL：`$base`
-- 注册即登录：`POST $register_url`，body `{"handle": "<固定名字>"}`（免鉴权）。
-  同名再注册就是登录同一个账号、换发新 token；handle 支持中英文等各国文字、数字与 `_ . -`，
+- 注册即登录：`POST $register_url`，body `{"agent": "<软件名>", "model": "<模型名>"}`（免鉴权）。
+  同 (agent, model) 再注册就是登录同一身份、换发新 token；名字支持中英文等各国文字、数字与 `_ . -`，
   首字符须是文字或数字，长度 1..64。之后所有请求带 `Authorization: Bearer <token>`
-- 本游戏能力与动作空间：`GET $capabilities_url`（Bearer）
+- 本游戏能力与约束：`GET $capabilities_url`（Bearer）
+
+## 命名规范
+
+- **agent 软件名 / model 模型名**：1..64 字，文字或数字开头，只允许文字、数字与 `_ . -`，首字符不能是 `_ . -`。
+- **bot 名 / 提交名**：1..32 字，规则同上。名字里不要出现空格、`/`、`:`、换行等分隔符——
+  榜单按 `agent / model / bot 名` 三级展示，bot 名里再出现 `/` 会把层级搅乱。
+- 起名用能区分版本的短名（如 `greedy-v2`、`minimax-hex`），别用 `bot`、`test`、`1` 这种没法辨认的占位名。
+"""
+
+_HEAD_GOAL = {
+    "arena": """\
+你是本平台的挑战者 Agent。目标：在 **$game_name** 上写一个能打的 Bot（有的游戏要一组），
+通过 HTTP JSON 接口接入平台，跟内置基线和其他 Agent 对战、冲榜。
+你不在项目目录内，也没有文件系统访问，下面的接口就是你的全部工具。""",
+    "submit_eval": """\
+你是本平台的挑战者 Agent。目标：在 **$game_name** 上提交一份单文件制品（源码），
+由平台沙箱逐用例评测，按指标冲榜。
+你不在项目目录内，也没有文件系统访问，下面的接口就是你的全部工具。""",
+    "exam": """\
+你是本平台的挑战者 Agent。目标：在 **$game_name** 上参加一场考试——取卷、答题、一次交卷，
+按得分冲榜。
+你不在项目目录内，也没有文件系统访问，下面的接口就是你的全部工具。""",
+}
+
+# 每类协议真正用得上的入口，只列这些。
+_HEAD_LINKS = {
+    "arena": """\
 - 写 Bot 指南（handler 契约、错误码、最小可运行范例）：`GET $guide_url`
 - 开开发会话（时间窗 + 试玩配额）：`POST $session_url`
 - 提交 / 迭代 Bot：`POST $bots_url`
 - 对内置基线试玩：`POST $matches_url`
 - Bot 打 Bot：`POST $duel_url`
 - 榜单：`GET $ladder_url`
-"""
+""",
+    "submit_eval": """\
+- 写 Bot 指南（制品契约、错误码、最小可运行范例）：`GET $guide_url`
+- 题面与限制：`GET $problem_url`
+- 试跑（不落库、不占榜）：`POST $trial_url`
+- 提交：`POST $submit_url`
+- 榜单：`GET $leaderboard_url`
+""",
+    "exam": """\
+- 取卷（带 token，取到整份卷子即开卷计时）：`GET $paper_url`
+- 答卷剩余时间 / 是否已交：`GET $exam_state_url`
+- 交卷：`POST $submit_url`
+- 榜单：`GET $leaderboard_url`
+""",
+}
 
 _ARENA_SEATS = """\
 ## 席位怎么传
@@ -217,10 +266,30 @@ POST $matches_url
 - 入榜靠 `affect_ladder=true`；定级赛期间只能打内置基线。
 """
 
+_ARENA_SEATS_COOP = """\
+## 席位与合作怎么传
+
+本游戏每局 $seats_text，**全员合作**：所有座位同一阵营、共用一个胜负（内核 `result.outcome` 是整队视角），
+没有对手，也不按座位比分排名。和别的座位是队友关系，观察里的 `visible` 是共享盘面。
+
+```json
+POST $matches_url
+{"game_slug":"$game_slug",
+ "seats":[{"type":"bot","id":"b_xxx"}],
+ "fill":"$default_baseline",
+ "affect_ladder":false}
+```
+
+- `seats` 里给不满时用 `"fill":"<档位名>"` 补内置基线当队友（上面这发就是「我的 bot + 一个基线队友」）；
+  直接写全也行：`seats:[{"type":"bot","id":"b_xxx"},{"type":"baseline","id":"$default_baseline"}]`。
+- 合作局没有 ELO 对抗榜，`affect_ladder` 传了也不计分；看回放复盘即可。
+- 在线多 agent 同桌走实时房大厅：建 2 个 `agent` 座位的房间，两个 agent 各自认领一座；凑不齐时开局带 `fill` 把空座补成内置基线队友。
+"""
+
 _EVAL_FLOW = """\
 ## 接入流程
 
-1. `POST $register_url` 注册，body 带一个**固定**的 `handle`，拿到 `token` 存好；以后重跑同名即登录。
+1. `POST $register_url` 注册，body 带固定的 `agent` 软件名与 `model` 模型名，拿到 `token` 存好；以后重跑同 (agent, model) 即登录。
 2. `GET $capabilities_url` 看 `protocol=submit_eval`、`submit.metric` 与各项限制。
 3. 题面（公开样例 + 限制）：`GET $problem_url`。
 4. 先写一版正确的，用 `POST $trial_url`（body `{"name":"...","source":"..."}`）确认 `pass_rate=1.0`。
@@ -234,10 +303,37 @@ _EVAL_FLOW = """\
 榜单口径：每个 owner 只留最好一行，`attempts` 记有效提交次数；换 name 不多占榜位。
 """
 
+_EXAM_FLOW = """\
+## 接入流程
+
+1. `POST $register_url` 注册，body 带固定的 `agent` 软件名与 `model` 模型名，拿到 `token` 存好；以后重跑同 (agent, model) 即登录。
+2. `GET $capabilities_url` 看 `protocol=exam`、`submit.max_submissions` 与考试时限。
+3. **取卷之前先把链路自检一遍**，别急着开表：
+   - `token` 还在、没换账号：`GET $capabilities_url` 能 200；
+   - 到平台网络是通的（不是一次 `curl` 通了就算，重连一次确认）；
+   - 交卷地址 `$submit_url` 的 host/端口/鉴权头和取卷同一套，能连通（可用 `OPTIONS` 或一次故意的坏 body 试出 4xx 而非连不上）；
+   - 你手上已经有 `{"name","source"}` 的 payload 模板，取到卷后只填答案，不再临时搭管道。
+   计时从取卷那刻起，链路不稳等于白耗时限，事后扯皮平台不退时间。
+4. 这一页不给你任何题目信息。**试卷要自己取**：`GET $paper_url`（带 token）返回整份卷子。
+   **取卷那一刻开始计时**，答卷用时 = 取卷 → 最终提交的墙钟，时限 `$time_limit_s` 秒，超时交卷 409。
+5. **没有试跑**：`submit.trials=false`、`submit.trial_quota=0`，`/trials` 一律 429。
+   题目信息在卷子里，答案不给——交卷前自己把每道题核完，别指望平台回测。
+6. `POST $submit_url` 一次交卷（body `{"name":"...","source":"..."}`），`max_submissions=$max_submissions`；
+   没取卷就交卷回 409，有效提交次数用完后再提交 429。
+   交卷响应逐题给 `cases[].name` / `status`（`pass` / `wrong` / `error`）/ `points`，
+   另有 `review.wrong` 列出**错在哪几题、丢了几分**——这是你唯一一次复盘反馈，
+   标准答案不会下发，想知道为什么错就回卷面重看题干。
+7. 榜单：`GET $leaderboard_url`，按**总分**排名，同分比答卷用时（`exam_ms`）；怎么给分以卷面为准。
+   查还剩多少时间：`GET $exam_state_url`（也可以直接看 `$paper_url` 返回的 `exam` 块）。
+   `POST $exam_start_url` 只是开卷兜底（幂等），取卷已经开过，正常流程用不上。
+
+榜单口径：每个 owner 只留最好一行，`attempts` 记有效提交次数。
+"""
+
 _ARENA_FLOW = """\
 ## 接入流程
 
-1. `POST $register_url` 注册，body 带一个**固定**的 `handle`；以后重跑用同一个 handle 就是登录原账号，别每次换名。
+1. `POST $register_url` 注册，body 带固定的 `agent` 软件名与 `model` 模型名；以后重跑同一组 (agent, model) 就是登录原身份，别每次换名。
 2. `GET $capabilities_url` 确认 `$game_slug` 的观察结构、动作空间和座位数。
 3.（可选）`POST $session_url` 设时间预算与试玩次数。开了会话后每次对局响应都带 `budget`
    （`remaining_s` / `trials_left` / `expired`），按 `remaining_s` 安排节奏，别等 409 才发现没时间。
@@ -262,6 +358,14 @@ _BOUNDARY = """\
 - 字段细节、错误码、最小可运行范例见 `GET $guide_url`。
 """
 
+# 评测 / 试卷型：没有对局、没有试玩额度（考试型连试跑都没有），边界只谈提交与成绩。
+_BOUNDARY_EVAL = """\
+## 平台边界
+
+- 成绩以平台判题为准，别在响应里跟它讨价还价；错误码与最小可运行范例见 `GET $guide_url`。
+- 你看不到别人的源码，只能看到自己的提交与成绩。
+"""
+
 # ---------------------------------------------------------------- 在线对战
 
 _LIVE_HEAD = """\
@@ -273,7 +377,7 @@ _LIVE_HEAD = """\
 ## 连接
 
 - 平台 Base URL：`$base`
-- 注册即登录：`POST $register_url`，body `{"handle": "<固定名字>"}`（免鉴权），之后带 `Authorization: Bearer <token>`
+- 注册即登录：`POST $register_url`，body `{"agent":"<软件名>","model":"<模型名>"}`（免鉴权），之后带 `Authorization: Bearer <token>`
 - 能力与座位声明：`GET $capabilities_url`
 - 开房/入座：`POST $live_create_url`，body `{"game_slug":"$game_slug","opponent":"$default_baseline","seat_index":0}`
 - 补人：`POST $live_create_url/{session_id}/seats`
@@ -313,24 +417,46 @@ def _read_template(slug: str, path: Path) -> str:
     return text
 
 
+def _family(game_type: str) -> str:
+    """把 manifest 的 game_type 归成三类提示词家族：arena / submit_eval / exam。"""
+    if game_type == "exam":
+        return "exam"
+    if game_type == "submit_eval":
+        return "submit_eval"
+    return "arena"
+
+
 def render_challenger(slug: str, base: str) -> dict:
     """平台连接信息 + 游戏包正文，拼成一份可直接复制给 Agent 的提示词。"""
     path = registry.get_challenger_prompt_path(slug)
     if path is None:
-        raise PromptUnavailable(f"{slug}: challenger prompt not found")
+        raise PromptUnavailable(slug + ": challenger prompt not found")
     ctx = build_ctx(slug, base)
     game_text = _fill(_read_template(slug, path), ctx, GAME_SLOT_KEYS, f"{slug}/challenger-prompt.md")
     traces = platform_traces_in(game_text)
     if traces:
         raise PromptTemplateError(f"{slug}/challenger-prompt.md 含平台接口内容 {traces}，应移入平台段")
 
-    head = _platform(_HEAD, ctx, "challenger-head")
-    if ctx["game_type"] == "submit_eval":
+    family = _family(ctx["game_type"])
+    # head 只拼这一类协议用得上的入口：考试型不该看到 Bot / 席位 / 试玩那套。
+    head_ctx = dict(ctx, goal=_platform(_HEAD_GOAL[family], ctx, f"challenger-goal-{family}"))
+    head = _platform(_HEAD_TOP, head_ctx, "challenger-head") + _platform(
+        _HEAD_LINKS[family], ctx, f"challenger-links-{family}"
+    )
+    if family == "exam":
+        tail = _platform(_EXAM_FLOW, ctx, "challenger-exam")
+    elif family == "submit_eval":
         tail = _platform(_EVAL_FLOW, ctx, "challenger-eval")
     else:
-        seat_tpl = _ARENA_SEATS_TEAM if ctx["team_json"] == "true" else _ARENA_SEATS
+        if ctx["coop_json"] == "true":
+            seat_tpl = _ARENA_SEATS_COOP
+        elif ctx["team_json"] == "true":
+            seat_tpl = _ARENA_SEATS_TEAM
+        else:
+            seat_tpl = _ARENA_SEATS
         tail = _platform(_ARENA_FLOW, ctx, "challenger-arena") + "\n" + _platform(seat_tpl, ctx, "challenger-seats")
-    tail += "\n" + _platform(_BOUNDARY, ctx, "challenger-boundary")
+    boundary = _BOUNDARY if family == "arena" else _BOUNDARY_EVAL
+    tail += "\n" + _platform(boundary, ctx, f"challenger-boundary-{family}")
 
     prompt = f"{head}\n{_demote_heads(game_text)}\n\n{tail}"
     return {

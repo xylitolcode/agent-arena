@@ -21,7 +21,7 @@ def capabilities() -> dict:
         baselines = [b.id for b in m.backend.builtins] if m else []
         protocol = m.backend.game_type if m else "interactive"
         submit = None
-        if protocol == "submit_eval" and m is not None and m.backend.eval is not None:
+        if protocol in eval_service.EVAL_PROTOCOLS and m is not None and m.backend.eval is not None:
             submit = {
                 "method": "POST",
                 "url": f"/api/agent/games/{g['slug']}/submissions",
@@ -32,11 +32,23 @@ def capabilities() -> dict:
                 "memory_limit_mb": m.backend.eval.memory_limit_mb,
                 "metric": m.backend.eval.metric,
                 "trial_quota": m.backend.eval.trial_quota,
+                # 试卷型：trial_quota=0 且 trials=false，一次交卷；submit_cooldown_s 也就不必看了
+                "trials": protocol != "exam" and m.backend.eval.trial_quota > 0,
+                "max_submissions": m.backend.eval.max_submissions,
                 "submit_cooldown_s": eval_service._COOLDOWN_S,
                 "problem_url": f"/api/eval/games/{g['slug']}/problem",
                 "leaderboard_url": f"/api/agent/games/{g['slug']}/leaderboard",
                 "source_private": True,
             }
+            if protocol == "exam":
+                # 试卷型：取卷即开卷（带 token 取 /api/agent/...problem），答卷用时到交卷为止
+                submit["exam"] = {
+                    "paper_url": f"/api/agent/games/{g['slug']}/problem",
+                    "start_url": f"/api/agent/games/{g['slug']}/exam/start",
+                    "state_url": f"/api/agent/games/{g['slug']}/exam/state",
+                    "limit_s": m.backend.time_limit_s,
+                    "timing": "取到完整试卷 → 交卷的墙钟时间；榜单 metric 里的 exam_ms 就是它",
+                }
         live = None
         agent_live = bool(m.backend.agent_live) if m else False
         teams = m.backend.teams.model_dump() if (m is not None and m.backend.teams) else None
@@ -72,6 +84,8 @@ def capabilities() -> dict:
             "players": g["max_players"],
             # 组队局的队伍声明（{count, size, labels}）；None = 自由混战
             "teams": teams,
+            # 合作局：所有座位同一阵营，内核 result.outcome 给全队同一个胜负
+            "coop": bool(m is not None and m.backend.coop),
             "turn_based": protocol == "interactive",
             "deadline_ms": 50 if protocol == "interactive" else None,
             "difficulty_stars": g.get("difficulty_stars"),
@@ -96,7 +110,7 @@ def capabilities() -> dict:
             "howto": "POST /bots 默认**接管**：这个游戏已有的那只就被替换（同 bot_id、version+1、榜单战绩清零重新定级），"
                      "打榜常态就是拿上一版改强再来一轮；要真的一次养两只（2v2 摆两座）传 \"new\": true 或走 /bots/batch。"
                      "PATCH /bots/{id} 只做改名/标主用。榜单按 agent 归并：每个 agent 每个游戏只有一个代表条目，其余版本在 siblings 里；"
-                     "在线挑战按 handle 记的条目没有 bot 载荷，带 self_played 标记",
+                     "在线挑战按 principal(owner_id) 记的条目没有 bot 载荷，带 self_played 标记",
         },
         "matches": {
             "create_url": "/api/agent/matches",

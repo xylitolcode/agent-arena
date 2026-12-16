@@ -29,11 +29,32 @@ def get_problem(slug: str) -> dict:
         raise HTTPException(status_code=404, detail=str(e))
 
 
+@router.post("/games/{slug}/exam/start")
+def exam_start(slug: str) -> dict:
+    """网页端开卷：owner 固定 local，与 agent 通道同一套计时口径。"""
+    try:
+        return eval_service.start_exam(slug, OWNER)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/games/{slug}/exam/state")
+def exam_state(slug: str) -> dict:
+    state = eval_service.exam_state(OWNER, slug)
+    if state is None:
+        return {"started": False, "game_slug": slug}
+    return {"started": True, **state}
+
+
 @router.post("/games/{slug}/submissions", status_code=201)
 def submit(slug: str, req: EvalSubmitRequest) -> dict:
     """Web 端提交：owner 固定 local；Agent 走 /api/agent/... 带 token 的通道。"""
     try:
         return eval_service.submit(slug, OWNER, req.name, req.source)
+    except eval_service.ExamNotStarted as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except eval_service.ExamExpired as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except eval_service.EvalLocked as e:
         raise HTTPException(status_code=429, detail=str(e))
     except eval_service.EvalRateLimited as e:

@@ -157,6 +157,10 @@ class EvalOutcome:
     passed: int = 0
     total: int = 0
     pass_rate: float = 0.0
+    # 加权计分：题目可声明单题分值（tests/*.json 的 points），得分 = 做对题分之和，
+    # pass_rate = 得分 / 满分。没有 points 的题目一律按 1 分算，行为与旧题完全一致。
+    score: float = 0.0
+    max_score: float = 0.0
     time_ms: int = 0
     mem_mb: float = 0.0
     mode: str = ""
@@ -168,6 +172,8 @@ class EvalOutcome:
             "cases": self.cases,
             "passed": self.passed,
             "total": self.total,
+            "score": self.score,
+            "max_score": self.max_score,
             "pass_rate": self.pass_rate,
             "time_ms": self.time_ms,
             "mem_mb": self.mem_mb,
@@ -203,15 +209,41 @@ def _load_judge(package_dir: Path, judge_ref: str):
     if spec is None or spec.loader is None:
         raise RuntimeError(f"judge 模块不可加载: {module}")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    # 多个题目包都含顶层 generator.py；加载期间把本题目录放到 sys.path 首位，
+    # 并隔离同名模块缓存，避免后续题目的 judge 串用上一题的 generator。
+    sibling_names = {p.stem for p in package_dir.glob("*.py") if p.name != f"{module}.py"}
+    saved_modules = {name: sys.modules.pop(name) for name in sibling_names if name in sys.modules}
+    saved_path = list(sys.path)
+    sys.path.insert(0, str(package_dir))
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path[:] = saved_path
+        for name in sibling_names:
+            sys.modules.pop(name, None)
+        sys.modules.update(saved_modules)
     return mod
 
 
-def _score(outcome: EvalOutcome, expected: dict[str, str], judge) -> EvalOutcome:
-    """沙箱只回输出，判题在这里做：隐藏期望值不进容器/子进程。"""
+def _score(outcome: EvalOutcome, expected: dict[str, str], judge,
+           points: dict[str, float] | None = None) -> EvalOutcome:
+    """沙箱只回输出，判题在这里做：隐藏期望值不进容器/子进程。
+
+    每题的权重来自 `judge.load_tests` 的 `points`（缺省 1），加权后
+    `pass_rate = 得分 / 满分`；榜单仍按 pass_rate 排，所以分值大的题自然更值钱。
+    """
+    weights = points or {}
+
+    def w(name: str) -> float:
+        try:
+            return float(weights.get(name, 1) or 1)
+        except (TypeError, ValueError):
+            return 1.0
+
+    outcome.max_score = round(sum(w(c.get("name", "")) for c in outcome.cases), 2)
     if outcome.status != "ok":
         return outcome
-    passed = 0
+    earned = 0.0
     cases: list[dict] = []
     for case in outcome.cases:
         item = dict(case)
@@ -223,12 +255,15 @@ def _score(outcome: EvalOutcome, expected: dict[str, str], judge) -> EvalOutcome
                 item.update({"status": "error", "message": f"judge: {type(e).__name__}: {e}"})
             else:
                 item["status"] = "pass" if ok else "wrong"
+                item["points"] = w(item["name"])
+                if ok:
+                    earned += item["points"]
         cases.append(item)
-        passed += item.get("status") == "pass"
     outcome.cases = cases
-    outcome.passed = passed
+    outcome.passed = sum(c.get("status") == "pass" for c in cases)
     outcome.total = len(cases)
-    outcome.pass_rate = round(passed / max(1, len(cases)), 4)
+    outcome.score = round(earned, 2)
+    outcome.pass_rate = round(earned / max(1e-9, outcome.max_score), 4)
     return outcome
 
 
@@ -239,6 +274,7 @@ def run_eval(package_dir: Path, eval_decl, judge_ref: str, source: str) -> EvalO
         judge = _load_judge(package_dir, judge_ref)
         tests = judge.load_tests(str(package_dir / eval_decl.tests))
         expected = {c["name"]: c["expected"] for c in tests}
+        points = {c["name"]: c.get("points", 1) for c in tests}
 
         jobp = Path(job)
         (jobp / "harness.py").write_text(HARNESS, encoding="utf-8")
@@ -257,10 +293,10 @@ def run_eval(package_dir: Path, eval_decl, judge_ref: str, source: str) -> EvalO
         if mode in ("auto", "docker") and _docker_available():
             out = _run_docker(jobp, eval_decl, budget)
             if out is not None:
-                return _score(out, expected, judge)
+                return _score(out, expected, judge, points)
             if mode == "docker":
                 return EvalOutcome(status="sandbox_error", mode="docker", log="docker 执行失败")
-        return _score(_run_local(jobp, eval_decl, budget, n_cases), expected, judge)
+        return _score(_run_local(jobp, eval_decl, budget, n_cases), expected, judge, points)
     except Exception as e:  # noqa: BLE001
         return EvalOutcome(status="sandbox_error", mode="error",
                            log=f"{type(e).__name__}: {e}")

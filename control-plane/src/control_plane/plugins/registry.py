@@ -161,6 +161,7 @@ def _game_view(m: GameManifest) -> dict:
         "min_players": m.backend.players.min,
         "max_players": m.backend.players.max,
         "teams": m.backend.teams.model_dump() if m.backend.teams else None,
+        "coop": m.backend.coop,
         "status": m.status,
         "protocol": m.backend.game_type,
         "difficulty_stars": m.backend.difficulty_stars,

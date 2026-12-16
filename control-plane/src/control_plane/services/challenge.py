@@ -94,7 +94,9 @@ def challenge(baseline: str, opponent: str = "tier0_random",
 
     scores = result.result["scores"]
     rating = None
-    if affect_ladder:
+    coop = bool(config.get("coop"))
+    if affect_ladder and not coop:
+        # 合作局没有对手可排名，不入 ELO 榜
         if len(scores) == 2:
             s0, s1 = scores
             score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)

@@ -146,8 +146,13 @@ def _play_one(specs: list[dict], seed: int, game_slug: str,
     winner_seat = None
     winner_team = result.winner_team
     rating = None
+    coop = bool(cfg.get("coop"))
 
-    if len(scores) == 2:
+    if coop:
+        # 合作局：全队同胜负（outcomes 一致），没有「谁赢了」，也不互算 ELO
+        if result.result.get("outcome") == "draw":
+            winner = "draw"
+    elif len(scores) == 2:
         s0, s1 = scores
         score_a = 1.0 if s0 > s1 else (0.5 if s0 == s1 else 0.0)
         winner = "a" if s0 > s1 else ("b" if s1 > s0 else "draw")
@@ -199,6 +204,8 @@ def _play_one(specs: list[dict], seed: int, game_slug: str,
         "teams": teams or [],
         "team_scores": result.team_scores or {},
         "winner_team": winner_team,
+        "coop": coop,
+        "outcome": result.result.get("outcome"),
         "rating": rating,
     }
 
@@ -415,7 +422,7 @@ def duel_teams(team_a: list[str] | None = None, team_b: list[str] | None = None,
         specs = core[shift:] + core[:shift]
         r = _play_one(specs, base + i, game_slug, owner_id, affect_ladder)
         ts = {str(k): float(v) for k, v in (r["team_scores"] or {}).items()}
-        # 胜负认内核判的 winner_team（推塔是基地血，队分只是伤害，两者不等价）；
+        # 胜负认内核判的 winner_team（内核可显式判胜，与队分合计不一定等价）；
         # 内核没给胜队（真平/多队并列）才退回队分比高低
         declared = str(r["winner_team"]) if r.get("winner_team") is not None else None
         if declared in labels:

@@ -23,12 +23,14 @@ def init_db() -> None:
     from . import agent_match  # noqa: F401
     from . import agent_budget  # noqa: F401
     from . import agent_token  # noqa: F401
-    from . import agent_identity  # noqa: F401
+    from . import agent_app  # noqa: F401
+    from . import agent_principal  # noqa: F401
     from . import anticheat  # noqa: F401
     from . import live  # noqa: F401
     from . import replay  # noqa: F401
     from . import eval_submission  # noqa: F401
     from . import eval_trial_usage  # noqa: F401
+    from . import exam_start  # noqa: F401
     from . import verify_budget  # noqa: F401
     Base.metadata.create_all(engine)
     _ensure_columns()
@@ -44,10 +46,20 @@ def _ensure_columns() -> None:
             ("lifecycle_status", "TEXT DEFAULT 'active'"),
             ("is_primary", "BOOLEAN DEFAULT FALSE"),
             ("parent_id", "TEXT DEFAULT ''"),
+            # 1.0 三级身份冗余归属（软件名 / 模型名），概览聚合用
+            ("agent_name", "TEXT DEFAULT ''"),
+            ("model_name", "TEXT DEFAULT ''"),
+        ],
+        # 1.0 token 冗余展示：颁发时的软件名 / 模型名
+        "agent_tokens": [
+            ("agent_name", "TEXT DEFAULT ''"),
+            ("model_name", "TEXT DEFAULT ''"),
         ],
         # 代码高尔夫：源码字节数是排名第二维度，老记录留 0（不影响旧榜）
         "eval_submissions": [
             ("code_bytes", "INTEGER DEFAULT 0"),
+            # 试卷型的答卷用时（开卷→交卷毫秒），老记录 / 其它协议留 0
+            ("exam_ms", "INTEGER DEFAULT 0"),
         ],
         # 全座位列表：三人局（斗地主）两列装不下，挑战者要整桌数据做复盘
         "agent_matches": [

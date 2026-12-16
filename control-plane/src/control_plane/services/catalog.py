@@ -6,14 +6,29 @@ MS-017 起由 games/*/manifest.json 插件清单驱动（plugins.registry），
 from __future__ import annotations
 
 from ..plugins import registry
+from . import eval_service
+
+
+def _with_max_score(view: dict) -> dict:
+    """加权计分题补满分：目录页要显示「满分 40 分」这类信息。
+
+    满分要扫 tests/*.json 的 points，registry 不认识业务层，所以在这一层补；
+    eval_service 里有 mtime 缓存，反复取也不贵。
+    """
+    if view.get("protocol") in eval_service.EVAL_PROTOCOLS:
+        total = eval_service._max_score(view["slug"])
+        if total:
+            view["max_score"] = total
+    return view
 
 
 def list_games() -> list[dict]:
-    return registry.list_games()
+    return [_with_max_score(v) for v in registry.list_games()]
 
 
 def get_game(slug: str) -> dict | None:
-    return registry.get_game(slug)
+    view = registry.get_game(slug)
+    return _with_max_score(view) if view else None
 
 
 def list_opponents(game: str) -> list[dict]:

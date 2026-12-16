@@ -275,8 +275,9 @@ def claim_seat(session_id: str, seat_index: int, owner_id: str,
         else:
             if bot_id:
                 raise ValueError("agent 座位不带 bot_id：要挂 bot 就认领 bot 座位")
-            # human 座是网页玩家：座位表上留个中性名字，别把 guest:xxx 露在观战页
-            seat.bot_name = "玩家" if seat.kind == "human" else owner_id
+            # human 座是网页玩家：座位表上留个中性名字，别把 guest:xxx 露在观战页；
+            # agent 座取 principal 的展示名（agent/model），别把 p_xxxx 的 owner_id 甩上牌桌
+            seat.bot_name = "玩家" if seat.kind == "human" else (owner_handle(owner_id) or owner_id)
         seat.owner_id = owner_id
         seat.ready = False
         seat.status = "claimed"
@@ -314,6 +315,34 @@ def release_seat(session_id: str, seat_index: int, owner_id: str) -> dict:
         seat.status = "open" if seat.kind in CLAIMABLE_KINDS else "ready"
         session.commit()
         return _dump(ls, session)
+
+
+def fill_open_seats(session_id: str, baseline_id: str) -> int:
+    """把还没人认领的可认领座位（agent/bot/human）补成内置基线座，返回补了几座。
+
+    给「凑不齐人」的局兜底：房主开局时传 fill=<档位 id>，空座就由内置基线顶上。
+    已被认领但没 ready 的座不动——那是人还在准备，不是缺人。
+    """
+    if not baseline_id:
+        raise ValueError("fill 要给内置基线档位 id")
+    with SessionLocal() as session:
+        ls = _must(session, session_id)
+        _must_pending(ls)
+        m = registry.get_manifest(ls.game_slug)
+        known = {b.id for b in m.backend.builtins} if m else set()
+        if baseline_id not in known:
+            raise ValueError(f"未知对手档位: {baseline_id}（游戏 {ls.game_slug}）")
+        filled = 0
+        for seat in _seat_rows(session, session_id):
+            if seat.kind in CLAIMABLE_KINDS and not seat.owner_id:
+                seat.kind = "baseline"
+                seat.bot_name = baseline_id
+                seat.ref = ""
+                seat.ready = True
+                seat.status = "ready"
+                filled += 1
+        session.commit()
+        return filled
 
 
 def readiness(session_id: str) -> dict:
@@ -395,17 +424,13 @@ def list_open_sessions(limit: int = 50) -> list[dict]:
 
 
 def owner_handle(owner_id: str) -> str | None:
-    """owner 的展示名（handle）。在线对局里 agent 座位叫 "human"，
+    """principal 的展示名（agent/model）。在线对局里 agent 座位叫 "human"，
     榜单得记在人头上，不能记成 human。"""
-    from ..models.agent_identity import AgentIdentity
-    try:
-        with SessionLocal() as session:
-            row = session.execute(
-                select(AgentIdentity).where(AgentIdentity.owner_id == owner_id)
-            ).scalar_one_or_none()
-            return row.handle if row else None
-    except Exception:  # noqa: BLE001
+    from .auth import principal_info
+    info = principal_info(owner_id)
+    if not info:
         return None
+    return f"{info['agent']}/{info['model']}" if info["model"] else info["agent"]
 
 
 def record_run(session_id: str, **stats) -> None:
@@ -445,6 +470,18 @@ def _must(session, session_id: str) -> LiveSession:
     return ls
 
 
+def _seat_display_name(ls: LiveSession, s: LiveSeat) -> str:
+    """座位对外展示名：老数据里 agent 座存的是 owner_id（p_xxxx）或 "agent"，
+    读的时候顺手翻成 principal 的 agent/model，别让牌桌显示一串随机字符。"""
+    name = s.bot_name or ""
+    if s.kind == "agent" and s.owner_id and name in ("", "agent", s.owner_id):
+        return owner_handle(s.owner_id) or name or s.owner_id
+    if (ls.agent_seat is not None and s.seat_index == ls.agent_seat
+            and s.kind == "human" and ls.owner_id and name in ("", "human")):
+        return owner_handle(ls.owner_id) or name
+    return name
+
+
 def _dump(ls: LiveSession, session) -> dict:
     seats = session.execute(
         select(LiveSeat).where(LiveSeat.session_id == ls.session_id).order_by(LiveSeat.seat_index)
@@ -462,7 +499,7 @@ def _dump(ls: LiveSession, session) -> dict:
         # 回合数从回放表取（LiveSession 不存这个字段，避免改表）
         "turns": _turns_of(session, ls.session_id),
         "seats": [
-            {"seat_index": s.seat_index, "bot_name": s.bot_name, "kind": s.kind,
+            {"seat_index": s.seat_index, "bot_name": _seat_display_name(ls, s), "kind": s.kind,
              "team": s.team, "status": s.status, "ref": s.ref,
              "owner_id": s.owner_id, "ready": s.ready}
             for s in seats

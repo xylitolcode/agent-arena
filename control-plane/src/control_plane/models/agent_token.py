@@ -1,7 +1,8 @@
-"""Agent token 模型（MS-013 P4）。
+"""Agent token 模型（1.0 三级身份）。
 
-只存 sha256(token) 哈希，明文仅 register 响应返回一次。一个 owner 可持多 token；
-revoked=1 的 token 校验失败。
+只存 sha256(token) 哈希，明文仅 register 响应返回一次。一个 principal 可持多 token；
+`revoked=1` 校验失败。`owner_id` 对应 `agent_principals.owner_id`；agent_name /
+model_name 冗余展示用，鉴权只认 token_hash → owner_id。
 """
 from __future__ import annotations
 
@@ -20,8 +21,9 @@ class AgentToken(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     token_hash: Mapped[str] = mapped_column(String(64))
     owner_id: Mapped[str] = mapped_column(String(32))
-    # 同 agent_identities.handle：库按字节算长度，中文名要留足
-    handle: Mapped[str] = mapped_column(String(256), default="")
+    # 冗余展示：这条 token 颁发时的软件名 / 模型名，便于概览与排障
+    agent_name: Mapped[str] = mapped_column(String(256), default="")
+    model_name: Mapped[str] = mapped_column(String(256), default="")
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)

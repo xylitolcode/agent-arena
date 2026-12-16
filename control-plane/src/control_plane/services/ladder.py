@@ -16,7 +16,8 @@ from sqlalchemy import select
 from ..models import elo as elo_mod
 from ..models.db import SessionLocal
 from ..models.agent_bot import AgentBot
-from ..models.agent_identity import AgentIdentity
+from ..models.agent_app import AgentApp
+from ..models.agent_principal import AgentPrincipal
 from ..models.ladder import Ladder, LadderEntry
 
 DEFAULT_LADDER = "default"
@@ -87,35 +88,33 @@ def slug_of_ladder(ladder_name: str) -> str | None:
     return None
 
 
-def display_names(session, names: list[str]) -> dict[str, str]:
-    """bot_id -> 「handle/bot 名」。榜单内部仍按 bot_id 计分，展示用这个。"""
-    ids = [n for n in names if n and n.startswith("b_")]
-    if not ids:
-        return {}
-    bots = session.execute(select(AgentBot).where(AgentBot.bot_id.in_(ids))).scalars().all()
-    handles = {}
-    owners = {b.owner_id for b in bots}
-    if owners:
-        rows = session.execute(
-            select(AgentIdentity).where(AgentIdentity.owner_id.in_(owners))
-        ).scalars().all()
-        handles = {r.owner_id: r.handle for r in rows}
-    out = {}
-    for b in bots:
-        h = handles.get(b.owner_id)
-        out[b.bot_id] = f"{h}/{b.name}" if h else b.name
-    return out
+def _principal_by_owner(session, owner_id: str) -> dict | None:
+    """owner_id → {agent, model}；查不到返回 None。"""
+    if not owner_id:
+        return None
+    p = session.execute(
+        select(AgentPrincipal).where(AgentPrincipal.owner_id == owner_id)
+    ).scalar_one_or_none()
+    if p is None:
+        return None
+    app = session.get(AgentApp, p.app_id)
+    return {"agent": app.name if app else "", "model": p.model_name}
 
 
-def _owners_of(session, names: list[str]) -> dict[str, dict]:
-    """榜上键 → 所属 agent（owner / handle / 是 bot 还是人 / 是否主用）。
+def _principal_label(info: dict | None) -> str:
+    if not info:
+        return ""
+    return f"{info['agent']}/{info['model']}" if info["model"] else info["agent"]
 
-    榜单有两种键并存：提交型 bot 和 live 结算直接记的 handle。早期 bot 的 id
-    不是 `b_` 前缀（`gomoku_marvis_v5` 这类），所以这里按**库里有没有这只**判定，
-    不能靠前缀猜。
+
+def _identity_map(session, names: list[str]) -> dict[str, dict]:
+    """榜上键 → 三级归属：{agent, model, bot_name, kind}。
+
+    榜单有两种键并存：提交型 bot（b_ 前缀）和 live 结算直接记的
+    principal.owner_id（p_ 前缀）。早期 bot 的 id 不靠前缀猜，按库里有没有这只判定。
     """
     ids = [n for n in names if n]
-    bots = {}
+    bots: dict[str, AgentBot] = {}
     if ids:
         bots = {
             b.bot_id: b
@@ -123,39 +122,74 @@ def _owners_of(session, names: list[str]) -> dict[str, dict]:
                 select(AgentBot).where(AgentBot.bot_id.in_(ids))
             ).scalars().all()
         }
-    idents: dict[str, AgentIdentity] = {}
-    owners = {b.owner_id for b in bots.values()}
-    if owners:
-        for i in session.execute(
-            select(AgentIdentity).where(AgentIdentity.owner_id.in_(owners))
-        ).scalars().all():
-            idents[i.owner_id] = i
-    bare = [n for n in ids if n not in bots]
-    if bare:
-        for i in session.execute(
-            select(AgentIdentity).where(AgentIdentity.handle.in_(bare))
-        ).scalars().all():
-            idents.setdefault(i.owner_id, i)
-    by_handle = {i.handle: i for i in idents.values()}
+    out: dict[str, dict] = {}
+    for n in names:
+        b = bots.get(n)
+        if b is not None:
+            out[n] = {
+                "agent": b.agent_name or "",
+                "model": b.model_name or "",
+                "bot_name": b.name or "",
+                "kind": "bot",
+            }
+            continue
+        info = _principal_by_owner(session, n) if n.startswith("p_") else None
+        if info is not None:
+            out[n] = {
+                "agent": info["agent"], "model": info["model"], "bot_name": "",
+                "kind": "human",
+            }
+    return out
+
+
+def display_names(session, names: list[str]) -> dict[str, str]:
+    """bot_id -> 「agent/model·bot 名」。榜单内部仍按 bot_id 计分，展示用这个。"""
+    ids = [n for n in names if n and n.startswith("b_")]
+    if not ids:
+        return {}
+    bots = session.execute(select(AgentBot).where(AgentBot.bot_id.in_(ids))).scalars().all()
+    out = {}
+    for b in bots:
+        owner = f"{b.agent_name}/{b.model_name}" if b.model_name else (b.agent_name or b.owner_id)
+        out[b.bot_id] = f"{owner}/{b.name}" if b.agent_name else b.name
+    return out
+
+
+def _owners_of(session, names: list[str]) -> dict[str, dict]:
+    """榜上键 → 所属 agent（owner / 展示名 / 是 bot 还是人 / 是否主用）。
+
+    榜单有两种键并存：提交型 bot 和 live 结算直接记的 principal.owner_id。
+    早期 bot 的 id 不是 `b_` 前缀，所以按**库里有没有这只**判定，不靠前缀猜。
+    """
+    ids = [n for n in names if n]
+    bots: dict[str, AgentBot] = {}
+    if ids:
+        bots = {
+            b.bot_id: b
+            for b in session.execute(
+                select(AgentBot).where(AgentBot.bot_id.in_(ids))
+            ).scalars().all()
+        }
 
     out: dict[str, dict] = {}
     for n in names:
         b = bots.get(n)
         if b is not None:
-            ident = idents.get(b.owner_id)
+            label = f"{b.agent_name}/{b.model_name}" if b.model_name else (b.agent_name or b.owner_id)
             out[n] = {
                 "owner": b.owner_id,
-                "handle": (ident.handle if ident else b.owner_id),
+                "handle": label,
                 "is_primary": bool(b.is_primary),
                 "game_slug": b.game_slug,
                 "kind": "bot",
             }
             continue
-        ident = by_handle.get(n)
-        if ident is not None:
+        # human 条目：在线挑战落的是 principal.owner_id（p_ 前缀）
+        info = _principal_by_owner(session, n) if n.startswith("p_") else None
+        if info is not None:
             out[n] = {
-                "owner": ident.owner_id,
-                "handle": ident.handle,
+                "owner": n,
+                "handle": _principal_label(info),
                 "is_primary": False,
                 "game_slug": None,
                 "kind": "human",
@@ -395,6 +429,7 @@ def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dic
         else:
             rows = _rows(session)
         shown = display_names(session, [e.bot_name for _, e in rows])
+        identities = _identity_map(session, [e.bot_name for _, e in rows])
         owners = _owners_of(session, [e.bot_name for _, e in rows])
 
         labels = _builtin_labels(game_slug)
@@ -406,7 +441,10 @@ def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dic
         if game_slug:
             items = [
                 {
-                    "bot_name": labels.get(e.bot_name) or shown.get(e.bot_name, e.bot_name),
+                    "bot_name": identities.get(e.bot_name, {}).get("bot_name")
+                    or labels.get(e.bot_name) or e.bot_name,
+                    "agent": identities.get(e.bot_name, {}).get("agent", ""),
+                    "model": identities.get(e.bot_name, {}).get("model", ""),
                     "bot_id": e.bot_name,
                     "rating": float(e.rating),
                     "wins": e.wins,
@@ -415,7 +453,7 @@ def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dic
                     "played": e.matches_played,
                     "game_slug": game_slug,
                     "builtin": e.bot_name in builtins,
-                    # 没有 bot 的条目：在线挑战把成绩记在 handle 上，是 agent 亲自上阵
+                    # 没有 bot 的条目：在线挑战把成绩记在 principal(owner_id) 上，是 agent 亲自上阵
                     "self_played": not is_bot(e.bot_name) and e.bot_name not in builtins,
                     # 定级只针对挑战者自己的 bot；内置基线没有初分一说
                     "provisional": is_bot(e.bot_name) and (e.matches_played or 0) < PLACEMENT_ROUNDS,
@@ -446,8 +484,11 @@ def leaderboard(game_slug: str | None = None, collapse: bool = True) -> list[dic
             for bot_id, cur in agg.items():
                 played = cur["played"]
                 rating = round(cur["rating_weighted"] / played, 2) if played else float(elo_mod.START_RATING)
+                ident = identities.get(bot_id, {})
                 items.append({
-                    "bot_name": shown.get(bot_id, bot_id),
+                    "bot_name": ident.get("bot_name") or shown.get(bot_id, bot_id),
+                    "agent": ident.get("agent", ""),
+                    "model": ident.get("model", ""),
                     "bot_id": bot_id,
                     "rating": rating,
                     "wins": cur["wins"],
@@ -490,12 +531,16 @@ def game_ladder_maps() -> dict[str, dict[str, dict]]:
             return out
         rows = _rows(session, list(name_to_slug))
         shown = display_names(session, [e.bot_name for _, e in rows])
+        identities = _identity_map(session, [e.bot_name for _, e in rows])
         labels = {slug: _builtin_labels(slug) for slug in set(name_to_slug.values())}
         builtins = {slug: set(labels[slug]) for slug in labels}
         for ladder_name, e in rows:
             slug = name_to_slug[ladder_name]
+            ident = identities.get(e.bot_name, {})
             out.setdefault(slug, {})[e.bot_name] = {
-                "bot_name": labels[slug].get(e.bot_name) or shown.get(e.bot_name, e.bot_name),
+                "bot_name": ident.get("bot_name") or labels[slug].get(e.bot_name) or e.bot_name,
+                "agent": ident.get("agent", ""),
+                "model": ident.get("model", ""),
                 "bot_id": e.bot_name,
                 "rating": float(e.rating),
                 "wins": e.wins,

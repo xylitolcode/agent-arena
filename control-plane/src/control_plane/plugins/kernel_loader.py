@@ -97,6 +97,9 @@ def build_config(slug: str) -> dict:
         raise LookupError(f"未知游戏: {slug}")
     config = dict(m.backend.default_config or {})
     config["game_version"] = m.version
+    if m.backend.coop:
+        # 合作局：进 config 后 runner / 驱动器都能读到「同队同胜负」口径
+        config["coop"] = True
     return config
 
 

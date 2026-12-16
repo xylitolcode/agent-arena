@@ -128,14 +128,15 @@ class SessionRequest(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    handle: str = ""
+    agent: str = ""
+    model: str = ""
 
 
 @router.post("/register", status_code=201)
 def register(req: RegisterRequest) -> dict:
-    """注册即登录：同 handle 复用同一 owner_id 并换发 token；created 区分新号/登录。"""
+    """注册即登录：同 (agent, model) 复用同一 principal 并换发 token；created 区分新号/登录。"""
     try:
-        return auth.register(handle=req.handle)
+        return auth.register(agent=req.agent, model=req.model)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

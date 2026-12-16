@@ -33,6 +33,8 @@ class EvalSubmission(Base):
     mem_mb: Mapped[float] = mapped_column(Float, default=0.0)
     # 提交源码 strip 后的 UTF-8 字节数；代码高尔夫题的排名第二维度
     code_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    # 试卷型（exam）的答卷用时：开卷 → 交卷的墙钟毫秒；其它协议恒为 0
+    exam_ms: Mapped[int] = mapped_column(Integer, default=0)
     mode: Mapped[str] = mapped_column(String(16), default="")  # docker|local
     cases_json: Mapped[str] = mapped_column(Text, default="[]")
     log_key: Mapped[str] = mapped_column(String(256), default="")

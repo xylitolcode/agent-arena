@@ -67,6 +67,7 @@ class SteppedMatch:
         self.config = dict(default_cfg)
         if config:
             self.config.update(config)
+        self._coop = bool(self.config.get("coop"))  # 合作局：全座同胜同负（manifest.coop 经 build_config 下发）
 
         if seats_spec is None:
             seats_spec = [{"name": seat_a or "human", "kind": "baseline"},
@@ -136,6 +137,11 @@ class SteppedMatch:
     def team_ids(self) -> list[str] | None:
         """组队编成（与座位对齐）；自由混战返回 None。"""
         return self._teams
+
+    @property
+    def coop(self) -> bool:
+        """合作局（全座同一阵营、同胜同负）。"""
+        return self._coop
 
     @property
     def awaiting(self) -> int | None:
@@ -290,7 +296,7 @@ class SteppedMatch:
         if cur.get("winner") is not None and prev.get("winner") is None:
             winner = cur["winner"]
             events.append("draw" if winner == -1 else f"seat{winner} wins")
-        # 游戏自带事件流（如 lane-clash 的击杀/拆塔）：只播本 tick 新增的，不重复刷屏
+        # 游戏自带事件流（如击杀/拆塔）：只播本 tick 新增的，不重复刷屏
         if cur.get("events"):
             old = set(prev.get("events") or [])
             events.extend(str(ev) for ev in cur["events"] if ev not in old)
@@ -349,6 +355,9 @@ class SteppedMatch:
             results["winner_team"] = winner_team_of(
                 result, [float(s) for s in scores], self._teams
             )
+        if self._coop:
+            results["coop"] = True
+            results["outcome"] = result.get("outcome")
         return doc
 
     def _outcomes(self, result: dict) -> tuple[list[str], int | None]:
@@ -360,7 +369,10 @@ class SteppedMatch:
         组队局先聚到队再落回座位，同队同胜负。
         """
         n = self.n_seats
-        outcomes = rank_outcomes(result, n, self._teams)
+        outcomes = rank_outcomes(result, n, self._teams, coop=self._coop)
+        if self._coop:
+            # 合作局没有「某个座位赢」：胜负看 outcomes 全员一致，winner 留空
+            return outcomes, None
         if all(o == "draw" for o in outcomes):
             return outcomes, -1
         for i, o in enumerate(outcomes):
@@ -380,6 +392,11 @@ class SteppedMatch:
             "winner": winner,
             "stop": "full_time",
         })
+        if self._coop:
+            frame.update({
+                "coop": True,
+                "team_outcome": result.get("outcome") if result.get("outcome") in ("win", "loss", "draw") else "draw",
+            })
         if self._teams is not None:
             frame.update({
                 "teams": self._teams,

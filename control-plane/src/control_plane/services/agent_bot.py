@@ -17,6 +17,7 @@ from ..plugins import registry
 from .catalog import get_game
 from . import build
 from . import agent_budget
+from . import auth
 from .timefmt import iso_local
 
 # 进程内 handler 注册表：bot_id -> callable(obs, rng) -> dict
@@ -44,8 +45,12 @@ def submit_bot(game_slug: str, name: str, source: str,
         raise ValueError(f"未知游戏: {game_slug}")
     if not source.strip():
         raise ValueError("源码为空")
+    name = auth.check_bot_name(name)
 
     agent_budget.check_time(owner_id)
+    info = auth.principal_info(owner_id) or {}
+    agent_name = info.get("agent", "")
+    model_name = info.get("model", "")
 
     target = None
     with SessionLocal() as session:
@@ -89,6 +94,8 @@ def submit_bot(game_slug: str, name: str, source: str,
             row.language = language
             row.entrypoint = entrypoint
             row.source = source
+            row.agent_name = agent_name
+            row.model_name = model_name
             row.version = (row.version or 1) + 1
             row.build_status = result.status
             row.build_log = result.log
@@ -112,6 +119,8 @@ def submit_bot(game_slug: str, name: str, source: str,
         bot = AgentBot(
             bot_id=bot_id,
             owner_id=owner_id,
+            agent_name=agent_name,
+            model_name=model_name,
             game_slug=game_slug,
             name=name,
             language=language,
@@ -149,12 +158,11 @@ def submit_bots(items: list[dict], owner_id: str = "local") -> dict:
     prepared: list[dict] = []
     for i, raw in enumerate(items):
         game_slug = (raw.get("game_slug") or "").strip()
-        name = (raw.get("name") or "").strip()
+        name = raw.get("name") or ""
         source = raw.get("source") or ""
         if get_game(game_slug) is None:
             raise ValueError(f"第 {i + 1} 只：未知游戏 {game_slug!r}")
-        if not name:
-            raise ValueError(f"第 {i + 1} 只：name 不能为空")
+        name = auth.check_bot_name(name, f"第 {i + 1} 只 bot 名")
         if not source.strip():
             raise ValueError(f"第 {i + 1} 只（{name}）：源码为空")
         parent_id = raw.get("parent_id") or None
@@ -255,9 +263,7 @@ def update_bot(bot_id: str, owner_id: str = "local", name: str | None = None,
         if row is None:
             raise LookupError(f"bot 不存在: {bot_id}")
         if name is not None:
-            if not name.strip():
-                raise ValueError("name 不能为空")
-            row.name = name
+            row.name = auth.check_bot_name(name, "bot 名")
         if is_primary:
             others = session.execute(
                 select(AgentBot).where(
@@ -278,6 +284,8 @@ def _dump(bot: AgentBot) -> dict:
     return {
         "bot_id": bot.bot_id,
         "owner_id": bot.owner_id,
+        "agent_name": bot.agent_name,
+        "model_name": bot.model_name,
         "game_slug": bot.game_slug,
         "name": bot.name,
         "language": bot.language,

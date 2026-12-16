@@ -1,11 +1,11 @@
-"""面向 web 的挑战者概览服务。
+"""面向 web 的挑战者概览服务（1.0 三级身份：软件 → 模型 → bot）。
 
-只读聚合：AgentIdentity(handle) + 其 bots + 各游戏战绩/评测/资源用量/对局质量，
-隐去 source/build_log/artifact 与逐局明细。公开观众总览，不经 Bearer。
+只读聚合：按 principal（agent 软件 + 模型）归组 bots 与各游戏战绩 / 评测 /
+资源用量 / 对局质量，隐去 source/build_log/artifact。公开观众总览，不经 Bearer。
 
-口径（见 docs/guides/03 · 挑战者数据）：
+口径（对齐 docs/guides/03 · 挑战者数据）：
 - `rating/W-L-D` 来自 per-game 榜单，按「主攻游戏」给顶层一份，明细在 `by_game`；
-- `kind` 取自 manifest backend.game_type：interactive（对战）| submit_eval（评测）；
+- `kind` 取自 manifest backend.game_type：interactive（对战）| submit_eval（评测）| exam（试卷型）；
 - `quality` 只给粗粒度（合法率、平均决策耗时），逐局明细留给 owner 自己。
 """
 from __future__ import annotations
@@ -16,12 +16,14 @@ from sqlalchemy import select
 
 from ..models.agent_bot import AgentBot
 from ..models.agent_budget import AgentBudget
-from ..models.agent_identity import AgentIdentity
 from ..models.agent_match import AgentMatch
+from ..models.agent_app import AgentApp
+from ..models.agent_principal import AgentPrincipal
 from ..models.db import SessionLocal
 from ..models.eval_submission import EvalSubmission
 from ..models.live import LiveSession
 from ..models.verify_budget import VerifyBudget
+from . import auth
 from .ladder import PLACEMENT_ROUNDS, game_ladder_maps
 from .timefmt import iso_local
 
@@ -54,7 +56,6 @@ def _games_meta() -> dict[str, dict]:
 
 
 def _iso(dt) -> str | None:
-    # 统一带时区偏移，别让前端把 UTC 当本地时间读（差 8 小时的那个 bug）
     return iso_local(dt) if dt else None
 
 
@@ -145,8 +146,8 @@ class _Facts:
             self.trial[b.owner_id] = b
 
 
-def _game_rows(owner_id: str, handle: str, bots: list[AgentBot], facts: _Facts,
-               meta: dict[str, dict], primary: AgentBot | None) -> tuple[list[dict], list[dict]]:
+def _game_rows(owner_id: str, bots: list[AgentBot], facts: _Facts,
+               meta: dict[str, dict], primary: AgentBot | None):
     """返回 (by_game 对战明细, by_eval 评测明细)。"""
     bot_by_game: dict[str, list[AgentBot]] = {}
     for b in bots:
@@ -161,15 +162,15 @@ def _game_rows(owner_id: str, handle: str, bots: list[AgentBot], facts: _Facts,
         gm = meta.get(slug, {"name": slug, "kind": "interactive"})
         ladder = facts.ladders.get(slug, {})
         mine = [ladder[b.bot_id] for b in bot_by_game.get(slug, []) if b.bot_id in ladder]
-        # 在线对局入榜记在 handle 名下（agent 座位在座位表里叫 human），
-        # 所以 handle 条目也要算进这个人的战绩，不然只打在线的永远 0 局。
-        if handle in ladder and all(e["bot_id"] != handle for e in mine):
-            mine.append(ladder[handle])
+        # 在线对局入榜记在 principal.owner_id 头上（agent 座位在座位表里叫 human），
+        # 所以 owner 条目也要算进这个人的战绩，不然只打在线的永远 0 局。
+        if owner_id in ladder and all(e["bot_id"] != owner_id for e in mine):
+            mine.append(ladder[owner_id])
         wins = sum(e["wins"] for e in mine)
         losses = sum(e["losses"] for e in mine)
         draws = sum(e["draws"] for e in mine)
         played = sum(e["played"] for e in mine)
-        # rating 展示主用 bot 的；没有就取该游戏里打得最多的那个，别拿空值糊。
+        # rating 展示主用 bot 的；没有就取该游戏打得最多的那个，别拿空值糊。
         rating = None
         if primary is not None and primary.game_slug == slug and primary.bot_id in ladder:
             rating = ladder[primary.bot_id]["rating"]
@@ -205,8 +206,9 @@ def _game_rows(owner_id: str, handle: str, bots: list[AgentBot], facts: _Facts,
     for slug in sorted(eval_slugs):
         gm = meta.get(slug, {"name": slug, "kind": "submit_eval"})
         ev = facts.evals.get((owner_id, slug))
+        eval_kind = gm.get("kind") in ("submit_eval", "exam")
         # 只列「评测型游戏」或「真交过卷」的：对战型游戏挂在这里只是噪声
-        if ev is None and gm.get("kind") != "submit_eval":
+        if ev is None and not eval_kind:
             continue
         ev = ev or {}
         by_eval.append({
@@ -228,13 +230,12 @@ def _game_rows(owner_id: str, handle: str, bots: list[AgentBot], facts: _Facts,
 def _resources(owner_id: str, by_game: list[dict], by_eval: list[dict],
                facts: _Facts, meta: dict[str, dict]) -> dict:
     verify = []
-    for row in by_game + [r for r in by_eval if r["kind"] == "submit_eval"]:
+    for row in by_game + [r for r in by_eval if r["kind"] in ("submit_eval", "exam")]:
         slug = row["game_slug"]
         gm = meta.get(slug, {})
         vb = facts.verify.get((owner_id, slug))
         runs_used = vb.runs_used if vb else 0
         iters_used = vb.iters_used if vb else 0
-        # 清单没声明预算（0）= 这个游戏不限，别显示成"已用完"
         runs_limit = gm.get("runs_limit") or None
         iters_limit = gm.get("iters_limit") or None
         verify.append({
@@ -282,7 +283,6 @@ def _bot_view(bot: AgentBot, ladders: dict[str, dict[str, dict]]) -> dict:
         "losses": le["losses"] if le else None,
         "draws": le["draws"] if le else None,
         "played": le["played"] if le else None,
-        # 定级赛：这一行是「还没打完初分」还是已经进池
         "provisional": bool(le["provisional"]) if le else True,
         "placement_left": (le.get("placement_left") if le else PLACEMENT_ROUNDS),
     }
@@ -295,67 +295,6 @@ def _primary_game(primary: AgentBot | None, by_game: list[dict]) -> str | None:
     if played:
         return max(played, key=lambda g: g["played"])["game_slug"]
     return by_game[0]["game_slug"] if by_game else None
-
-
-def _build(ident: AgentIdentity, bots: list[AgentBot], facts: _Facts,
-           meta: dict[str, dict]) -> dict:
-    active = [b for b in bots if b.lifecycle_status == "active"]
-    primary = next((b for b in bots if b.is_primary), None)
-    dev = _dev_seconds_for(facts, ident.owner_id, primary)
-    bonus = _speed_bonus(dev)
-
-    by_game, by_eval = _game_rows(ident.owner_id, ident.handle, bots, facts, meta, primary)
-    pg = _primary_game(primary, by_game)
-    pg_row = next((g for g in by_game if g["game_slug"] == pg), None)
-    rating = pg_row["rating"] if pg_row else None
-
-    stamps: list[str] = []
-    if ident.created_at:
-        stamps.append(ident.created_at.isoformat())
-    stamps += [g["last_played_at"] for g in by_game if g["last_played_at"]]
-    stamps += [e["last_submitted_at"] for e in by_eval if e["last_submitted_at"]]
-    last_active = max(stamps) if stamps else None
-    active_days = None
-    if ident.created_at and stamps:
-        try:
-            end = datetime.fromisoformat(max(stamps))
-            start = ident.created_at
-            if start.tzinfo is None and end.tzinfo is not None:
-                start = start.replace(tzinfo=end.tzinfo)
-            elif start.tzinfo is not None and end.tzinfo is None:
-                start = start.replace(tzinfo=None)
-            active_days = max(1, (end - start).days + 1)
-        except Exception:  # noqa: BLE001
-            active_days = None
-
-    kinds = sorted({g["kind"] for g in by_game} | {e["kind"] for e in by_eval})
-    return {
-        "handle": ident.handle,
-        "owner_id": ident.owner_id,
-        "created_at": _iso(ident.created_at),
-        "bot_total": len(bots),
-        "bot_active": len(active),
-        "primary_bot_name": primary.name if primary else None,
-        "primary_bot_id": primary.bot_id if primary else None,
-        "primary_game": pg,
-        "primary_game_name": meta.get(pg, {}).get("name") if pg else None,
-        "primary_kind": meta.get(pg, {}).get("kind") if pg else None,
-        "kinds": kinds,
-        "rating": rating,
-        "wins": pg_row["wins"] if pg_row else None,
-        "losses": pg_row["losses"] if pg_row else None,
-        "draws": pg_row["draws"] if pg_row else None,
-        "played": pg_row["played"] if pg_row else None,
-        "dev_seconds": dev,
-        "speed_bonus": bonus,
-        "combined": round((rating or 0.0) + bonus, 1),
-        "by_game": by_game,
-        "by_eval": by_eval,
-        "last_active_at": last_active,
-        "active_days": active_days,
-        "resources": _resources(ident.owner_id, by_game, by_eval, facts, meta),
-        "quality": _quality_of(ident.owner_id, facts),
-    }
 
 
 def _quality_of(owner_id: str, facts: _Facts) -> dict:
@@ -377,7 +316,6 @@ def _quality_of(owner_id: str, facts: _Facts) -> dict:
         "live_sessions": agg["sessions"],
         "aborted_sessions": agg["aborted"],
         "actions": actions,
-        # 非法率公开只到千分位，够看"手脚干净不干净"，不暴露具体错在哪一手
         "illegal_rate": round(agg["fallbacks"] / actions, 3) if actions else None,
         "decision_ms_avg": int(agg["decision_sum"] / actions) if actions else None,
         "decision_ms_max": agg["decision_max"] or None,
@@ -392,43 +330,137 @@ def _dev_seconds_for(facts: _Facts, owner_id: str, primary: AgentBot | None) -> 
     started = bud.started_at.replace(tzinfo=None)
     created = primary.created_at.replace(tzinfo=None)
     delta = (created - started).total_seconds()
-    # bot 早于本轮开发会话（老版本/换个会话再看）= 这轮没开发耗时，别报负数
     return round(delta, 1) if delta >= 0 else None
+
+
+def _model_view(owner_id: str, agent: str, model: str, bots: list[AgentBot],
+                facts: _Facts, meta: dict[str, dict], *, detail: bool) -> dict:
+    active = [b for b in bots if b.lifecycle_status == "active"]
+    primary = next((b for b in bots if b.is_primary), None)
+    by_game, by_eval = _game_rows(owner_id, bots, facts, meta, primary)
+    pg = _primary_game(primary, by_game)
+    pg_row = next((g for g in by_game if g["game_slug"] == pg), None)
+    dev = _dev_seconds_for(facts, owner_id, primary)
+    bonus = _speed_bonus(dev)
+
+    stamps: list[str] = []
+    stamps += [g["last_played_at"] for g in by_game if g["last_played_at"]]
+    stamps += [e["last_submitted_at"] for e in by_eval if e["last_submitted_at"]]
+    last_active = max(stamps) if stamps else None
+    active_days = None
+    if bots and bots[0].created_at and stamps:
+        try:
+            end = datetime.fromisoformat(max(stamps))
+            start = bots[0].created_at
+            if start.tzinfo is None and end.tzinfo is not None:
+                start = start.replace(tzinfo=end.tzinfo)
+            elif start.tzinfo is not None and end.tzinfo is None:
+                start = start.replace(tzinfo=None)
+            active_days = max(1, (end - start).days + 1)
+        except Exception:  # noqa: BLE001
+            active_days = None
+
+    kinds = sorted({g["kind"] for g in by_game} | {e["kind"] for e in by_eval})
+    view: dict = {
+        "agent": agent,
+        "model": model,
+        "owner_id": owner_id,
+        "bot_total": len(bots),
+        "bot_active": len(active),
+        "primary_bot_name": primary.name if primary else None,
+        "primary_bot_id": primary.bot_id if primary else None,
+        "primary_game": pg,
+        "primary_game_name": meta.get(pg, {}).get("name") if pg else None,
+        "primary_kind": meta.get(pg, {}).get("kind") if pg else None,
+        "kinds": kinds,
+        "rating": pg_row["rating"] if pg_row else None,
+        "wins": pg_row["wins"] if pg_row else None,
+        "losses": pg_row["losses"] if pg_row else None,
+        "draws": pg_row["draws"] if pg_row else None,
+        "played": pg_row["played"] if pg_row else None,
+        "dev_seconds": dev,
+        "speed_bonus": bonus,
+        "combined": round((pg_row["rating"] or 0.0) + bonus, 1) if pg_row else bonus,
+        "last_active_at": last_active,
+        "active_days": active_days,
+        "resources": _resources(owner_id, by_game, by_eval, facts, meta),
+        "quality": _quality_of(owner_id, facts),
+    }
+    if detail:
+        view["by_game"] = by_game
+        view["by_eval"] = by_eval
+        view["bots"] = [_bot_view(b, facts.ladders) for b in sorted(
+            bots, key=lambda x: x.created_at or datetime.min, reverse=True)]
+    return view
+
+
+def _load_bots(session) -> tuple[dict[str, list[AgentBot]], dict[str, tuple[str, str]]]:
+    """owner_id -> bots；owner_id -> (agent, model)。归属取该 owner 任一只 bot 的冗余字段。"""
+    bots_by_owner: dict[str, list[AgentBot]] = {}
+    label: dict[str, tuple[str, str]] = {}
+    for b in session.execute(select(AgentBot)).scalars().all():
+        bots_by_owner.setdefault(b.owner_id, []).append(b)
+        label.setdefault(b.owner_id, (b.agent_name or "", b.model_name or ""))
+    return bots_by_owner, label
+
+
+def _fact_owners(facts: _Facts) -> set[str]:
+    owners = set()
+    owners |= {o for (o, _g) in facts.matches}
+    owners |= {o for (o, _g) in facts.live}
+    owners |= {o for (o, _g) in facts.evals}
+    owners |= {o for (o, _g) in facts.verify}
+    owners |= set(facts.trial)
+    return {o for o in owners if o}
 
 
 def list_challengers() -> list[dict]:
     meta = _games_meta()
     with SessionLocal() as session:
         facts = _Facts(session)
-        idents = session.execute(
-            select(AgentIdentity).order_by(AgentIdentity.created_at.asc())
-        ).scalars().all()
-        bots_by_owner: dict[str, list[AgentBot]] = {}
-        for b in session.execute(select(AgentBot)).scalars().all():
-            bots_by_owner.setdefault(b.owner_id, []).append(b)
-        out = []
-        for ident in idents:
-            bots = bots_by_owner.get(ident.owner_id, [])
-            view = _build(ident, bots, facts, meta)
-            view.pop("by_game", None)      # 列表页不给明细，详情页再展开
-            view.pop("by_eval", None)
-            out.append(view)
-        return out
+        bots_by_owner, label = _load_bots(session)
+        principals = {
+            p.owner_id: p
+            for p in session.execute(select(AgentPrincipal)).scalars().all()
+        }
+        app_names = {a.id: a.name for a in session.execute(select(AgentApp)).scalars().all()}
+        owners = set(bots_by_owner) | _fact_owners(facts) | set(principals)
+
+        models: list[dict] = []
+        for owner_id in owners:
+            p = principals.get(owner_id)
+            if p is not None:
+                agent, model = app_names.get(p.app_id, ""), p.model_name
+            else:
+                agent, model = label.get(owner_id, ("", ""))
+                if not agent:
+                    info = auth.principal_info(owner_id)
+                    if info is None:
+                        continue
+                    agent, model = info["agent"], info["model"]
+            models.append(_model_view(
+                owner_id, agent, model, bots_by_owner.get(owner_id, []), facts, meta, detail=False,
+            ))
+
+    apps: dict[str, list[dict]] = {}
+    for m in models:
+        apps.setdefault(m["agent"], []).append(m)
+    return [
+        {"agent": agent, "models": sorted(ms, key=lambda x: (x["model"], x["owner_id"]))}
+        for agent, ms in sorted(apps.items())
+    ]
 
 
-def get_challenger(handle: str) -> dict | None:
+def get_challenger(agent: str, model: str) -> dict | None:
+    principal = auth.principal_by_name(agent, model)
+    if principal is None:
+        return None
+    owner_id = principal["owner_id"]
     meta = _games_meta()
     with SessionLocal() as session:
         facts = _Facts(session)
-        ident = session.execute(
-            select(AgentIdentity).where(AgentIdentity.handle == handle)
-        ).scalar_one_or_none()
-        if ident is None:
-            return None
-        bots = session.execute(
-            select(AgentBot).where(AgentBot.owner_id == ident.owner_id)
-            .order_by(AgentBot.created_at.desc())
-        ).scalars().all()
-        view = _build(ident, bots, facts, meta)
-        view["bots"] = [_bot_view(b, facts.ladders) for b in bots]
-        return view
+        bots_by_owner, _ = _load_bots(session)
+        return _model_view(
+            owner_id, principal["agent"], principal["model"],
+            bots_by_owner.get(owner_id, []), facts, meta, detail=True,
+        )

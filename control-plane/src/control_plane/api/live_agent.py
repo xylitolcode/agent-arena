@@ -159,7 +159,12 @@ async def create_live(req: CreateLiveRequest, owner: str = Depends(live_owner)) 
             })
 
     seats = [req.opponent] * n_seats
-    seats[req.seat_index] = "human"
+    # agent 自己的座位用 principal 展示名（agent/model），牌桌上才认得出是谁
+    seats[req.seat_index] = {
+        "kind": "human",
+        "name": live_session.owner_handle(owner) or "human",
+        "ready": True,
+    }
 
     # 验证预算：开一局算一次验证；次数用尽 409，不自作主张开局。
     try:

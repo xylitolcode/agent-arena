@@ -49,6 +49,11 @@ class ReadyRequest(BaseModel):
     ready: bool = True
 
 
+class StartRoomRequest(BaseModel):
+    """开局参数：fill 给内置基线档位 id 时，把还没人认领的座位补成该基线（补队友）。"""
+    fill: str | None = None
+
+
 class ArenaActionRequest(BaseModel):
     action: str
     iters: int = 0
@@ -194,13 +199,27 @@ def release(session_id: str, seat_index: int, owner: str = Depends(live_owner_so
 
 
 @router.post("/rooms/{session_id}/start")
-async def start_room(session_id: str, owner: str = Depends(live_owner)) -> dict:
-    """开局：只有房主能开，必须全员 ready；每个真人/agent 座位各占一次验证额度。"""
+async def start_room(session_id: str, req: StartRoomRequest | None = None,
+                     owner: str = Depends(live_owner)) -> dict:
+    """开局：只有房主能开，必须全员 ready；每个真人/agent 座位各占一次验证额度。
+
+    body 可带 `{"fill": "<内置档位 id>"}`：没被认领的空座由该内置基线补上（合作局补队友）。
+    """
     body = _session_or_404(session_id)
     if body["created_by"] != owner:
         raise HTTPException(status_code=403, detail="只有房主能开局")
     if body["status"] != "pending":
         raise HTTPException(status_code=409, detail=f"房间状态是 {body['status']}，不能重复开局")
+    filled = 0
+    if req is not None and req.fill:
+        try:
+            filled = live_session.fill_open_seats(session_id, req.fill)
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if filled:
+            body = _session_or_404(session_id)
     rd = live_session.readiness(session_id)
     if not rd["ready"]:
         raise HTTPException(status_code=409, detail={"message": "还没全员 ready", **rd})
@@ -230,6 +249,7 @@ async def start_room(session_id: str, owner: str = Depends(live_owner)) -> dict:
         "status": "running",
         "game_slug": body["game_slug"],
         "seat_of": {s["seat_index"]: s["owner_id"] for s in body["seats"] if s["owner_id"]},
+        "filled": filled,
         "budget": budgets,
         "watch_url": f"/ws/live/{session_id}",
     }

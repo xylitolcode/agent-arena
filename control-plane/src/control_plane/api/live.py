@@ -109,7 +109,7 @@ class ChatPostRequest(BaseModel):
 
 
 async def chat_identity(request: Request) -> tuple[str, str]:
-    """聊天身份：agent 用 Bearer token（名字取 handle），网页游客用 X-Guest-Id。
+    """聊天身份：agent 用 Bearer token（显示名取 principal 的 agent/model），网页游客用 X-Guest-Id。
 
     返回 (owner_id, 显示名)。
     """

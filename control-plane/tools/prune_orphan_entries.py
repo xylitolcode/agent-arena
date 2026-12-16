@@ -1,13 +1,13 @@
 """清孤儿榜单条目：榜上有、库里已经没有对应实体的那种。
 
-榜单键有两种：`b_xxx`（提交型 bot）和 handle（在线挑战的人）。历史上有第三种——
+榜单键有两种：`b_xxx`（提交型 bot）和 principal.owner_id（在线挑战的人）。历史上有第三种——
 早期用裸 bot 名或旧 id 记的条目（`gomoku_marvis_v5`、`marvis-ddz-v1`、`doudizhu_*`
-这批），现在既不是某个 `agent_bots` 行，也不是某个 `agent_identities.handle`，
+这批），现在既不是某个 `agent_bots` 行，也不是某个 `agent_principals.owner_id`，
 更不是内置基线，于是怎么归并都归不到 agent 头上，只能单列。
 
 判定（三条都不满足才算孤儿）：
 1. `b_` 开头且 agent_bots 里有这只；
-2. 等于某个 agent_identities.handle（在线挑战亲自打的）；
+2. 等于某个 principal.owner_id（在线挑战亲自打的）；
 3. 该游戏 manifest 的内置基线 id。
 
     python tools/prune_orphan_entries.py            # 只看
@@ -27,7 +27,7 @@ BACKUP = ROOT / ".agent-team" / "artifacts" / "bot-dedupe"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from control_plane.models.agent_bot import AgentBot  # noqa: E402
-from control_plane.models.agent_identity import AgentIdentity  # noqa: E402
+from control_plane.models.agent_principal import AgentPrincipal  # noqa: E402
 from control_plane.models.db import SessionLocal  # noqa: E402
 from control_plane.models.ladder import Ladder, LadderEntry  # noqa: E402
 from control_plane.services import ladder as ladder_svc  # noqa: E402
@@ -54,7 +54,7 @@ def main() -> int:
     orphans: list[dict] = []
     with SessionLocal() as session:
         bot_ids = {b for (b,) in session.execute(select(AgentBot.bot_id)).all()}
-        handles = {h for (h,) in session.execute(select(AgentIdentity.handle)).all()}
+        owner_ids = {o for (o,) in session.execute(select(AgentPrincipal.owner_id)).all()}
         ladders = session.execute(select(Ladder)).scalars().all()
         for ld in ladders:
             slug = ladder_svc.slug_of_ladder(ld.name)
@@ -66,7 +66,7 @@ def main() -> int:
             ).scalars().all()
             for e in entries:
                 name = e.bot_name
-                if name in keep or name in handles:
+                if name in keep or name in owner_ids:
                     continue
                 if name.startswith("b_") and name in bot_ids:
                     continue

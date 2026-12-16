@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 BotLevel = Literal["easy", "medium", "hard"]
-GameType = Literal["interactive", "submit_eval"]
+GameType = Literal["interactive", "submit_eval", "exam"]
 
 
 class BuiltinBot(BaseModel):
@@ -51,7 +51,8 @@ class TeamsDecl(BaseModel):
 
 
 # 榜单可排序字段：pass_rate 越高越好，其余默认越小越好（created_at 兜底先到先得）
-METRIC_FIELDS = ("pass_rate", "time_ms", "mem_mb", "code_bytes", "created_at")
+# exam_ms 是试卷型的答卷用时（毫秒，开卷→交卷），同分时比谁答得快。
+METRIC_FIELDS = ("pass_rate", "time_ms", "mem_mb", "code_bytes", "exam_ms", "created_at")
 
 
 def parse_metric(metric: str) -> list[tuple[str, str]]:
@@ -92,6 +93,11 @@ class EvalDecl(BaseModel):
     trial_quota: int = Field(
         default=10, ge=0, le=200,
         description="每轮（一次正式提交之间）允许的试跑次数；按难度调，0 表示禁用试跑",
+    )
+    max_submissions: int | None = Field(
+        default=None, ge=1, le=100,
+        description="每个 owner 在该游戏上的有效提交次数上限；None = 不限。"
+        "试卷型（exam）用它做「只能交一次卷」，submit_eval 一般不用",
     )
     forbid_self_unpack: bool = Field(
         default=False,
@@ -136,6 +142,13 @@ class BackendDecl(BaseModel):
         default=None,
         description="组队局声明；None = 自由混战。声明后座位必须按 count 队、每队 size 人填 team",
     )
+    coop: bool = Field(
+        default=False,
+        description="合作局：所有座位同一阵营、共用一个胜负（没有对手）。"
+        "与 teams 互斥；必须是固定同桌（players.min == players.max ≥ 2）。"
+        "结算按内核 result.outcome 给全体座位同胜同负，不互算 ELO；"
+        "对局里空座可用内置基线补位当队友",
+    )
     difficulty_stars: int = Field(ge=1, le=5, description="难度星级 1-5")
     time_limit_s: int = Field(ge=1, description="该挑战限定用时（秒）")
     kernel: str = Field(default="", description="内核类引用，module:Class，实现六方法契约；submit_eval 可为空")
@@ -164,6 +177,14 @@ class BackendDecl(BaseModel):
 
     @model_validator(mode="after")
     def _check_protocol(self) -> "BackendDecl":
+        if self.coop:
+            if self.teams is not None:
+                raise ValueError("coop（全员合作）与 teams（分队对抗）互斥，只能声明一个")
+            if self.players.min != self.players.max or self.players.min < 2:
+                raise ValueError(
+                    f"合作局必须是固定同桌且至少 2 座：players 要写成 min==max 且 ≥2，"
+                    f"收到 {self.players.min}..{self.players.max}"
+                )
         if self.teams is not None:
             total = self.teams.count * self.teams.size
             if self.players.min != self.players.max:
@@ -173,11 +194,16 @@ class BackendDecl(BaseModel):
                     f"teams 声明 {self.teams.count}×{self.teams.size}={total} 人，"
                     f"与 players（{self.players.min}..{self.players.max}）不一致"
                 )
-        if self.game_type == "submit_eval":
+        if self.game_type in ("submit_eval", "exam"):
             if not self.judge:
-                raise ValueError("submit_eval 必须声明 backend.judge（module:function）")
+                raise ValueError(f"{self.game_type} 必须声明 backend.judge（module:function）")
             if self.eval is None:
-                raise ValueError("submit_eval 必须声明 backend.eval")
+                raise ValueError(f"{self.game_type} 必须声明 backend.eval")
+            if self.game_type == "exam" and self.eval.trial_quota != 0:
+                raise ValueError(
+                    "exam（试卷型）不开放试跑：eval.trial_quota 必须为 0，"
+                    "要试跑请用 submit_eval"
+                )
         elif not self.kernel:
             raise ValueError("interactive 游戏必须声明 backend.kernel")
         return self
@@ -285,13 +311,15 @@ class GameManifest(BaseModel):
         （board 或 sandbox 至少一个），否则前端无处落子。
         """
         s = self.frontend.slots
-        if self.backend.game_type == "submit_eval":
+        if self.backend.game_type in ("submit_eval", "exam"):
             if s is not None:
                 opened = [k for k in ("lobby", "live", "spectate") if getattr(s, k) is True]
                 if opened:
-                    raise ValueError(f"submit_eval 不能开插槽 {opened}（评测型没有实时对局/大厅/观战）")
+                    raise ValueError(
+                        f"{self.backend.game_type} 不能开插槽 {opened}（评测型没有实时对局/大厅/观战）"
+                    )
                 if s.chat is not None and (s.chat.public or s.chat.team or s.chat.direct):
-                    raise ValueError("submit_eval 不能开聊天通道（没有局）")
+                    raise ValueError(f"{self.backend.game_type} 不能开聊天通道（没有局）")
         else:
             board = (self.frontend.board or "").strip()
             if board in ("", "none") and self.frontend.sandbox is None:
