@@ -19,7 +19,7 @@ export interface ViewFrame {
   winLine?: [number, number][]
   turn?: number
   /**
-   * 游戏私有数据（牌桌/斗地主/推塔等）。结构由 games/boards 层自己定义，
+   * 游戏私有数据（牌桌/斗地主等）。结构由 games/boards 层自己定义，
    * 平台只透传、不解读；键名与结构随游戏/沙盘，不进平台类型。
    */
   extra?: Record<string, unknown>

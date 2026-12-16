@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getApi } from '@/lib/api'
 import type { ChallengeRating, ChallengeResult, GameInfo, Opponent } from '@/lib/api'
-import { friendlyBotName, outcomeLabel } from '@/lib/labels'
+import { friendlyBotName, isEvalProtocol, isExamProtocol, outcomeLabel } from '@/lib/labels'
 
 export function ChallengePage() {
   const [searchParams] = useSearchParams()
@@ -29,9 +29,9 @@ export function ChallengePage() {
       .listGames()
       .then((gs) => {
         if (!alive) return
-        const playable = gs.filter((g) => g.protocol !== 'submit_eval')
+        const playable = gs.filter((g) => !isEvalProtocol(g.protocol))
         setGames(playable)
-        setEvalGames(gs.filter((g) => g.protocol === 'submit_eval'))
+        setEvalGames(gs.filter((g) => isEvalProtocol(g.protocol)))
         setSlug(
           (prev) =>
             prev ||
@@ -141,10 +141,10 @@ export function ChallengePage() {
           {evalGames.map((g) => (
             <Link
               key={g.slug}
-              to={`/eval?game=${encodeURIComponent(g.slug)}`}
+              to={`${isExamProtocol(g.protocol) ? '/exam' : '/eval'}?game=${encodeURIComponent(g.slug)}`}
               className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-primary hover:opacity-80"
             >
-              {g.name} · 去评测 →
+              {g.name} · {isExamProtocol(g.protocol) ? '去答卷' : '去评测'} →
             </Link>
           ))}
         </div>

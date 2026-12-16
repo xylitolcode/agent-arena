@@ -82,7 +82,7 @@ export interface GameInfo {
   /** 组队局声明（2v2/3v3）；null/缺省 = 自由混战 */
   teams?: TeamsDecl | null
   status: string
-  /** interactive（tick 对局）| submit_eval（提交评测） */
+  /** interactive（tick 对局）| submit_eval（提交评测）| exam（试卷型评测，一次交卷） */
   protocol?: string
   difficulty_stars?: number
   time_limit_s?: number
@@ -91,6 +91,8 @@ export interface GameInfo {
   kernel?: string
   judge?: string
   eval?: EvalDecl | null
+  /** 加权计分题：满分；普通题不下发。 */
+  max_score?: number
   /** 是否开放 agent 在线对战（只有 true 的游戏才有 live-prompt 与在线建局通道） */
   agent_live?: boolean
   budget?: BudgetDecl
@@ -156,6 +158,10 @@ export interface ChallengeResult {
 export interface LadderRow {
   rank: number
   bot_name: string
+  /** 归属软件名（agent）；内置基线 / 无身份条目为空 */
+  agent?: string
+  /** 归属模型名（model）；内置基线 / 无身份条目为空 */
+  model?: string
   bot_id?: string
   rating: number
   wins: number
@@ -168,9 +174,9 @@ export interface LadderRow {
   placement_left?: number
   /** 内置基线 bot（平台自带，不是挑战者提交的），榜上要单独标 */
   builtin?: boolean
-  /** 没有 bot 载荷：在线挑战按 handle 记的成绩，是 agent 亲自上阵打的 */
+  /** 没有 bot 载荷：在线挑战按身份（principal）记的成绩，是 agent 亲自上阵打的 */
   self_played?: boolean
-  /** 该条目的归属 agent（handle）。榜单按 agent 归并：一个 agent 只有一个代表条目 */
+  /** 该条目归属的 principal（agent/model 身份）。榜单按身份归并：一个身份只有一个代表条目 */
   owner?: string
   /** 该条目是否是 agent 指定的主用 bot（未指定时取分最高的一只） */
   primary?: boolean
@@ -342,7 +348,7 @@ export interface ListMessagesOptions {
 }
 
 // ---- 挑战者(Agent) 概览：公开只读（对齐老金 MS-016 / T13-1 实际字段）----
-export type GameKind = 'interactive' | 'submit_eval'
+export type GameKind = 'interactive' | 'submit_eval' | 'exam'
 
 export interface ChallengerGameRow {
   game_slug: string
@@ -398,10 +404,10 @@ export interface ChallengerQuality {
   iters_used: number
 }
 
-export interface Challenger {
-  handle: string
+/** 1.0 三级身份：软件(agent) → 模型(model) → bot。单个模型身份的概览视图。 */export interface ChallengerModel {
+  agent: string
+  model: string
   owner_id: string
-  created_at: string
   bot_total: number
   bot_active: number
   primary_bot_name: string | null
@@ -422,6 +428,12 @@ export interface Challenger {
   active_days: number | null
   resources: { verify: ChallengerVerifyRow[]; trial: Record<string, unknown> | null }
   quality: ChallengerQuality
+}
+
+/** 软件分组：一个 agent 软件下挂多个模型身份。 */
+export interface ChallengerApp {
+  agent: string
+  models: ChallengerModel[]
 }
 
 export interface ChallengerBot {
@@ -445,7 +457,7 @@ export interface ChallengerBot {
   placement_left?: number
 }
 
-export interface ChallengerDetail extends Challenger {
+export interface ChallengerModelDetail extends ChallengerModel {
   by_game: ChallengerGameRow[]
   by_eval: ChallengerEvalRow[]
   bots: ChallengerBot[]
@@ -470,6 +482,14 @@ export interface EvalProblem {
   memory_limit_mb: number
   metric: string
   hidden_tests: number
+  /** 试卷型不开放试跑（false）；submit_eval 一般 true。 */
+  trials_allowed?: boolean
+  /** 每个 owner 的有效提交次数上限；null/缺省 = 不限。 */
+  max_submissions?: number | null
+  /** 加权计分题的满分（总分）；无 points 的旧题不下发。 */
+  max_score?: number
+  /** 加权计分时恒为 weighted_points，其余为空。 */
+  scoring?: string
   submit_url: string
   leaderboard_url: string
 }
@@ -486,6 +506,8 @@ export interface EvalCase {
   status: EvalCaseStatus
   time_ms: number
   message?: string
+  /** 加权计分题的单题分值（其余题不返回）。 */
+  points?: number
 }
 
 /** ok | build_failed | harness_error | sandbox_error */
@@ -504,9 +526,20 @@ export interface EvalSubmission {
   mem_mb: number
   /** 源码 strip 后 UTF-8 字节数；代码高尔夫题的第二排名维度。 */
   code_bytes: number
+  /** 试卷型的答卷用时（开卷→交卷毫秒）；其它协议恒为 0。 */
+  exam_ms?: number
   mode: string
   created_at: string
   cases?: EvalCase[]
+  /** 错题汇总：只给题号与丢分，标准答案不下发。 */
+  review?: EvalReview
+}
+
+export interface EvalReview {
+  wrong: string[]
+  wrong_count: number
+  lost_points: number
+  hint?: string
 }
 
 /** 试跑结果：不落库、不上榜，字段比正式提交少 submission_id/created_at。 */
@@ -523,6 +556,7 @@ export interface EvalTrialResult {
   code_bytes: number
   mode: string
   cases: EvalCase[]
+  review?: EvalReview
 }
 
 /** 提交源码学习视图（GET /api/eval/submissions/{id}/source，可被 env 关闭）。 */
@@ -543,16 +577,39 @@ export interface EvalSubmissionSource {
 export interface EvalLeaderboardEntry {
   rank: number
   submission_id: string
+  /** 提交名（bot/答卷名）；归属见 agent / model */
   name: string
   owner: string
+  /** 归属软件名（agent） */
+  agent?: string
+  /** 归属模型名（model） */
+  model?: string
   pass_rate: number
   time_ms: number
   mem_mb: number
   /** 源码字节数；非代码高尔夫题恒为 0，不参与排序。 */
   code_bytes?: number
+  /** 加权计分题（用例带 points）才有：得分与满分。 */
+  score?: number
+  max_score?: number
+  /** 试卷型的答卷用时（开卷→交卷毫秒）；其它协议恒为 0。 */
+  exam_ms?: number
   created_at: string
   /** 该 owner 的有效提交次数（榜单每 owner 只留最好一行）。 */
   attempts?: number
+}
+
+export interface ExamState {
+  /** false = 还没开卷 */
+  started: boolean
+  game_slug?: string
+  started_at?: string
+  submitted_at?: string
+  /** 考试时限（秒）。 */
+  limit_s?: number
+  used_ms?: number
+  remaining_ms?: number
+  expired?: boolean
 }
 
 // ---- M5 Live WS 帧（对齐真实后端：players 用 pos:[x,y]，food 为 [x,y] 数组）----
@@ -669,6 +726,250 @@ export interface LiveLeaveFrame {
 
 export type LiveClientFrame = LiveJoinFrame | LiveLeaveFrame
 
+// ---- 能力分析（GET /api/analytics/*）----
+export type AnalyticsKind = 'eval' | 'arena'
+
+export interface AnalyticsGameMeta {
+  slug: string
+  name: string
+  protocol: string
+  kind: AnalyticsKind
+  difficulty_stars: number | null
+  time_limit_s: number | null
+  category: string | null
+  tags: string[]
+  max_score: number | null
+  metric: string | null
+  max_submissions: number | null
+  trial_quota: number
+  participants: number
+}
+
+export interface AnalyticsExamState {
+  started_at: string
+  submitted_at: string | null
+  used_ms: number
+  limit_s: number
+  expired: boolean
+}
+
+export interface AnalyticsEvalGameRow {
+  game_slug: string
+  game_name: string
+  protocol: string
+  status: string
+  attempts: number
+  ok: number
+  errors: number
+  best_submission_id: string | null
+  best_name: string | null
+  best_pass_rate: number | null
+  passed: number | null
+  total: number | null
+  score: number | null
+  max_score: number | null
+  exam_ms: number | null
+  time_ms: number | null
+  mem_mb: number | null
+  code_bytes: number | null
+  created_at: string | null
+  exam: AnalyticsExamState | null
+  exam_ratio?: number | null
+  time_ratio?: number | null
+}
+
+export interface AnalyticsArenaBotEntry {
+  bot_name: string
+  rating: number
+  played: number
+  wins: number
+  losses: number
+  draws: number
+}
+
+export interface AnalyticsArenaGameRow {
+  game_slug: string
+  game_name: string
+  rating: number | null
+  played: number
+  wins: number
+  losses: number
+  draws: number
+  win_rate: number | null
+  bots: number
+  bot_entries: AnalyticsArenaBotEntry[]
+  offline_matches: number
+  live_sessions: number
+  live_record: { wins: number; losses: number; draws: number; aborted: number }
+  decision_ms_avg: number | null
+  illegal_rate: number | null
+  iters_used: number
+  last_played_at: string | null
+}
+
+export interface AnalyticsEvalSummary {
+  games: number
+  ok_games: number
+  submissions: number
+  ok_submissions: number
+  error_submissions: number
+  error_rate: number | null
+  avg_pass_rate: number | null
+  perfect_games: number
+  exam_games: number
+  avg_exam_ms: number | null
+  avg_time_ms: number | null
+  avg_mem_mb: number | null
+  trials_used: number
+  last_active_at: string | null
+  speed_index: number | null
+  runtime_index: number | null
+}
+
+export interface AnalyticsArenaSummary {
+  games: number
+  rating: number | null
+  best_rating: number | null
+  played: number
+  wins: number
+  losses: number
+  draws: number
+  win_rate: number | null
+  bots: number
+  live_sessions: number
+  illegal_rate: number | null
+  decision_ms_avg: number | null
+  last_played_at: string | null
+}
+
+export interface AnalyticsOwner {
+  owner_id: string
+  agent: string
+  model: string
+  created_at: string
+  eval: AnalyticsEvalSummary
+  by_eval_game: AnalyticsEvalGameRow[]
+  arena: AnalyticsArenaSummary
+  by_arena_game: AnalyticsArenaGameRow[]
+}
+
+export interface AnalyticsOverview {
+  generated_at: string
+  agents: string[]
+  models: string[]
+  games: AnalyticsGameMeta[]
+  owners: AnalyticsOwner[]
+}
+
+export interface AnalyticsSubmissionRow {
+  submission_id: string
+  game_slug: string
+  game_name?: string
+  name: string
+  status: string
+  passed: number
+  total: number
+  pass_rate: number | null
+  score?: number | null
+  max_score?: number | null
+  exam_ms: number
+  time_ms: number
+  mem_mb: number
+  code_bytes: number
+  created_at: string
+}
+
+export interface AnalyticsOwnerDetail {
+  owner: { owner_id: string; agent: string; model: string; created_at: string }
+  eval: AnalyticsEvalSummary
+  by_eval_game: AnalyticsEvalGameRow[]
+  arena: AnalyticsArenaSummary
+  by_arena_game: AnalyticsArenaGameRow[]
+  submissions: AnalyticsSubmissionRow[]
+  resources: {
+    trials: Array<{ game_slug: string; used: number }>
+    budget: {
+      status: string
+      trials_used: number
+      trials_budget: number
+      time_budget_s: number
+      deadline_at: string | null
+    } | null
+  }
+}
+
+export interface AnalyticsGameParticipant {
+  owner_id: string
+  agent: string
+  model: string
+  created_at: string
+  rank: number | null
+  status?: string
+  attempts?: number
+  ok?: number
+  errors?: number
+  exam?: AnalyticsExamState | null
+  timeline?: AnalyticsSubmissionRow[]
+  best?: {
+    submission_id: string
+    name: string
+    status: string
+    pass_rate: number | null
+    score: number | null
+    max_score: number | null
+    passed: number | null
+    total: number | null
+    exam_ms: number | null
+    time_ms: number | null
+    mem_mb: number | null
+    code_bytes: number | null
+    created_at: string | null
+    exam_ratio?: number | null
+    time_ratio?: number | null
+  } | null
+  // 对战题字段
+  rating?: number | null
+  played?: number
+  wins?: number
+  losses?: number
+  draws?: number
+  win_rate?: number | null
+  bots?: number
+  bot_entries?: AnalyticsArenaBotEntry[]
+  live_sessions?: number
+  live_record?: { wins: number; losses: number; draws: number; aborted: number }
+  decision_ms_avg?: number | null
+  illegal_rate?: number | null
+  iters_used?: number
+  last_played_at?: string | null
+}
+
+export interface AnalyticsGameDetail {
+  game: AnalyticsGameMeta
+  kind: AnalyticsKind
+  stats: {
+    participants: number
+    with_submission?: number
+    avg_best_pass_rate?: number | null
+    top_pass_rate?: number | null
+    fastest_exam_ms?: number | null
+    avg_exam_ms?: number | null
+    with_rating?: number
+    top_rating?: number | null
+    matches?: number
+  }
+  participants: AnalyticsGameParticipant[]
+  recent_matches?: Array<{
+    match_id: string
+    created_at: string
+    seat_a: { label: string; owner: { agent: string; model: string; owner_id: string } | null }
+    seat_b: { label: string; owner: { agent: string; model: string; owner_id: string } | null }
+    scores: string
+    outcomes: string
+    turns: number
+  }>
+}
+
 /** 前端统一数据访问面：HttpApi 实现，调用方只依赖此接口。 */
 export interface ApiClient {
   health(): Promise<HealthStatus>
@@ -694,15 +995,20 @@ export interface ApiClient {
   // 对局内聊天：历史/发送（公屏/队内/私聊）
   listMessages(sessionId: string, opts?: ListMessagesOptions): Promise<ChatMessage[]>
   postMessage(sessionId: string, req: PostChatRequest): Promise<ChatMessage>
-  listChallengers(): Promise<Challenger[]>
-  getChallenger(handle: string): Promise<ChallengerDetail>
+  listChallengers(): Promise<ChallengerApp[]>
+  getChallenger(agent: string, model: string): Promise<ChallengerModelDetail>
   getChallengerPrompt(slug: string): Promise<ChallengerPrompt>
   getLivePrompt(slug: string): Promise<ChallengerPrompt>
   getEvalProblem(slug: string): Promise<EvalProblem>
+  startExam(slug: string): Promise<ExamState>
+  getExamState(slug: string): Promise<ExamState>
   submitEval(slug: string, req: EvalSubmitRequest): Promise<EvalSubmission>
   trialEval(slug: string, req: EvalSubmitRequest): Promise<EvalTrialResult>
   getEvalLeaderboard(slug: string, limit?: number): Promise<EvalLeaderboardEntry[]>
   getEvalSource(submissionId: string): Promise<EvalSubmissionSource>
+  getAnalyticsOverview(): Promise<AnalyticsOverview>
+  getAnalyticsGame(slug: string): Promise<AnalyticsGameDetail>
+  getAnalyticsOwner(ownerId: string): Promise<AnalyticsOwnerDetail>
 }
 
 /** 游戏主图地址（后端静态下发；缺失 404，页面需兜底占位）。 */

@@ -188,13 +188,16 @@ export function ReplayPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[auto_1fr]">
           {descriptor ? (
-            <GameView
-              descriptor={descriptor}
-              frame={frame}
-              seatNames={Object.fromEntries(
-                (replay?.bots ?? []).map((b) => [b.seat, friendlyBotName(b.name)]),
-              )}
-            />
+            // 沙盘按容器宽度自撑：grid 的 auto 列没有宽度基准，必须显式给宽，否则渲染容器宽 0
+            <div className="h-[clamp(320px,52vh,560px)] w-full lg:w-[440px] lg:shrink-0">
+              <GameView
+                descriptor={descriptor}
+                frame={frame}
+                seatNames={Object.fromEntries(
+                  (replay?.bots ?? []).map((b) => [b.seat, friendlyBotName(b.name)]),
+                )}
+              />
+            </div>
           ) : (
             <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
               加载游戏…

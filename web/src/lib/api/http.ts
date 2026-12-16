@@ -1,8 +1,11 @@
 import type {
+  AnalyticsGameDetail,
+  AnalyticsOverview,
+  AnalyticsOwnerDetail,
   ApiClient,
   ChatMessage,
-  Challenger,
-  ChallengerDetail,
+  ChallengerApp,
+  ChallengerModelDetail,
   ChallengerPrompt,
   ChallengeRequest,
   ChallengeResult,
@@ -14,6 +17,7 @@ import type {
   EvalSubmissionSource,
   EvalSubmitRequest,
   EvalTrialResult,
+  ExamState,
   GameDetail,
   GameInfo,
   HealthStatus,
@@ -204,17 +208,19 @@ export class HttpApi implements ApiClient {
     })
   }
 
-  async listChallengers(): Promise<Challenger[]> {
+  async listChallengers(): Promise<ChallengerApp[]> {
     // 兼容 {items:[]} / {challengers:[]} / 裸数组
-    const res = await request<Challenger[] | { items?: Challenger[]; challengers?: Challenger[] }>(
+    const res = await request<ChallengerApp[] | { items?: ChallengerApp[]; challengers?: ChallengerApp[] }>(
       '/api/challengers',
     )
     if (Array.isArray(res)) return res
     return res.items ?? res.challengers ?? []
   }
 
-  getChallenger(handle: string): Promise<ChallengerDetail> {
-    return request<ChallengerDetail>(`/api/challengers/${encodeURIComponent(handle)}`)
+  getChallenger(agent: string, model: string): Promise<ChallengerModelDetail> {
+    return request<ChallengerModelDetail>(
+      `/api/challengers/${encodeURIComponent(agent)}/${encodeURIComponent(model)}`,
+    )
   }
 
   getChallengerPrompt(slug: string): Promise<ChallengerPrompt> {
@@ -228,6 +234,19 @@ export class HttpApi implements ApiClient {
 
   getEvalProblem(slug: string): Promise<EvalProblem> {
     return request<EvalProblem>(`/api/eval/games/${encodeURIComponent(slug)}/problem`)
+  }
+
+  /** 试卷型开卷：落开始时刻并回倒计时；答卷用时从这里起算。 */
+  startExam(slug: string): Promise<ExamState> {
+    return request<ExamState>(`/api/eval/games/${encodeURIComponent(slug)}/exam/start`, {
+      method: 'POST',
+      body: '{}',
+    })
+  }
+
+  /** 查这次考试的状态（没开卷 started=false）。 */
+  getExamState(slug: string): Promise<ExamState> {
+    return request<ExamState>(`/api/eval/games/${encodeURIComponent(slug)}/exam/state`)
   }
 
   submitEval(slug: string, req: EvalSubmitRequest): Promise<EvalSubmission> {
@@ -255,5 +274,17 @@ export class HttpApi implements ApiClient {
     return request<EvalSubmissionSource>(
       `/api/eval/submissions/${encodeURIComponent(submissionId)}/source`,
     )
+  }
+
+  getAnalyticsOverview(): Promise<AnalyticsOverview> {
+    return request<AnalyticsOverview>('/api/analytics/overview')
+  }
+
+  getAnalyticsGame(slug: string): Promise<AnalyticsGameDetail> {
+    return request<AnalyticsGameDetail>(`/api/analytics/games/${encodeURIComponent(slug)}`)
+  }
+
+  getAnalyticsOwner(ownerId: string): Promise<AnalyticsOwnerDetail> {
+    return request<AnalyticsOwnerDetail>(`/api/analytics/owners/${encodeURIComponent(ownerId)}`)
   }
 }

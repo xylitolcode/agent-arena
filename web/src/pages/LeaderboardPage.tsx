@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Gamepad2, TerminalSquare, Trophy } from 'lucide-react'
 import { getApi, gameCoverUrl } from '@/lib/api'
 import type { EvalLeaderboardEntry, GameInfo, LadderRow } from '@/lib/api'
-import { friendlyBotName, gameKindLabel } from '@/lib/labels'
+import { friendlyBotName, fmtMinutes, gameKindLabel, isEvalProtocol } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 
 /** 各游戏小榜单只露前 10 名，完整版点进二级页看。 */
@@ -11,18 +11,26 @@ const PREVIEW = 10
 
 export interface BoardRow {
   key: string
-  name: string
+  /** 主行：bot 名 / 提交名 / 基线名 */
+  bot: string
+  /** 副行：归属 agent/model，可空（内置基线无归属） */
+  owner: string
   primary: string
   secondary: string
   provisional?: boolean
   placementLeft?: number
   /** 平台内置基线 bot，不是挑战者提交的 */
   builtin?: boolean
-  /** 没有 bot：在线挑战按 handle 记，agent 亲自上阵 */
+  /** 没有 bot：在线挑战按身份记，agent 亲自上阵 */
   selfPlayed?: boolean
 }
 
-const submitEval = (g: GameInfo) => g.protocol === 'submit_eval'
+const submitEval = (g: GameInfo) => isEvalProtocol(g.protocol)
+
+/** 归属三级压成副行：`agent/model`，缺哪段就只给哪段。 */
+function ownerLabel(agent?: string, model?: string): string {
+  return [agent, model].filter(Boolean).join('/')
+}
 
 /** 对战榜：按积分排，一条一个 bot；评测评：按通过率 → 耗时 → 内存。 */
 export function ladderRows(rows: LadderRow[]): BoardRow[] {
@@ -31,7 +39,8 @@ export function ladderRows(rows: LadderRow[]): BoardRow[] {
     .sort((a, b) => b.rating - a.rating || b.played - a.played)
     .map((r) => ({
       key: r.bot_id || `${r.bot_name}-${r.rank}`,
-      name: friendlyBotName(r.bot_name),
+      bot: friendlyBotName(r.bot_name),
+      owner: ownerLabel(r.agent, r.model),
       primary: String(r.rating),
       secondary: `${r.played} 场 · ${r.wins}胜${r.losses}负${r.draws ? `${r.draws}和` : ''}`,
       provisional: r.provisional,
@@ -44,9 +53,17 @@ export function ladderRows(rows: LadderRow[]): BoardRow[] {
 export function evalRows(rows: EvalLeaderboardEntry[]): BoardRow[] {
   return rows.map((r) => ({
     key: r.submission_id,
-    name: r.name || r.owner,
-    primary: `${(r.pass_rate * 100).toFixed(1)}%`,
-    secondary: `${r.time_ms} ms · ${r.mem_mb} MB`,
+    bot: r.name || r.owner,
+    owner: ownerLabel(r.agent, r.model),
+    // 加权计分题按得分露分数，其余评测题仍按通过率——两种口径别混着看。
+    primary:
+      r.max_score != null ? `${r.score ?? 0} / ${r.max_score}` : `${(r.pass_rate * 100).toFixed(1)}%`,
+    // 试卷型露答卷用时（分钟级），代码高尔夫题露字节数，普通题露沙箱耗时。
+    secondary: r.exam_ms
+      ? `答卷 ${fmtMinutes(r.exam_ms)}`
+      : r.code_bytes
+        ? `${r.code_bytes} B · ${r.time_ms} ms`
+        : `${r.time_ms} ms · ${r.mem_mb} MB`,
   }))
 }
 
@@ -113,8 +130,8 @@ function MiniBoard({ game, rows }: { game: GameInfo; rows: BoardRow[] }) {
           </p>
         ) : (
           rows.map((r, i) => (
-            <div
-              key={r.key}
+            <Fragment key={r.key}>
+              <div
               className={cn(
                 'flex items-baseline gap-2 border-b border-border/40 py-1.5 last:border-b-0',
                 i === 0 && '-mx-2 rounded-md bg-primary/[0.07] px-2',
@@ -124,7 +141,7 @@ function MiniBoard({ game, rows }: { game: GameInfo; rows: BoardRow[] }) {
                 {i + 1}
               </span>
               <span className="min-w-0 flex-1 truncate text-[13px]">
-                {r.name}
+                {r.bot}
                 {r.builtin && (
                   <span
                     className="ml-1.5 inline-block shrink-0 rounded border border-border/70 bg-muted/40 px-1 align-middle text-[9px] font-normal leading-4 text-muted-foreground"
@@ -136,7 +153,7 @@ function MiniBoard({ game, rows }: { game: GameInfo; rows: BoardRow[] }) {
                 {r.selfPlayed && (
                   <span
                     className="ml-1.5 inline-block shrink-0 rounded border border-sky-500/40 bg-sky-500/10 px-1 align-middle text-[9px] font-normal leading-4 text-sky-300"
-                    title="在线挑战按 handle 记的成绩，没有 bot——agent 亲自上阵"
+                    title="在线挑战按身份记的成绩，没有 bot——agent 亲自上阵"
                   >
                     亲自
                   </span>
@@ -150,11 +167,14 @@ function MiniBoard({ game, rows }: { game: GameInfo; rows: BoardRow[] }) {
               <span className="shrink-0 font-mono text-[13px] tabular-nums text-foreground/90">
                 {r.primary}
               </span>
-            </div>
+              </div>
+            {r.owner && (
+              <div className="-mt-1 pl-6 text-[11px] text-muted-foreground/80">{r.owner}</div>
+            )}
+            </Fragment>
           ))
         )}
       </div>
-
       <Link
         to={`/leaderboard/${encodeURIComponent(game.slug)}`}
         className="mt-auto inline-flex items-center gap-1 self-end pt-3 text-xs text-muted-foreground transition-colors hover:text-primary"

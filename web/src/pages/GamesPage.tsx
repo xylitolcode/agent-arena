@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowUpRight, Gamepad2, TerminalSquare } from 'lucide-react'
 import { getApi, gameCoverUrl } from '@/lib/api'
 import type { GameInfo } from '@/lib/api'
-import { categoryLabel, categoryStyle } from '@/lib/labels'
+import { categoryLabel, categoryStyle, isEvalProtocol, isExamProtocol } from '@/lib/labels'
 
 /** 分类展示顺序：先玩法类，算法题垫后，未知分类兜底到最后。 */
 const CATEGORY_ORDER = ['card', 'board', 'grid', 'algo', 'other']
@@ -21,12 +21,21 @@ function categoryRank(category: string): number {
   return i < 0 ? CATEGORY_ORDER.length : i
 }
 
-type KindFilter = 'all' | 'interactive' | 'submit_eval'
+type KindFilter = 'all' | 'interactive' | 'eval' | 'exam'
+
+/** 分类页签分「对战 / 评测 / 试卷」：试卷型单独一档，方便按学科收卷子。 */
+function matchesKind(g: GameInfo, kind: KindFilter): boolean {
+  if (kind === 'all') return true
+  if (kind === 'exam') return isExamProtocol(g.protocol)
+  if (kind === 'eval') return isEvalProtocol(g.protocol) && !isExamProtocol(g.protocol)
+  return g.protocol === 'interactive'
+}
 
 const KIND_TABS: { key: KindFilter; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'interactive', label: '对战' },
-  { key: 'submit_eval', label: '评测' },
+  { key: 'eval', label: '评测' },
+  { key: 'exam', label: '试卷' },
 ]
 
 function Stars({ n }: { n: number }) {
@@ -64,7 +73,7 @@ function Cover({ slug, name, accent }: { slug: string; name: string; accent?: st
 
 function GameCard({ game }: { game: GameInfo }) {
   const accent = game.frontend?.colors?.primary
-  const isEval = game.protocol === 'submit_eval'
+  const isEval = isEvalProtocol(game.protocol)
   const seats =
     game.min_players === game.max_players
       ? `${game.min_players} 人`
@@ -160,13 +169,13 @@ export function GamesPage() {
   }, [reloadKey])
 
   const counts = useMemo(() => {
-    const play = games.filter((g) => g.protocol !== 'submit_eval').length
+    const play = games.filter((g) => g.protocol === 'interactive').length
     return { play, eval: games.length - play }
   }, [games])
 
   /** 只显示当前 kind 下确实有游戏的分类，别给空分类留按钮。 */
   const categories = useMemo(() => {
-    const pool = kind === 'all' ? games : games.filter((g) => g.protocol === kind)
+    const pool = games.filter((g) => matchesKind(g, kind))
     const present = new Set(pool.map((g) => g.frontend?.category ?? 'other'))
     return CATEGORY_ORDER.filter((c) => present.has(c))
   }, [games, kind])
@@ -174,7 +183,7 @@ export function GamesPage() {
   const visible = useMemo(() => {
     return games.filter(
       (g) =>
-        (kind === 'all' || g.protocol === kind) &&
+        matchesKind(g, kind) &&
         (category === 'all' || (g.frontend?.category ?? 'other') === category),
     )
   }, [games, kind, category])

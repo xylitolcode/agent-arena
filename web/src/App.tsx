@@ -1,30 +1,36 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { Activity, Clapperboard, Gamepad2, LayoutGrid, Swords, TerminalSquare, Trophy, Users } from 'lucide-react'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Activity, BarChart3, Clapperboard, Gamepad2, LayoutGrid, ScrollText, TerminalSquare, Trophy, Users } from 'lucide-react'
 import { getApi } from '@/lib/api'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { GameLeaderboardPage } from './pages/GameLeaderboardPage'
 import { GamesPage } from './pages/GamesPage'
 import { GameDetailPage } from './pages/GameDetailPage'
 import { ChallengersPage } from './pages/ChallengersPage'
-import { ChallengePage } from './pages/ChallengePage'
 import { EvalPage } from './pages/EvalPage'
 import { LobbyPage } from './pages/LobbyPage'
 import { LivePage } from './pages/LivePage'
 import { ReplayPage } from './pages/ReplayPage'
+import { AnalyticsPage } from './pages/AnalyticsPage'
 
 const navItems = [
   { to: '/leaderboard', label: '榜单', icon: Trophy },
+  { to: '/analytics', label: '分析', icon: BarChart3 },
   { to: '/games', label: '游戏库', icon: Gamepad2 },
+  { to: '/exam', label: '试卷', icon: ScrollText },
   { to: '/eval', label: '评测', icon: TerminalSquare },
-  { to: '/challengers', label: '挑战者', icon: Users },
-  { to: '/challenge', label: '挑战', icon: Swords },
+  { to: '/challengers', label: '选手', icon: Users },
   { to: '/lobby', label: '对局大厅', icon: LayoutGrid },
   { to: '/live', label: '观战', icon: Activity },
   { to: '/replay', label: '回放', icon: Clapperboard },
 ]
 
 const api = getApi()
+
+function ChallengeRedirect() {
+  const loc = useLocation()
+  return <Navigate to={`/lobby${loc.search}`} replace />
+}
 
 export default function App() {
   const [apiStatus, setApiStatus] = useState('连接中…')
@@ -47,7 +53,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-card/40 p-4">
+      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col overflow-y-auto border-r border-border bg-card/40 p-4">
         <div className="mb-6 flex items-center gap-2 px-2">
           <span className="grid size-8 place-items-center rounded-md bg-primary font-mono text-sm font-bold text-primary-foreground">
             AA
@@ -77,16 +83,19 @@ export default function App() {
           <p>{apiStatus}</p>
         </div>
       </aside>
-      <main className="flex-1">
+      <main className="min-w-0 flex-1">
         <Routes>
           <Route path="/" element={<Navigate to="/leaderboard" replace />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
           <Route path="/leaderboard/:slug" element={<GameLeaderboardPage />} />
           <Route path="/games" element={<GamesPage />} />
           <Route path="/games/:slug" element={<GameDetailPage />} />
           <Route path="/eval" element={<EvalPage />} />
+          <Route path="/exam" element={<EvalPage scope="exam" />} />
           <Route path="/challengers" element={<ChallengersPage />} />
-          <Route path="/challenge" element={<ChallengePage />} />
+          {/* 旧的「挑战」入口已并入对局大厅，保留重定向带上 ?game= */}
+          <Route path="/challenge" element={<ChallengeRedirect />} />
           <Route path="/lobby" element={<LobbyPage />} />
           <Route path="/live" element={<LivePage />} />
           <Route path="/replay" element={<ReplayPage />} />

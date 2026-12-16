@@ -14,10 +14,17 @@ import {
 } from '@/games/sandbox'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
-import type { ChatMessage, LiveRoom, LiveSeatInfo, LiveStateFrame, LivePlayerState } from '@/lib/api/types'
+import type {
+  ChatMessage,
+  LiveRoom,
+  LiveSeatInfo,
+  LiveStateFrame,
+  LivePlayerState,
+  Opponent,
+} from '@/lib/api/types'
 import { connectLiveResilient, type LiveConn, type LiveConnState } from '@/lib/api/live'
 import { getGuestId } from '@/lib/guest'
-import { friendlyBotName, seatName, translateEvent } from '@/lib/labels'
+import { DIFFICULTY_LABEL, friendlyBotName, seatName, translateEvent } from '@/lib/labels'
 
 // 队伍配色（2v2/3v3 通用）；自由混战按下标轮转
 const TEAM_COLORS = ['#38bdf8', '#fb7185', '#a78bfa', '#34d399', '#f59e0b', '#22d3ee']
@@ -25,7 +32,6 @@ const SEAT_COLORS = ['#60a5fa', '#f472b6', '#a78bfa', '#34d399', '#f59e0b', '#22
 
 type Status = 'connecting' | 'running' | 'ended' | 'error'
 type MyTurn = { legal: string[]; tick: number }
-type Seats = { a: string; b: string }
 
 export function LivePage() {
   const [searchParams] = useSearchParams()
@@ -38,7 +44,9 @@ export function LivePage() {
   const { descriptor, error: descError } = useGameViewDescriptor(slug)
   const defaultSlug = useDefaultGameSlug(gameParam || null)
 
-  const [seats, setSeats] = useState<Seats | null>(null)
+  const [spawnOpponents, setSpawnOpponents] = useState<Opponent[]>([])
+  // 开一局 bot 互打：每个座位单独选内置档位（空 = 还没解析出对手）
+  const [spawnPicks, setSpawnPicks] = useState<string[]>([])
   // 原始帧（state / your_turn / end 同形）：用 useMemo 归一到 ViewFrame，避免依赖 descriptor 时机
   const [raw, setRaw] = useState<LiveStateFrame | null>(null)
   const [players, setPlayers] = useState<LivePlayerState[]>([])
@@ -54,6 +62,7 @@ export function LivePage() {
     winner?: string | null
   } | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(sessionParam)
+  const [bigBoard, setBigBoard] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // 浏览态：没带 ?session 时先看「正在进行的对局」列表，不自动开新局。
   // spawn=true 才走原来的「自己开一局 bot 互打」，避免一进页面就凭空开一局。
@@ -73,6 +82,21 @@ export function LivePage() {
   const [chatLog, setChatLog] = useState<ChatMessage[]>([])
   const connRef = useRef<LiveConn | null>(null)
   const runIdRef = useRef(0)
+
+  // 牌桌大屏：Esc 退出，打开时锁住页面滚动（否则背景还在滚）
+  useEffect(() => {
+    if (!bigBoard) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBigBoard(false)
+    }
+    window.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [bigBoard])
 
   const stopConn = useCallback(() => {
     connRef.current?.close()
@@ -263,30 +287,33 @@ export function LivePage() {
     setSlug(defaultSlug)
   }, [sessionParam, spawn, slug, defaultSlug])
 
-  // 创建模式：换游戏时从 /api/opponents 解析座位（默认档 vs 另一档）。
+  // 创建模式：换游戏时从 /api/opponents 解析座位上可选的档位（默认档 vs 另一档），之后逐座可改
   useEffect(() => {
     if (sessionParam || !spawn || !slug) return
     let alive = true
-    setSeats(null)
+    setSpawnOpponents([])
+    setSpawnPicks([])
     getApi()
       .listOpponents(slug)
       .then((list) => {
         if (!alive || list.length === 0) return
+        setSpawnOpponents(list)
         const first = list.find((o) => o.is_default) ?? list[0]
         const second = list.find((o) => o.name !== first.name) ?? first
-        setSeats({ a: first.name, b: second.name })
+        const n = Math.max(2, Math.min(9, descriptor?.maxPlayers ?? descriptor?.minPlayers ?? 2))
+        setSpawnPicks(Array.from({ length: n }, (_, i) => (i === 0 ? first.name : second.name)))
       })
       .catch(() => {
-        /* 解析失败保持 null，页面提示等待玩家 */
+        /* 解析失败保持空，页面提示等待玩家 */
       })
     return () => {
       alive = false
     }
-  }, [slug, sessionParam])
+  }, [slug, sessionParam, spawn, descriptor])
 
   // 创建模式：描述与座位就绪后开一局新的再连上。
   const start = useCallback(() => {
-    if (!descriptor || !seats) return
+    if (!descriptor || spawnPicks.length === 0) return
     // 能不能画只问适配器：声明了沙盘，或 board 命中平台 fallback 表（新游戏的 board 名可以是任意值）
     if (!hasGameRenderer(descriptor)) {
       setStatus('error')
@@ -303,9 +330,10 @@ export function LivePage() {
     const teams = descriptor.teams
     const teamOf = (i: number) =>
       teams && teams.size > 0 ? Math.min(teams.count - 1, Math.floor(i / teams.size)) : undefined
+    const botOf = (i: number) => spawnPicks[i] || spawnPicks[0]
     const table: Array<string | { name: string; team?: number }> = Array.from(
       { length: nSeats },
-      (_, i) => (teams ? { name: seats.a, team: teamOf(i) } : seats.a),
+      (_, i) => (teams ? { name: botOf(i), team: teamOf(i) } : botOf(i)),
     )
     if (playMode) table[0] = teams ? { name: 'human', team: teamOf(0) } : 'human'
 
@@ -313,8 +341,8 @@ export function LivePage() {
       .createLiveSession({
         game_slug: slug,
         seats: nSeats > 2 || playMode || teams ? table : undefined,
-        seat_a: seats.a,
-        seat_b: seats.b,
+        seat_a: botOf(0),
+        seat_b: botOf(1),
         tick_rate_ms: playMode ? 120 : 200,
         visibility: 'public',
       })
@@ -330,18 +358,18 @@ export function LivePage() {
         setStatus('error')
         setError(e instanceof Error ? e.message : String(e))
       })
-  }, [descriptor, seats, slug, playMode, attach, resetBoardState])
+  }, [descriptor, spawnPicks, slug, playMode, attach, resetBoardState])
 
   useEffect(() => {
     if (sessionParam) return
     if (!spawn) return
-    if (!descriptor || !seats) return
+    if (!descriptor || spawnPicks.length === 0) return
     start()
     return () => {
       runIdRef.current += 1
       stopConn()
     }
-  }, [sessionParam, spawn, descriptor, seats, start, stopConn])
+  }, [sessionParam, spawn, descriptor, spawnPicks, start, stopConn])
 
   // 沙盘 adapt（可选顶层导出）：优先用沙盘自带 raw→ViewFrame 归一；无 adapt/失败则由页面占位兜底（P4 已删 board.frameFrom* 副本）。
   const [gameAdapt, setGameAdapt] = useState<GameAdapt | null>(null)
@@ -531,17 +559,24 @@ export function LivePage() {
   }
 
   return (
-    <section className="mx-auto flex max-w-6xl flex-col gap-4 p-6 sm:p-8">
+    <section className="flex w-full max-w-none flex-col gap-3 px-4 py-4 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">观战</h1>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-xl font-semibold tracking-tight">观战</h1>
           <p className="text-sm text-muted-foreground">
-            实时对局 · {descriptor?.name ?? '加载中'}
+            {descriptor?.name ?? '加载中'}
             {watchMode && sessionId ? ` · 房间 ${sessionId}` : ''}
           </p>
+          <span className={`text-sm ${statusColor}`}>● {statusText}</span>
         </div>
         <div className="flex items-center gap-3">
-          <span className={`text-sm ${statusColor}`}>● {statusText}</span>
+          <button
+            type="button"
+            onClick={() => setBigBoard((v) => !v)}
+            className="rounded-md border border-border px-3 py-1 text-sm hover:bg-accent"
+          >
+            {bigBoard ? '退出大屏' : '牌桌大屏'}
+          </button>
           {!watchMode && (
             <>
               <button
@@ -595,17 +630,93 @@ export function LivePage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px] 2xl:grid-cols-[minmax(0,1fr)_280px_340px]">
-        <div className="h-[560px] min-w-0">
-          {descriptor ? (
-            <GameView descriptor={descriptor} frame={frame} seatNames={seatNames} />
-          ) : (
-            <div className="grid h-full place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
-              加载游戏…
-            </div>
-          )}
+      {spawn && spawnOpponents.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border/60 bg-card/40 px-3 py-2 text-xs">
+          <span className="text-muted-foreground">内置对手（换人即重开一局）</span>
+          {Array.from({ length: Math.max(2, Math.min(9, descriptor?.maxPlayers ?? descriptor?.minPlayers ?? 2)) }, (_, i) => {
+            if (playMode && i === 0) {
+              return (
+                <span key={i} className="flex items-center gap-1.5">
+                  <span className="text-muted-foreground">{i + 1} 号座</span>
+                  <span className="font-medium">我 / 网页玩家</span>
+                </span>
+              )
+            }
+            const picked = spawnPicks[i] || spawnPicks[0] || ''
+            const info = spawnOpponents.find((o) => o.name === picked)
+            return (
+              <label key={i} className="flex items-center gap-1.5">
+                <span className="text-muted-foreground">{i + 1} 号座</span>
+                <select
+                  value={picked}
+                  title={info?.desc || ''}
+                  onChange={(e) =>
+                    setSpawnPicks((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))
+                  }
+                  className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+                >
+                  {spawnOpponents.map((o) => (
+                    <option key={o.name} value={o.name}>
+                      {o.label || friendlyBotName(o.name)}
+                      {o.difficulty ? ` · ${DIFFICULTY_LABEL[o.difficulty] ?? o.difficulty}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          })}
         </div>
-        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-4">
+      )}
+
+      <div className="grid min-h-0 gap-3 lg:grid-cols-[minmax(0,1fr)_264px] 2xl:grid-cols-[minmax(0,1fr)_264px_320px]">
+        <div
+          className={
+            bigBoard
+              ? 'fixed inset-0 z-50 flex items-center justify-center bg-[#05090c] p-2'
+              : 'flex h-[min(72vh,660px)] min-h-[420px] min-w-0 flex-col lg:h-[calc(100dvh-118px)] lg:min-h-[540px]'
+          }
+        >
+          <div
+            className={bigBoard ? 'flex min-h-0 flex-col' : 'flex min-h-0 flex-1 flex-col'}
+            style={
+              bigBoard
+                ? {
+                    // 牌桌别拉成一条宽扁带子：最宽按高度的 1.35 倍收住，四周留边居中
+                    height: 'calc(100dvh - 16px)',
+                    width: 'min(calc(100vw - 16px), calc((100dvh - 16px) * 1.35))',
+                  }
+                : undefined
+            }
+          >
+            {bigBoard && (
+              <div className="flex items-center justify-between gap-3 px-1 pb-1.5 text-xs text-muted-foreground">
+                <span className="flex items-center gap-2">
+                  <span className={statusColor}>● {statusText}</span>
+                  <span>
+                    {descriptor?.name ?? ''} · 第 {raw?.tick ?? 0} 拍
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBigBoard(false)}
+                  className="rounded-md border border-border px-2.5 py-1 hover:bg-accent"
+                >
+                  退出大屏（Esc）
+                </button>
+              </div>
+            )}
+            <div className="min-h-0 flex-1">
+              {descriptor ? (
+                <GameView descriptor={descriptor} frame={frame} seatNames={seatNames} />
+              ) : (
+                <div className="grid h-full place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
+                  加载游戏…
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-3 lg:h-[calc(100dvh-118px)] lg:overflow-auto">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">回合</span>
             <span className="font-medium">{raw?.tick ?? 0}</span>
@@ -746,7 +857,7 @@ export function LivePage() {
           </p>
         </div>
         {sessionId && (
-          <div className="lg:col-span-2 2xl:col-span-1">
+          <div className="h-[420px] lg:col-span-2 lg:h-[380px] 2xl:col-span-1 2xl:h-[calc(100dvh-118px)]">
             <ChatPanel
               sessionId={sessionId}
               myOwner={myOwner}

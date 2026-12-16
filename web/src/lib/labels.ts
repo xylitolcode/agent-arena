@@ -56,9 +56,41 @@ export function gameKindLabel(kind: string | null | undefined): string {
       return '对战'
     case 'submit_eval':
       return '评测'
+    case 'exam':
+      return '试卷'
     default:
       return kind ?? '—'
   }
+}
+
+/** 走「提交制品 → 沙箱判卷 → 榜单」这条链的协议：submit_eval 与 exam（试卷型）。 */
+const EVAL_PROTOCOLS = ['submit_eval', 'exam'] as const
+
+export function isEvalProtocol(kind: string | null | undefined): boolean {
+  return !!kind && (EVAL_PROTOCOLS as readonly string[]).includes(kind)
+}
+
+/** 试卷型：不给试跑，只能一次交卷。 */
+export function isExamProtocol(kind: string | null | undefined): boolean {
+  return kind === 'exam'
+}
+
+/** 毫秒 → 人话时长：<1s 给毫秒，<1min 给秒，再往上给「3分12秒」。 */
+export function fmtDuration(ms: number | null | undefined): string {
+  if (!ms || ms <= 0) return '—'
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  const total = Math.round(ms / 1000)
+  if (total < 60) return `${total}秒`
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return s === 0 ? `${m}分` : `${m}分${s}秒`
+}
+
+/** 榜单用的粗口径时长，分钟级：17s → 1分内，192s → 3分。 */
+export function fmtMinutes(ms: number | null | undefined): string {
+  if (!ms || ms <= 0) return '—'
+  const m = Math.floor(ms / 60000)
+  return m < 1 ? '1分内' : `${m}分`
 }
 
 /** manifest frontend.category → 人话。未知值原样返回，加新分类不必改这里。 */

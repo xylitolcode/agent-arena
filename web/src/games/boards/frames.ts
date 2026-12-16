@@ -1,5 +1,5 @@
 /**
- * 游戏专属的可视帧结构（牌桌 / 斗地主 / 推塔）。
+ * 游戏专属的可视帧结构（牌桌 / 斗地主）。
  *
  * 这些是「游戏知识」，住在渲染层（games/boards），由对应渲染器解释。
  * 平台层的 ViewFrame 只把它们的实例塞进 opaque 的 extra，不 import、不解读。
@@ -62,35 +62,4 @@ export interface DdzFrame {
   hands: Record<number, string[]>
   /** 当前视角座位 */
   you: number
-}
-
-/** 推塔类（board=lane）的一个英雄。 */
-export interface MobaHeroView {
-  seat: number
-  team: number
-  pos: number
-  hp: number
-  maxHp: number
-  alive: boolean
-  respawnIn: number
-  damage: number
-}
-
-/** 推塔类（board=lane）的一座建筑：塔或基地。 */
-export interface MobaStructureView {
-  team: number
-  kind: 'tower' | 'base'
-  pos: number
-  hp: number
-  maxHp: number
-}
-
-export interface MobaFrame {
-  length: number
-  tick: number
-  maxTicks: number
-  heroes: MobaHeroView[]
-  structures: MobaStructureView[]
-  /** 获胜队伍 0/1，未终局为 null */
-  winnerTeam: number | null
 }

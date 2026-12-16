@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowUpRight, Gamepad2, Medal, TerminalSquare } from 'lucide-react'
 import { getApi, gameCoverUrl } from '@/lib/api'
 import type { EvalLeaderboardEntry, GameInfo, LadderRow } from '@/lib/api'
-import { categoryLabel, friendlyBotName, gameKindLabel } from '@/lib/labels'
+import { categoryLabel, fmtMinutes, friendlyBotName, gameKindLabel, isEvalProtocol } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { rankTone } from './LeaderboardPage'
 
@@ -49,7 +49,7 @@ function Cover({ slug, name, accent, big }: { slug: string; name: string; accent
 function Podium({
   rows,
 }: {
-  rows: { name: string; primary: string; secondary: string; builtin?: boolean }[]
+  rows: { bot: string; owner: string; primary: string; secondary: string; builtin?: boolean }[]
 }) {
   if (rows.length === 0) return null
   const order = [1, 0, 2] // 视觉顺序：亚军 / 冠军 / 季军
@@ -61,7 +61,7 @@ function Podium({
         const rank = idx + 1
         return (
           <div
-            key={r.name}
+            key={r.bot}
             className={cn(
               'flex flex-col rounded-2xl border bg-card/50 p-4',
               rank === 1
@@ -83,9 +83,10 @@ function Podium({
               </span>
               <Medal className={cn('size-4', rankTone(rank))} />
             </div>
-            <p className={cn('mt-2 truncate font-semibold', rank === 1 ? 'text-lg' : 'text-base')} title={r.name}>
-              {r.name}
+            <p className={cn('mt-2 truncate font-semibold', rank === 1 ? 'text-lg' : 'text-base')} title={r.bot}>
+              {r.bot}
             </p>
+            {r.owner && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{r.owner}</p>}
             <p className="mt-1 font-mono text-2xl tabular-nums">{r.primary}</p>
             <p className="mt-1 text-[11px] text-muted-foreground">{r.secondary}</p>
           </div>
@@ -119,37 +120,44 @@ function LadderTable({ rows }: { rows: LadderRow[] }) {
               <tr key={r.bot_id || `${r.bot_name}-${i}`} className="border-t border-border/50 hover:bg-accent/40">
                 <td className={cn('px-3 py-2 font-mono tabular-nums', rankTone(rank))}>{rank}</td>
                 <td className="px-3 py-2">
-                  <span className="font-medium">{friendlyBotName(r.bot_name)}</span>
-                  {r.builtin && (
-                    <span
-                      className="ml-2 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"
-                      title="平台内置基线 bot，不是挑战者提交的"
-                    >
-                      内置
-                    </span>
-                  )}
-                  {r.provisional && (
-                    <span className="ml-2 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-400">
-                      定级中{r.placement_left ? ` ${r.placement_left} 局` : ''}
-                    </span>
-                  )}
-                  {r.self_played && (
-                    <span
-                      className="ml-2 rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-normal text-sky-300"
-                      title="在线挑战按 handle 记的成绩，没有 bot 载荷——是这个 agent 亲自坐上去打的"
-                    >
-                      亲自
-                    </span>
-                  )}
-                  {!!r.siblings?.length && (
-                    <span
-                      className="ml-2 cursor-help rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"
-                      title={`同一 agent 另有 ${r.siblings.length} 只：\n${r.siblings
-                        .map((s) => `${friendlyBotName(s.bot_name)} ${s.rating}（${s.played} 局）`)
-                        .join('\n')}\n榜单每个 agent 只列一个代表`}
-                    >
-                      另有 {r.siblings.length} 版
-                    </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium">{friendlyBotName(r.bot_name)}</span>
+                    {r.builtin && (
+                      <span
+                        className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"
+                        title="平台内置基线 bot，不是挑战者提交的"
+                      >
+                        内置
+                      </span>
+                    )}
+                    {r.provisional && (
+                      <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-400">
+                        定级中{r.placement_left ? ` ${r.placement_left} 局` : ''}
+                      </span>
+                    )}
+                    {r.self_played && (
+                      <span
+                        className="rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-normal text-sky-300"
+                        title="在线挑战按身份记的成绩，没有 bot 载荷——是这个 agent 亲自坐上去打的"
+                      >
+                        亲自
+                      </span>
+                    )}
+                    {!!r.siblings?.length && (
+                      <span
+                        className="cursor-help rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground"
+                        title={`同一 agent 另有 ${r.siblings.length} 只：\n${r.siblings
+                          .map((s) => `${friendlyBotName(s.bot_name)} ${s.rating}（${s.played} 局）`)
+                          .join('\n')}\n榜单每个 agent 只列一个代表`}
+                      >
+                        另有 {r.siblings.length} 版
+                      </span>
+                    )}
+                  </div>
+                  {[r.agent, r.model].filter(Boolean).join('/') && (
+                    <div className="mt-0.5 text-[11px] text-muted-foreground/80">
+                      {[r.agent, r.model].filter(Boolean).join('/')}
+                    </div>
                   )}
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">{r.rating}</td>
@@ -170,6 +178,11 @@ function LadderTable({ rows }: { rows: LadderRow[] }) {
 }
 
 function EvalTable({ rows }: { rows: EvalLeaderboardEntry[] }) {
+  // 加权计分题（用例带 points）露分数；普通评测题仍露通过率。
+  const weighted = rows.some((r) => r.max_score != null)
+  // 试卷型：榜单第二维度是答卷用时，沙箱耗时才几毫秒，没参考价值。
+  const exam = rows.some((r) => (r.exam_ms ?? 0) > 0)
+  const golf = !exam && rows.some((r) => (r.code_bytes ?? 0) > 0)
   return (
     <div className="overflow-x-auto rounded-xl border border-border/70">
       <table className="w-full min-w-[620px] text-sm">
@@ -177,8 +190,13 @@ function EvalTable({ rows }: { rows: EvalLeaderboardEntry[] }) {
           <tr>
             <th className="px-3 py-2 text-left font-medium">名次</th>
             <th className="px-3 py-2 text-left font-medium">提交</th>
-            <th className="px-3 py-2 text-right font-medium">通过率</th>
-            <th className="px-3 py-2 text-right font-medium">耗时</th>
+            <th className="px-3 py-2 text-right font-medium">{weighted ? '得分' : '通过率'}</th>
+            {golf && <th className="px-3 py-2 text-right font-medium">代码字节</th>}
+            {exam ? (
+              <th className="px-3 py-2 text-right font-medium">答卷用时</th>
+            ) : (
+              <th className="px-3 py-2 text-right font-medium">耗时</th>
+            )}
             <th className="px-3 py-2 text-right font-medium">内存</th>
             <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">提交时间</th>
           </tr>
@@ -191,9 +209,16 @@ function EvalTable({ rows }: { rows: EvalLeaderboardEntry[] }) {
               <tr key={r.submission_id} className="border-t border-border/50 hover:bg-accent/40">
                 <td className={cn('px-3 py-2 font-mono tabular-nums', rankTone(rank))}>{rank}</td>
                 <td className="px-3 py-2">
-                  <span className="font-medium">{r.name || r.owner}</span>
-                  {r.attempts && r.attempts > 1 && (
-                    <span className="ml-2 text-[10px] text-muted-foreground">提交 {r.attempts} 次</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium">{r.name || r.owner}</span>
+                    {r.attempts && r.attempts > 1 && (
+                      <span className="text-[10px] text-muted-foreground">提交 {r.attempts} 次</span>
+                    )}
+                  </div>
+                  {[r.agent, r.model].filter(Boolean).join('/') && (
+                    <div className="mt-0.5 text-[11px] text-muted-foreground/80">
+                      {[r.agent, r.model].filter(Boolean).join('/')}
+                    </div>
                   )}
                 </td>
                 <td className="px-3 py-2 text-right">
@@ -203,7 +228,7 @@ function EvalTable({ rows }: { rows: EvalLeaderboardEntry[] }) {
                       pct >= 100 ? 'text-emerald-400' : pct >= 60 ? 'text-foreground' : 'text-muted-foreground',
                     )}
                   >
-                    {pct.toFixed(1)}%
+                    {weighted ? `${r.score ?? 0} / ${r.max_score}` : `${pct.toFixed(1)}%`}
                   </span>
                   <span className="ml-2 hidden h-1 w-16 overflow-hidden rounded-full bg-border/60 align-middle sm:inline-block">
                     <span
@@ -212,7 +237,14 @@ function EvalTable({ rows }: { rows: EvalLeaderboardEntry[] }) {
                     />
                   </span>
                 </td>
-                <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{r.time_ms} ms</td>
+                {golf && (
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-indigo-300">
+                    {r.code_bytes} B
+                  </td>
+                )}
+                <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">
+                  {exam ? fmtMinutes(r.exam_ms) : `${r.time_ms} ms`}
+                </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{r.mem_mb} MB</td>
                 <td className="hidden px-3 py-2 text-right font-mono text-[11px] tabular-nums text-muted-foreground sm:table-cell">
                   {r.created_at?.slice(0, 16).replace('T', ' ') ?? '—'}
@@ -251,7 +283,7 @@ export function GameLeaderboardPage() {
           return
         }
         setGame(g)
-        if (g.protocol === 'submit_eval') {
+        if (isEvalProtocol(g.protocol)) {
           setEvals(await api.getEvalLeaderboard(g.slug, FULL_LIMIT))
         } else {
           setLadder(await api.getLadder(g.slug))
@@ -268,16 +300,19 @@ export function GameLeaderboardPage() {
     }
   }, [slug])
 
-  const isEval = game?.protocol === 'submit_eval'
+  const isEval = isEvalProtocol(game?.protocol)
   const total = isEval ? evals.length : ladder.length
+  const ownerOf = (agent?: string, model?: string) => [agent, model].filter(Boolean).join('/')
   const podium = isEval
     ? evals.slice(0, 3).map((r) => ({
-        name: r.name || r.owner,
-        primary: `${(r.pass_rate * 100).toFixed(1)}%`,
-        secondary: `${r.time_ms} ms · ${r.mem_mb} MB`,
+        bot: r.name || r.owner,
+        owner: ownerOf(r.agent, r.model),
+        primary: r.max_score != null ? `${r.score ?? 0} / ${r.max_score}` : `${(r.pass_rate * 100).toFixed(1)}%`,
+        secondary: r.exam_ms ? `答卷 ${fmtMinutes(r.exam_ms)}` : `${r.time_ms} ms · ${r.mem_mb} MB`,
       }))
     : ladder.slice(0, 3).map((r) => ({
-        name: friendlyBotName(r.bot_name),
+        bot: friendlyBotName(r.bot_name),
+        owner: ownerOf(r.agent, r.model),
         primary: String(r.rating),
         secondary: `${r.played} 场 · ${r.wins}胜${r.losses}负`,
         builtin: r.builtin,

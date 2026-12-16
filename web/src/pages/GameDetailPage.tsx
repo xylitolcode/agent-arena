@@ -17,8 +17,11 @@ import {
   categoryLabel,
   categoryStyle,
   DIFFICULTY_LABEL,
+  fmtMinutes,
   friendlyBotName,
   gameKindLabel,
+  isEvalProtocol,
+  isExamProtocol,
 } from '@/lib/labels'
 
 /** 详情页一次只展示前 N 名，剩下的跳完整榜。 */
@@ -119,7 +122,10 @@ export function GameDetailPage() {
   }, [slug, reloadKey])
 
   const game = detail?.game ?? null
-  const isEval = game?.protocol === 'submit_eval'
+  const isEval = isEvalProtocol(game?.protocol)
+  const isExam = isExamProtocol(game?.protocol)
+  /** 试卷型走 /exam 菜单，普通评测题走 /eval——同一个页面两种口径。 */
+  const evalPath = `${isExam ? '/exam' : '/eval'}?game=${encodeURIComponent(slug)}`
   const detailReady = !!game
 
   /**
@@ -299,18 +305,18 @@ export function GameDetailPage() {
               <Link
                 to={
                   isEval
-                    ? `/eval?game=${encodeURIComponent(game.slug)}`
+                    ? evalPath
                     : `/challenge?game=${encodeURIComponent(game.slug)}`
                 }
                 className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
               >
-                {isEval ? '去评测 →' : '去挑战 →'}
+                {isEval ? (isExam ? '去答卷 →' : '去评测 →') : '去挑战 →'}
               </Link>
             )}
             <Link
               to={
                 isEval
-                  ? `/eval?game=${encodeURIComponent(game.slug)}`
+                  ? evalPath
                   : `/leaderboard/${encodeURIComponent(game.slug)}`
               }
               className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background/40 px-3.5 py-2 text-sm font-medium hover:bg-accent"
@@ -366,7 +372,7 @@ export function GameDetailPage() {
               <Link
                 to={
                   isEval
-                    ? `/eval?game=${encodeURIComponent(game.slug)}`
+                    ? evalPath
                     : `/leaderboard/${encodeURIComponent(game.slug)}`
                 }
                 className="text-xs text-primary hover:opacity-80"
@@ -409,13 +415,22 @@ export function GameDetailPage() {
                   <RankBadge rank={r.rank} />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{r.name}</span>
+                    {[r.agent, r.model].filter(Boolean).join('/') && (
+                      <span className="truncate text-[11px] text-muted-foreground">
+                        {[r.agent, r.model].filter(Boolean).join('/')}
+                      </span>
+                    )}
                     <span className="font-mono text-[11px] text-muted-foreground">
-                      {r.time_ms} ms · {r.mem_mb} MB
+                      {r.exam_ms
+                        ? `答卷 ${fmtMinutes(r.exam_ms)}`
+                        : `${r.time_ms} ms · ${r.mem_mb} MB`}
                       {r.attempts && r.attempts > 1 ? ` · 提交 ${r.attempts} 次` : ''}
                     </span>
                   </div>
                   <span className="font-mono text-base tabular-nums">
-                    {Math.round(r.pass_rate * 100)}%
+                    {r.max_score != null
+                      ? `${r.score ?? 0}/${r.max_score} 分`
+                      : `${Math.round(r.pass_rate * 100)}%`}
                   </span>
                 </li>
               ))}
@@ -442,6 +457,11 @@ export function GameDetailPage() {
                           </span>
                         )}
                       </span>
+                      {[r.agent, r.model].filter(Boolean).join('/') && (
+                        <span className="truncate text-[11px] text-muted-foreground">
+                          {[r.agent, r.model].filter(Boolean).join('/')}
+                        </span>
+                      )}
                       <span className="font-mono text-[11px] text-muted-foreground">
                         {r.played} 场 · {r.wins}胜 {r.losses}负 {r.draws}和 · {winrate}%
                       </span>
