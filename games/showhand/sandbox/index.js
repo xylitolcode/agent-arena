@@ -37,52 +37,175 @@ const HAND_LABEL = {
 }
 
 const CSS = `
-.sh-root{position:relative;width:100%;min-width:680px;height:100%;min-height:480px;
-  container-type:size;overflow:hidden;border-radius:20px;font-family:system-ui,-apple-system,"PingFang SC",sans-serif;
-  background:radial-gradient(ellipse at 50% 42%,#12201a 0%,#0a120e 70%,#050806 100%);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),inset 0 0 70px rgba(0,0,0,.6)}
-.sh-felt{position:absolute;left:50%;top:46%;width:80%;height:64%;transform:translate(-50%,-50%);
-  border-radius:50%;background:radial-gradient(ellipse at 50% 42%,var(--sh-felt,#274a37) 0%,#173024 62%,#0f2018 100%);
-  box-shadow:inset 0 0 0 7px rgba(6,14,10,.7),inset 0 0 28px rgba(0,0,0,.55),0 12px 34px rgba(0,0,0,.5)}
-.sh-felt::after{content:"";position:absolute;inset:11px;border-radius:50%;border:1px dashed rgba(255,255,255,.07)}
-.sh-center{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;width:42%}
-.sh-street{color:#e3efe0;font-size:clamp(12px,1.5cqw,16px);letter-spacing:.03em;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.sh-pot{margin-top:6px;display:none;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;
-  background:rgba(0,0,0,.34);border:1px solid rgba(255,214,150,.4);color:#ffd696;font-weight:700;font-size:clamp(12px,1.5cqw,16px)}
-.sh-pot .chip{width:12px;height:12px;border-radius:50%;background:radial-gradient(#ffe4a3,#b8860b);box-shadow:0 0 0 2px rgba(0,0,0,.35)}
-.sh-result{margin-top:8px;color:#7ee2a8;font-size:clamp(11px,1.3cqw,14px);min-height:1.2em;font-weight:600}
-.sh-seat{position:absolute;transform:translate(-50%,-50%);text-align:center;width:clamp(160px,26cqw,220px)}
-.sh-plate{background:rgba(8,12,10,.62);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:6px 10px;backdrop-filter:blur(4px)}
-.sh-name{display:block;color:#f1e7da;font-size:clamp(11px,1.2cqw,14px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sh-line{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;color:#c9b6a4;font-size:clamp(10px,1.05cqw,12px);margin-top:3px}
-.sh-stack{color:#ffd696;font-weight:700}
-.sh-badge{display:none;margin-top:4px;font-size:10px;color:#0b0b0b;background:#f4a63c;border-radius:999px;padding:1px 8px;font-weight:700}
-.sh-cards{display:flex;gap:4px;justify-content:center;margin:6px 0}
-.sh-card{width:clamp(26px,3.4cqw,40px);aspect-ratio:5/7;border-radius:6px;background:linear-gradient(#fffdf8,#efe7d7);
-  color:#1a1a1a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;line-height:1;
-  box-shadow:0 2px 5px rgba(0,0,0,.5);border:1px solid rgba(0,0,0,.12)}
-.sh-card .r{font-size:clamp(12px,1.5cqw,18px)}
-.sh-card .s{font-size:clamp(12px,1.6cqw,20px);margin-top:1px}
-.sh-card.red{color:#c0392b}
-.sh-card.back{background:repeating-linear-gradient(45deg,#3c2b52,#3c2b52 5px,#2c1f3d 5px,#2c1f3d 10px);
-  box-shadow:inset 0 0 0 2px rgba(255,255,255,.14),0 2px 5px rgba(0,0,0,.5)}
-.sh-card.self{box-shadow:0 0 0 2px #4f9cff,0 3px 9px rgba(0,0,0,.55)}
-.sh-turn .sh-plate{border-color:#f4a63c;animation:sh-pulse 1.3s ease-in-out infinite}
-.sh-turn .sh-badge{display:inline-block}
-@keyframes sh-pulse{0%,100%{box-shadow:0 0 0 1px #f4a63c,0 0 10px rgba(244,166,60,.3)}50%{box-shadow:0 0 0 2px #f4a63c,0 0 22px rgba(244,166,60,.62)}}
-.sh-fold{opacity:.5}
-.sh-fold .sh-card{filter:grayscale(1) brightness(.85)}
-.sh-win .sh-plate{border-color:#3ddc84;box-shadow:0 0 0 1px #3ddc84,0 0 16px rgba(61,220,132,.5)}
-.sh-win .sh-card{box-shadow:0 0 0 1px #3ddc84,0 3px 10px rgba(61,220,132,.4)}
-.sh-bet{position:absolute;transform:translate(-50%,-50%);padding:2px 9px;border-radius:999px;
-  background:rgba(0,0,0,.5);border:1px solid rgba(255,214,150,.4);color:#ffd696;font-size:clamp(10px,1.1cqw,13px);font-weight:700;white-space:nowrap}
-.sh-btn{position:absolute;width:20px;height:20px;border-radius:50%;background:#f4f4f4;color:#111;font-size:11px;font-weight:800;
-  display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.5)}
-.sh-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9b8877;font-size:14px}
+/* 与德州 / 斗地主同一套牌桌语言：深色绒面 + 细黄铜圈 + 玻璃牌板 + 两段式名字 */
+.sh-root{position:relative;width:100%;height:100%;container-type:size;overflow:hidden;
+  --ring-w:min(84cqw,136cqh);--ring-h:min(88cqh,66cqw);
+  border-radius:1.6cqmin;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:#eef5f0;user-select:none;
+  background:
+    radial-gradient(72% 56% at 50% 6%,rgba(150,190,210,.10),transparent 70%),
+    radial-gradient(90% 80% at 50% 112%,rgba(0,0,0,.65),transparent 62%),
+    linear-gradient(180deg,#091115,#060b0e 62%,#04080a)}
+.sh-root *{min-width:0}
+.sh-surface{position:absolute;left:50%;top:50%;width:var(--ring-w);height:var(--ring-h);transform:translate(-50%,-50%);
+  border-radius:50%/46%;overflow:hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.10),transparent 46%),
+    radial-gradient(90% 85% at 50% 104%,rgba(0,0,0,.58),transparent 62%),
+    linear-gradient(180deg,var(--sh-felt1),var(--sh-felt) 55%,var(--sh-felt3));
+  box-shadow:
+    0 0 0 1.5px rgba(232,197,122,.55),
+    0 0 0 9px #19130e,
+    0 0 0 10px rgba(232,197,122,.22),
+    0 0 0 13px #0a0705,
+    0 34px 70px rgba(0,0,0,.62),
+    inset 0 0 80px rgba(0,0,0,.52),
+    inset 0 -28px 60px rgba(0,0,0,.38)}
+.sh-surface::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background-image:
+    repeating-linear-gradient(48deg,rgba(255,255,255,.018) 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(-48deg,rgba(0,0,0,.035) 0 1px,transparent 1px 4px)}
+.sh-surface::after{content:"";position:absolute;inset:6.5%;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(232,197,122,.15);
+  box-shadow:inset 0 0 44px rgba(0,0,0,.28)}
+.sh-emblem{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;
+  font-size:clamp(12px,3.1cqmin,26px);font-weight:800;letter-spacing:.42em;color:rgba(232,197,122,.075);text-transform:uppercase}
+.sh-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;gap:1.25cqmin;width:66%;pointer-events:none}
+.sh-street{font-size:clamp(9px,1.65cqmin,12px);letter-spacing:.2em;font-weight:700;color:#8fb3a4;white-space:nowrap}
+.sh-street:empty{display:none}
+.sh-pot{display:inline-flex;align-items:center;gap:.65cqmin;padding:.42cqmin 1.3cqmin;border-radius:99px;
+  white-space:nowrap;font-size:clamp(10px,1.95cqmin,13px);font-weight:750;color:var(--cream,#f2e0b4);
+  font-variant-numeric:tabular-nums;background:rgba(8,15,13,.82);border:1px solid rgba(232,197,122,.36);
+  box-shadow:0 8px 20px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.06)}
+.sh-pot::before{content:"";width:1.25cqmin;height:1.25cqmin;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffe8a3,#d9b25a 55%,#8a6a24);
+  box-shadow:inset 0 0 0 .2cqmin rgba(255,255,255,.42)}
+.sh-pot:empty{display:none}
+.sh-result{display:inline-flex;align-items:center;gap:.55cqmin;white-space:nowrap;max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;padding:.45cqmin 1.5cqmin;border-radius:99px;
+  font-size:clamp(10px,1.95cqmin,13px);font-weight:700;color:#c9f5dc;
+  background:rgba(7,16,13,.94);
+  border:1px solid rgba(110,231,168,.55);box-shadow:0 8px 20px rgba(0,0,0,.35),0 0 22px rgba(110,231,168,.16)}
+.sh-result:empty{display:none}
+
+.sh-seats{position:absolute;left:50%;top:50%;width:var(--ring-w);height:var(--ring-h);transform:translate(-50%,-50%)}
+.sh-seat{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;
+  gap:1.5cqmin;width:max-content;max-width:min(34cqmin,270px);transition:opacity .25s ease,filter .25s ease}
+.sh-plate-wrap{position:relative;max-width:100%}
+.sh-plate{display:flex;align-items:center;gap:.95cqmin;max-width:100%;
+  padding:.65cqmin 1.35cqmin .65cqmin .65cqmin;border-radius:2.4cqmin;
+  background:linear-gradient(180deg,rgba(15,25,23,.93),rgba(7,13,12,.95));
+  border:1px solid rgba(232,197,122,.22);
+  box-shadow:0 10px 24px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.06)}
+.sh-av{flex:0 0 auto;width:clamp(24px,5.2cqmin,44px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;
+  font-size:clamp(11px,2.3cqmin,18px);font-weight:800;letter-spacing:-.03em;line-height:1;color:#07120e;
+  background:radial-gradient(circle at 32% 26%,hsl(var(--h,160) 72% 78%),hsl(var(--h,160) 58% 52%) 58%,hsl(var(--h,160) 52% 36%));
+  box-shadow:0 0 0 1px rgba(255,255,255,.26),0 4px 12px rgba(0,0,0,.35)}
+.sh-av.sh-av-2{font-size:clamp(9.5px,1.85cqmin,14px);letter-spacing:-.05em}
+.sh-pinfo{display:flex;flex-direction:column;gap:.22cqmin;min-width:0;flex:1 1 auto;align-items:flex-start}
+.sh-name{display:flex;align-items:baseline;gap:.45cqmin;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;
+  font-size:clamp(11px,2.3cqmin,15px);line-height:1.18;font-weight:700;color:#f5f1e6}
+.sh-nm{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sh-model{flex:0 2 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.76em;font-weight:500;color:#93aca0}
+.sh-you{flex:0 0 auto;font-size:.7em;font-weight:700;color:#9cc8ff;background:rgba(110,170,255,.12);
+  border:1px solid rgba(110,170,255,.34);border-radius:99px;padding:.05cqmin .55cqmin}
+.sh-line{display:flex;align-items:center;gap:.5cqmin;max-width:100%;white-space:nowrap;overflow:hidden;
+  font-size:clamp(9px,1.85cqmin,12px);font-weight:600;color:#9bb8a9;font-variant-numeric:tabular-nums;line-height:1.1}
+.sh-stack{color:#dcefe2;font-weight:750}
+.sh-delta{color:#6ee7a8;font-weight:750}
+.sh-made{color:#b7d3c4}
+.sh-badge{display:inline-flex;align-items:center;padding:.16cqmin .65cqmin;border-radius:99px;font-size:.86em;
+  font-weight:700;letter-spacing:.02em}
+.sh-badge.sh-allin{color:#ffc46b;background:rgba(255,170,60,.13);border:1px solid rgba(255,170,60,.42)}
+.sh-badge.sh-fold{color:#8f8579;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.sh-flag{position:absolute;left:50%;top:0;transform:translate(-50%,-58%);white-space:nowrap;pointer-events:none;z-index:2;
+  padding:.2cqmin .85cqmin;border-radius:99px;font-size:clamp(8px,1.5cqmin,10px);font-weight:800;letter-spacing:.05em}
+.sh-flag.sh-turn{background:linear-gradient(180deg,#f4d795,#d9b25a);color:#1b1408;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.sh-flag.sh-win{background:linear-gradient(180deg,#93f0bf,#3fbf7d);color:#06130d;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.sh-btn{position:absolute;right:-.9cqmin;top:-.9cqmin;width:clamp(16px,3cqmin,26px);aspect-ratio:1;border-radius:50%;
+  display:grid;place-items:center;font-size:clamp(7px,1.45cqmin,10px);font-weight:800;color:#3c2c0d;z-index:2;
+  background:linear-gradient(180deg,#fffaea,#edd79c 55%,#c9a94f);
+  box-shadow:0 0 0 1px rgba(255,255,255,.5),0 0 0 2px rgba(216,180,90,.55),0 4px 10px rgba(0,0,0,.5)}
+.sh-seat.sh-turn .sh-plate{border-color:rgba(232,197,122,.85);
+  box-shadow:0 0 0 1px rgba(232,197,122,.32),0 0 28px rgba(232,197,122,.20),0 10px 24px rgba(0,0,0,.5)}
+.sh-seat.sh-turn .sh-av{box-shadow:0 0 0 2px #0b1311,0 0 0 4px rgba(232,197,122,.85),0 0 16px rgba(232,197,122,.4)}
+.sh-seat.sh-win .sh-plate{border-color:rgba(110,231,168,.78);
+  box-shadow:0 0 0 1px rgba(110,231,168,.3),0 0 30px rgba(110,231,168,.2),0 10px 24px rgba(0,0,0,.5)}
+.sh-seat.sh-fold{opacity:.48;filter:saturate(.3)}
+.sh-seat.sh-fold .sh-av{box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.sh-seat.sh-fold .sh-card{filter:grayscale(1) brightness(.85)}
+
+.sh-cards{display:flex;gap:.55cqmin;align-items:flex-end;justify-content:center;
+  filter:drop-shadow(0 6px 12px rgba(0,0,0,.45))}
+.sh-card{position:relative;flex:0 0 auto;overflow:hidden;line-height:1;color:#131c22;
+  width:4.7cqmin;height:6.6cqmin;border-radius:.9cqmin;font-size:clamp(9px,1.8cqmin,13px);
+  background:linear-gradient(168deg,#ffffff 0%,#f6f8f5 58%,#e6eae6 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 0 0 1px rgba(0,0,0,.28),0 3px 8px rgba(0,0,0,.42)}
+.sh-card::after{content:"";position:absolute;inset:1.5px;border-radius:inherit;border:1px solid rgba(0,0,0,.05);pointer-events:none}
+.sh-card .r{position:absolute;left:.36em;top:.34em;font-weight:800;font-size:1.2em;letter-spacing:-.02em}
+.sh-card .s{position:absolute;left:.46em;top:1.52em;font-size:.86em;line-height:1;opacity:.92}
+.sh-card .b{position:absolute;right:.14em;bottom:.06em;font-size:1.9em;line-height:1;opacity:.20}
+.sh-card.red{color:#c9253b}
+.sh-card.self{box-shadow:0 0 0 2px rgba(110,170,255,.75),0 3px 8px rgba(0,0,0,.42)}
+.sh-card.back{color:transparent;
+  background:
+    repeating-linear-gradient(45deg,rgba(170,205,255,.10) 0 2px,transparent 2px 6px),
+    repeating-linear-gradient(-45deg,rgba(170,205,255,.07) 0 2px,transparent 2px 6px),
+    linear-gradient(160deg,#17396b 0%,#0c2144 55%,#0a1a34 100%);
+  box-shadow:inset 0 0 0 1.5px #091222,inset 0 0 0 2.5px rgba(232,197,122,.34),0 0 0 1px rgba(0,0,0,.4),0 3px 8px rgba(0,0,0,.42)}
+.sh-card.back::after{display:none}
+
+.sh-bet{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.5cqmin;white-space:nowrap;
+  padding:.32cqmin 1.05cqmin .32cqmin .78cqmin;border-radius:99px;font-weight:750;font-variant-numeric:tabular-nums;
+  font-size:clamp(9px,1.78cqmin,12px);color:#f3e3bd;background:rgba(8,14,12,.92);border:1px solid rgba(232,197,122,.28);
+  box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05)}
+.sh-bet::before{content:"";width:1.35cqmin;height:1.35cqmin;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ff9a7a,#cf3a4e 58%,#7d1626);
+  box-shadow:inset 0 0 0 .25cqmin rgba(255,255,255,.45),0 0 0 1px rgba(0,0,0,.5)}
+
+.sh-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:1.6cqmin;
+  font-size:clamp(9px,2.3cqmin,13px);color:#a9c9b8;letter-spacing:.1em}
+.sh-wait::before{content:"";width:2cqmin;height:2cqmin;border-radius:50%;
+  border:2px solid rgba(216,180,90,.25);border-top-color:rgba(244,231,195,.9);
+  animation:sh-spin 1.1s linear infinite}
+@keyframes sh-spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.sh-wait::before{animation:none}}
 `
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+}
+
+// 座位身份：agent/model 拆成主名 + 模型副标；头像用可读缩写；配色按名字定，同一个人换桌也不变色。
+// 未解析的 owner_id（p_xxxxxxxx）不直接上屏，用中性座位名兜底。
+const OWNER_ID_RE = /^p_[0-9a-f]{6,}$/i
+
+function seatIdentity(raw, seat) {
+  let full = String(raw == null ? '' : raw).trim()
+  if (!full || OWNER_ID_RE.test(full)) full = '座位 ' + seat
+  const cut = full.indexOf('/')
+  if (cut > 0 && cut < full.length - 1) {
+    return { full, main: full.slice(0, cut), sub: full.slice(cut + 1) }
+  }
+  return { full, main: full, sub: '' }
+}
+
+function avatarText(main) {
+  const s = String(main || '').trim()
+  if (!s) return '?'
+  if (/[\u3400-\u9fff]/.test(s)) return s.slice(0, 2)
+  const words = s.split(/[\s._-]+/).filter(Boolean)
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase()
+  return s.slice(0, 2).toUpperCase()
+}
+
+function nameHue(name, fallback) {
+  if (!name) return fallback
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
+  return (h * 67 + 28) % 360
 }
 
 function cardEl(code, opts) {
@@ -94,7 +217,13 @@ function cardEl(code, opts) {
   const cls = ['sh-card']
   if (RED_SUITS[suit]) cls.push('red')
   if (o.self) cls.push('self')
-  return '<div class="' + cls.join(' ') + '"><span class="r">' + esc(rank) + '</span><span class="s">' + esc(SUIT_CHAR[suit] || suit) + '</span></div>'
+  const glyph = SUIT_CHAR[suit] || suit
+  return (
+    '<div class="' + cls.join(' ') + '">' +
+    '<span class="r">' + esc(rank) + '</span>' +
+    '<span class="s">' + esc(glyph) + '</span>' +
+    '<span class="b">' + esc(glyph) + '</span></div>'
+  )
 }
 
 function backEl() {
@@ -121,15 +250,15 @@ export function create() {
   let names = {}
   let last = null
 
-  // 座位槽位：自己在下方中央，其余在上方排开；>3 退回环形均布。
+  // 座位槽位（百分比相对 .sh-seats，即毡面同框）：自己在下方中央，其余在上方排开。
   function seatSlots(n) {
-    if (n <= 1) return [{ x: 50, y: 80 }]
-    if (n === 2) return [{ x: 50, y: 82 }, { x: 50, y: 18 }]
-    if (n === 3) return [{ x: 50, y: 82 }, { x: 24, y: 20 }, { x: 76, y: 20 }]
+    if (n <= 1) return [{ x: 50, y: 78 }]
+    if (n === 2) return [{ x: 50, y: 78 }, { x: 50, y: 20 }]
+    if (n === 3) return [{ x: 50, y: 78 }, { x: 24, y: 22 }, { x: 76, y: 22 }]
     const out = []
     for (let i = 0; i < n; i++) {
       const a = (90 + (360 / n) * i) * Math.PI / 180
-      out.push({ x: 50 + 38 * Math.cos(a), y: 47 + 34 * Math.sin(a) })
+      out.push({ x: 50 + 34 * Math.cos(a), y: 50 + 34 * Math.sin(a) })
     }
     return out
   }
@@ -179,12 +308,7 @@ export function create() {
     ].filter(Boolean).join(' · ')
 
     const potEl = root.querySelector('.sh-pot')
-    if (stud.pot > 0) {
-      potEl.innerHTML = '<span class="chip"></span>底池 ' + stud.pot
-      potEl.style.display = 'inline-flex'
-    } else {
-      potEl.style.display = 'none'
-    }
+    potEl.textContent = stud.pot > 0 ? '底池 ' + stud.pot : ''
 
     const res = stud.lastResult
     const winners = new Set((res && res.winners) || [])
@@ -202,44 +326,66 @@ export function create() {
     const posBySeat = new Map()
     ordered.forEach((s, idx) => posBySeat.set(s.seat, slots[idx] || { x: 50, y: 50 }))
 
-    root.querySelector('.sh-seats').innerHTML = seats.map((s) => {
+    root.querySelector('.sh-seats').innerHTML = seats.map((s, i) => {
       const p = posBySeat.get(s.seat) || { x: 50, y: 50 }
-      const name = names[s.seat] != null ? names[s.seat] : '座位 ' + s.seat
+      const ident = seatIdentity(names[s.seat], s.seat)
+      const name = ident.full
+      const av = avatarText(ident.main)
       const turn = stud.toAct != null && stud.toAct === s.seat && stud.street < 4
+      const isWin = winners.has(s.seat)
+      const delta = deltaOf(s.seat)
       const cls = ['sh-seat']
       if (turn) cls.push('sh-turn')
       if (s.folded) cls.push('sh-fold')
-      if (winners.has(s.seat)) cls.push('sh-win')
+      if (isWin) cls.push('sh-win')
 
       const cards = buildCards(s, s.self && !godView)
-      const delta = deltaOf(s.seat)
-      const deltaHtml = winners.has(s.seat) && delta > 0 ? '<span style="color:#7ee2a8;font-weight:700">+' + delta + '</span>' : ''
-      const stackHtml = s.folded
-        ? '<span class="sh-stack" style="color:#8a7a6a">弃牌</span>'
-        : '<span class="sh-stack">' + s.stack + '</span>' + (s.allin ? '<span style="color:#f4a63c">梭哈</span>' : '')
-      const madeHtml = s.self && s.made ? '<span>' + esc(handLabel(s.made)) + '</span>' : ''
+      const isSelf = s.self && !godView
+
+      let lineHtml
+      if (s.folded) {
+        lineHtml = '<span class="sh-badge sh-fold">弃牌</span>'
+      } else {
+        lineHtml = '<span class="sh-stack">' + s.stack + '</span>'
+        if (isWin && delta > 0) lineHtml += '<span class="sh-delta">+' + delta + '</span>'
+        if (s.allin) lineHtml += '<span class="sh-badge sh-allin">梭哈</span>'
+        if (s.self && s.made) lineHtml += '<span class="sh-made">' + esc(handLabel(s.made)) + '</span>'
+      }
+
+      const flagHtml = turn
+        ? '<span class="sh-flag sh-turn">行动中</span>'
+        : isWin && delta > 0
+          ? '<span class="sh-flag sh-win">赢 +' + delta + '</span>'
+          : ''
+      const hue = nameHue(ident.main, (i * 67 + 28) % 360)
       const plate =
+        '<div class="sh-plate-wrap">' + flagHtml +
         '<div class="sh-plate">' +
-        '<span class="sh-name">' + esc(name) + (s.self && !godView ? ' <span style="color:#6fb0ff">· 你</span>' : '') + '</span>' +
-        '<span class="sh-line">' + stackHtml + deltaHtml + madeHtml + '</span>' +
-        '<span class="sh-badge">行动中</span>' +
+        '<span class="sh-av' + (av.length > 1 ? ' sh-av-2' : '') + '">' + esc(av) + '</span>' +
+        '<span class="sh-pinfo">' +
+        '<span class="sh-name" title="' + esc(name) + '">' +
+        '<span class="sh-nm">' + esc(ident.main) + '</span>' +
+        (ident.sub ? '<span class="sh-model">' + esc(ident.sub) + '</span>' : '') +
+        (isSelf ? '<span class="sh-you">你</span>' : '') + '</span>' +
+        '<span class="sh-line">' + lineHtml + '</span>' +
+        '</span></div>' +
+        (stud.dealer === s.seat ? '<span class="sh-btn">D</span>' : '') +
         '</div>'
       const cardsBlock = cards ? '<div class="sh-cards">' + cards + '</div>' : ''
       const upper = p.y < 47
-      const inner =
-        '<div style="position:relative;display:inline-block">' +
-        (upper ? plate + cardsBlock : cardsBlock + plate) +
-        (stud.dealer === s.seat ? '<div class="sh-btn" style="right:-8px;top:8px">D</div>' : '') +
-        '</div>'
       const betHtml = s.bet > 0
-        ? '<div class="sh-bet" style="left:' + (p.x + (50 - p.x) * 0.42) + '%;top:' + (p.y + (47 - p.y) * 0.42) + '%">' + s.bet + '</div>'
+        ? '<div class="sh-bet" style="left:' + (p.x + (50 - p.x) * 0.42) + '%;top:' + (p.y + (50 - p.y) * 0.42) + '%">' + s.bet + '</div>'
         : ''
-      return '<div class="' + cls.join(' ') + '" style="left:' + p.x + '%;top:' + p.y + '%">' + inner + '</div>' + betHtml
+      return (
+        '<div class="' + cls.join(' ') + '" style="left:' + p.x + '%;top:' + p.y + '%;--h:' + hue + '">' +
+        (upper ? plate + cardsBlock : cardsBlock + plate) +
+        '</div>' + betHtml
+      )
     }).join('')
 
     const resultEl = root.querySelector('.sh-result')
     if (res && (res.winners || []).length > 0 && (stud.pot || 0) === 0) {
-      const who = res.winners.map((w) => (names[w] != null ? names[w] : '座位 ' + w)).join(' / ')
+      const who = res.winners.map((w) => seatIdentity(names[w], w).full).join(' / ')
       const label = res.label && res.label !== 'fold' ? '（' + handLabel(res.label) + '）' : ''
       const gain = Math.max.apply(null, (res.deltas || [0]).concat([0]))
       resultEl.textContent = who + ' 赢 ' + gain + label
@@ -258,11 +404,19 @@ export function create() {
       const root = document.createElement('div')
       root.className = 'sh-root'
       root.setAttribute('data-sandbox', 'stud')
-      const felt = mix(parseHex(opts.style && opts.style.board, [39, 74, 55]), [0, 0, 0], 0.18)
-      root.style.setProperty('--sh-felt', 'rgb(' + felt.join(',') + ')')
+      const base = parseHex(opts.style && opts.style.board, [18, 58, 54])
+      const felt1 = mix(base, [255, 255, 255], 0.14)
+      const felt3 = mix(base, [0, 0, 0], 0.55)
+      root.style.setProperty('--sh-felt', 'rgb(' + base.join(',') + ')')
+      root.style.setProperty('--sh-felt1', 'rgb(' + felt1.join(',') + ')')
+      root.style.setProperty('--sh-felt3', 'rgb(' + felt3.join(',') + ')')
       root.innerHTML =
-        '<div class="sh-felt"></div>' +
-        '<div class="sh-center"><div class="sh-street"></div><div><span class="sh-pot"></span></div><div class="sh-result"></div></div>' +
+        '<div class="sh-surface"><div class="sh-emblem">Five Card Stud</div></div>' +
+        '<div class="sh-center">' +
+        '<div class="sh-street"></div>' +
+        '<span class="sh-pot"></span>' +
+        '<div class="sh-result"></div>' +
+        '</div>' +
         '<div class="sh-seats"></div>' +
         '<div class="sh-wait">等待牌局开始…</div>'
       host.appendChild(style)

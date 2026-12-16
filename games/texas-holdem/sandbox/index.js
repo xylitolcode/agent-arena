@@ -19,63 +19,153 @@ const POKER_ACTION_LABEL = {
   STAY: '过',
 }
 
+// 牌桌铺满宿主：容器宽高由平台页给，内部一律用 cqmin（容器短边 1%）+ 少量 clamp，
+// 座位牌板有宽度上限、贴边不越出桌沿，名字只在牌板内部省略。
 const CSS = `
-.pk-root{position:relative;width:620px;max-width:100%;aspect-ratio:3/2;container-type:inline-size;
-  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#e9f1ec;user-select:none}
-.pk-felt{position:absolute;inset:4%;border-radius:50%/46%;
-  background:radial-gradient(ellipse at 50% 38%,var(--felt1) 0%,var(--felt2) 52%,var(--felt3) 100%);
-  box-shadow:inset 0 0 0 2px var(--gold-soft),inset 0 0 60px rgba(0,0,0,.55),0 10px 30px rgba(0,0,0,.45)}
-.pk-rail{position:absolute;inset:4%;border-radius:50%/46%;pointer-events:none;
-  box-shadow:inset 0 0 0 10px #2a1a12,inset 0 0 0 12px var(--gold-soft)}
-.pk-center{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);
-  display:flex;flex-direction:column;align-items:center;gap:2.2cqw;width:78%}
-.pk-boardrow{display:flex;gap:1.2cqw;justify-content:center;align-items:flex-end}
-.pk-meta{display:flex;align-items:center;gap:1.6cqw;font-size:clamp(9px,2.3cqw,13px);
-  color:#cfe3d8;letter-spacing:.02em}
-.pk-pot{color:var(--cream);font-weight:600}
-.pk-seat{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;
-  align-items:center;gap:.9cqw;min-width:16cqw}
-.pk-plate{display:flex;flex-direction:column;align-items:center;gap:.2cqw;
-  padding:.9cqw 1.6cqw;border-radius:1.4cqw;background:rgba(4,18,14,.72);
-  border:1px solid var(--gold-soft);white-space:nowrap;max-width:30cqw}
-.pk-name{font-size:clamp(9px,2.4cqw,13px);font-weight:600;letter-spacing:.01em;
-  overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.pk-stack{font-size:clamp(8px,2.1cqw,12px);color:#9fd0b8;font-variant-numeric:tabular-nums}
-.pk-line{display:flex;align-items:baseline;gap:.7cqw;line-height:1}
-.pk-seat.pk-turn .pk-plate{border-color:#f4e7c3;box-shadow:0 0 0 1px rgba(244,231,195,.5),0 0 14px rgba(244,231,195,.28)}
-.pk-seat.pk-fold{opacity:.42}
-.pk-seat.pk-win .pk-plate{border-color:#7ee2a8;box-shadow:0 0 18px rgba(126,226,168,.45)}
-.pk-cards{display:flex;gap:.6cqw;align-items:flex-end}
-.pk-card{position:relative;border-radius:.9cqw;background:linear-gradient(180deg,#fff,#e9ecef);
-  box-shadow:0 1px 3px rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;
-  justify-content:center;line-height:1;color:#15181b}
-.pk-card.pk-back{background:repeating-linear-gradient(45deg,#1b3b6f 0 4px,#24478a 4px 8px);
-  box-shadow:inset 0 0 0 1px rgba(155,192,240,.4),0 1px 3px rgba(0,0,0,.45)}
-.pk-card.pk-board{width:7.4cqw;height:10.4cqw;font-size:3.2cqw}
-.pk-card.pk-seat-card{width:5.6cqw;height:7.9cqw;font-size:2.6cqw}
-.pk-card .pk-r{font-weight:700}
-.pk-card .pk-s{font-size:.86em;margin-top:.06em}
-.pk-card.pk-red{color:#c02942}
-.pk-bet{position:absolute;transform:translate(-50%,-50%);
-  display:flex;align-items:center;gap:.5cqw;padding:.45cqw 1.1cqw;border-radius:99px;
-  background:rgba(4,18,14,.8);border:1px solid rgba(216,180,90,.35);
-  font-size:clamp(8px,2cqw,11px);color:#f4e7c3;font-variant-numeric:tabular-nums}
-.pk-bet::before{content:"";width:1.1cqw;height:1.1cqw;border-radius:50%;
-  background:#d24a58;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
-.pk-btn{position:absolute;transform:translate(50%,50%);width:3.6cqw;height:3.6cqw;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;background:var(--cream);color:#123a2c;
-  font-size:clamp(7px,1.7cqw,10px);font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.5);z-index:2}
-.pk-tag{position:absolute;transform:translate(-50%,-50%);padding:.3cqw 1cqw;border-radius:99px;
-  font-size:clamp(7px,1.8cqw,10px);font-weight:600;white-space:nowrap}
-.pk-tag.pk-allin{background:rgba(244,166,60,.18);color:#f4a63c;border:1px solid rgba(244,166,60,.5)}
-.pk-result{padding:.6cqw 1.8cqw;border-radius:99px;background:rgba(4,18,14,.55);
-  border:1px solid var(--gold-soft);font-size:clamp(8px,2.1cqw,12px);
-  color:var(--cream);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pk-root{position:relative;width:100%;height:100%;container-type:size;overflow:hidden;
+  --ring-w:min(94cqw,146cqh);--ring-h:min(90cqh,72cqw);
+  border-radius:1.6cqmin;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:#eef5f0;user-select:none;
+  background:
+    radial-gradient(72% 56% at 50% 6%,rgba(150,190,210,.10),transparent 70%),
+    radial-gradient(90% 80% at 50% 112%,rgba(0,0,0,.65),transparent 62%),
+    linear-gradient(180deg,#091115,#060b0e 62%,#04080a)}
+.pk-root *{min-width:0}
+/* 桌面：深色绒面 + 细黄铜圈，不要厚木纹抢戏 */
+.pk-surface{position:absolute;left:50%;top:50%;width:var(--ring-w);height:var(--ring-h);transform:translate(-50%,-50%);
+  border-radius:50%/46%;overflow:hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.10),transparent 46%),
+    radial-gradient(90% 85% at 50% 104%,rgba(0,0,0,.58),transparent 62%),
+    linear-gradient(180deg,var(--felt1),var(--felt2) 55%,var(--felt3));
+  box-shadow:
+    0 0 0 1.5px rgba(232,197,122,.55),
+    0 0 0 9px #19130e,
+    0 0 0 10px rgba(232,197,122,.22),
+    0 0 0 13px #0a0705,
+    0 34px 70px rgba(0,0,0,.62),
+    inset 0 0 80px rgba(0,0,0,.52),
+    inset 0 -28px 60px rgba(0,0,0,.38)}
+.pk-surface::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background-image:
+    repeating-linear-gradient(48deg,rgba(255,255,255,.018) 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(-48deg,rgba(0,0,0,.035) 0 1px,transparent 1px 4px)}
+.pk-surface::after{content:"";position:absolute;inset:6.5%;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(232,197,122,.15);
+  box-shadow:inset 0 0 44px rgba(0,0,0,.28)}
+.pk-emblem{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;
+  font-size:clamp(12px,3.1cqmin,26px);font-weight:800;letter-spacing:.42em;color:rgba(232,197,122,.075)}
+/* 座位环与毡面同框同尺寸：座位/下注的百分比坐标都相对这块 */
+.pk-seats{position:absolute;left:50%;top:50%;width:var(--ring-w);height:var(--ring-h);transform:translate(-50%,-50%)}
+/* 中央三层信息：街道 → 公共牌 → 底池 → 结算条 */
+.pk-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;gap:1.25cqmin;width:66%;pointer-events:none}
+.pk-street{font-size:clamp(9px,1.65cqmin,12px);letter-spacing:.2em;font-weight:700;color:#8fb3a4;white-space:nowrap}
+.pk-street:empty{display:none}
+.pk-boardrow{display:flex;gap:.85cqmin;justify-content:center;align-items:flex-end;
+  filter:drop-shadow(0 8px 16px rgba(0,0,0,.5))}
+.pk-boardrow .pk-card:nth-child(1){transform:rotate(-2.4deg) translateY(1px)}
+.pk-boardrow .pk-card:nth-child(2){transform:rotate(-1.1deg)}
+.pk-boardrow .pk-card:nth-child(4){transform:rotate(1.1deg)}
+.pk-boardrow .pk-card:nth-child(5){transform:rotate(2.4deg) translateY(1px)}
+.pk-boardrow:empty{display:none}
+.pk-pot{display:inline-flex;align-items:center;gap:.65cqmin;padding:.42cqmin 1.3cqmin;border-radius:99px;
+  white-space:nowrap;font-size:clamp(10px,1.95cqmin,13px);font-weight:750;color:var(--cream,#f2e0b4);
+  font-variant-numeric:tabular-nums;
+  background:rgba(8,15,13,.82);border:1px solid rgba(232,197,122,.36);
+  box-shadow:0 8px 20px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.06)}
+.pk-pot::before{content:"";width:1.25cqmin;height:1.25cqmin;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffe8a3,#d9b25a 55%,#8a6a24);
+  box-shadow:inset 0 0 0 .2cqmin rgba(255,255,255,.42)}
+.pk-pot:empty{display:none}
+.pk-result{display:inline-flex;align-items:center;gap:.55cqmin;white-space:nowrap;max-width:100%;overflow:hidden;
+  text-overflow:ellipsis;padding:.45cqmin 1.5cqmin;border-radius:99px;
+  font-size:clamp(10px,1.95cqmin,13px);font-weight:700;color:#c9f5dc;
+  background:rgba(7,16,13,.94);
+  border:1px solid rgba(110,231,168,.55);
+  box-shadow:0 8px 20px rgba(0,0,0,.35),0 0 22px rgba(110,231,168,.16);animation:pk-pop .32s ease-out}
 .pk-result:empty{display:none}
-.pk-holeown{position:absolute;left:50%;bottom:-2%;transform:translateX(-50%);
-  display:flex;gap:.8cqw}
-.pk-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  font-size:clamp(9px,2.4cqw,13px);color:#93b6a5}
+@keyframes pk-pop{from{opacity:0;transform:translateY(4px) scale(.96)}}
+
+/* 座位牌板：宽度上限 + 贴边不越界 + 逐级 min-width:0 省略 */
+.pk-seat{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;
+  gap:1.5cqmin;width:max-content;max-width:min(30cqmin,264px);transition:opacity .25s ease,filter .25s ease}
+.pk-plate-wrap{position:relative;max-width:100%}
+.pk-plate{display:flex;align-items:center;gap:.95cqmin;max-width:100%;
+  padding:.65cqmin 1.35cqmin .65cqmin .65cqmin;border-radius:2.4cqmin;
+  background:linear-gradient(180deg,rgba(15,25,23,.93),rgba(7,13,12,.95));
+  border:1px solid rgba(232,197,122,.22);
+  box-shadow:0 10px 24px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.06)}
+.pk-av{flex:0 0 auto;width:clamp(24px,5.2cqmin,44px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;
+  font-size:clamp(11px,2.3cqmin,18px);font-weight:800;letter-spacing:-.03em;line-height:1;color:#07120e;
+  background:radial-gradient(circle at 32% 26%,hsl(var(--h,160) 72% 78%),hsl(var(--h,160) 58% 52%) 58%,hsl(var(--h,160) 52% 36%));
+  box-shadow:0 0 0 1px rgba(255,255,255,.26),0 4px 12px rgba(0,0,0,.35)}
+.pk-av.pk-av-2{font-size:clamp(9.5px,1.85cqmin,14px);letter-spacing:-.05em}
+.pk-pinfo{display:flex;flex-direction:column;gap:.22cqmin;min-width:0;flex:1 1 auto;align-items:flex-start}
+.pk-name{display:flex;align-items:baseline;gap:.45cqmin;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;
+  font-size:clamp(11px,2.3cqmin,15px);line-height:1.18;font-weight:700;color:#f5f1e6}
+.pk-nm{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pk-model{flex:0 2 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.76em;font-weight:500;color:#93aca0}
+.pk-line{display:flex;align-items:center;gap:.5cqmin;max-width:100%;white-space:nowrap;overflow:hidden;
+  font-size:clamp(9px,1.85cqmin,12px);font-weight:600;color:#9bb8a9;font-variant-numeric:tabular-nums;line-height:1.1}
+.pk-stack{color:#dcefe2;font-weight:750}
+.pk-delta{color:#6ee7a8;font-weight:750}
+.pk-badge{display:inline-flex;align-items:center;padding:.16cqmin .65cqmin;border-radius:99px;font-size:.86em;
+  font-weight:700;letter-spacing:.02em}
+.pk-badge.pk-allin{color:#ffc46b;background:rgba(255,170,60,.13);border:1px solid rgba(255,170,60,.42)}
+.pk-badge.pk-fold{color:#8f8579;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.pk-flag{position:absolute;left:50%;top:0;transform:translate(-50%,-58%);white-space:nowrap;pointer-events:none;z-index:2;
+  padding:.2cqmin .85cqmin;border-radius:99px;font-size:clamp(8px,1.5cqmin,10px);font-weight:800;letter-spacing:.05em}
+.pk-flag.pk-turn{background:linear-gradient(180deg,#f4d795,#d9b25a);color:#1b1408;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.pk-flag.pk-win{background:linear-gradient(180deg,#93f0bf,#3fbf7d);color:#06130d;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.pk-btn{position:absolute;right:-.9cqmin;top:-.9cqmin;width:clamp(16px,3cqmin,26px);aspect-ratio:1;border-radius:50%;
+  display:grid;place-items:center;font-size:clamp(7px,1.45cqmin,10px);font-weight:800;color:#3c2c0d;z-index:2;
+  background:linear-gradient(180deg,#fffaea,#edd79c 55%,#c9a94f);
+  box-shadow:0 0 0 1px rgba(255,255,255,.5),0 0 0 2px rgba(216,180,90,.55),0 4px 10px rgba(0,0,0,.5)}
+.pk-seat.pk-turn .pk-plate{border-color:rgba(232,197,122,.85);
+  box-shadow:0 0 0 1px rgba(232,197,122,.32),0 0 28px rgba(232,197,122,.20),0 10px 24px rgba(0,0,0,.5)}
+.pk-seat.pk-turn .pk-av{box-shadow:0 0 0 2px #0b1311,0 0 0 4px rgba(232,197,122,.85),0 0 16px rgba(232,197,122,.4)}
+.pk-seat.pk-win .pk-plate{border-color:rgba(110,231,168,.78);
+  box-shadow:0 0 0 1px rgba(110,231,168,.3),0 0 30px rgba(110,231,168,.2),0 10px 24px rgba(0,0,0,.5)}
+.pk-seat.pk-fold{opacity:.48;filter:saturate(.3)}
+.pk-seat.pk-fold .pk-av{box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+
+/* 牌 */
+.pk-cards{display:flex;gap:.55cqmin;align-items:flex-end;filter:drop-shadow(0 6px 12px rgba(0,0,0,.45))}
+.pk-card{position:relative;flex:0 0 auto;overflow:hidden;line-height:1;color:#131c22;
+  background:linear-gradient(168deg,#ffffff 0%,#f6f8f5 58%,#e6eae6 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 0 0 1px rgba(0,0,0,.28),0 3px 8px rgba(0,0,0,.42)}
+.pk-card::after{content:"";position:absolute;inset:1.5px;border-radius:inherit;border:1px solid rgba(0,0,0,.05);pointer-events:none}
+.pk-card .pk-r{position:absolute;left:.36em;top:.34em;font-weight:800;font-size:1.2em;letter-spacing:-.02em}
+.pk-card .pk-s{position:absolute;left:.46em;top:1.52em;font-size:.86em;line-height:1;opacity:.92}
+.pk-card .pk-b{position:absolute;right:.14em;bottom:.06em;font-size:1.9em;line-height:1;opacity:.20}
+.pk-card.pk-red{color:#c9253b}
+.pk-card.pk-board{width:6.9cqmin;height:9.7cqmin;font-size:2.1cqmin;border-radius:1.05cqmin}
+.pk-card.pk-seat-card{width:4.5cqmin;height:6.35cqmin;border-radius:.9cqmin;font-size:clamp(9px,1.72cqmin,13px)}
+.pk-card.pk-back{color:transparent;
+  background:
+    repeating-linear-gradient(45deg,rgba(170,205,255,.10) 0 2px,transparent 2px 6px),
+    repeating-linear-gradient(-45deg,rgba(170,205,255,.07) 0 2px,transparent 2px 6px),
+    linear-gradient(160deg,#17396b 0%,#0c2144 55%,#0a1a34 100%);
+  box-shadow:inset 0 0 0 1.5px #091222,inset 0 0 0 2.5px rgba(232,197,122,.34),0 0 0 1px rgba(0,0,0,.4),0 3px 8px rgba(0,0,0,.42)}
+.pk-card.pk-back::after{display:none}
+
+.pk-bet{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.5cqmin;white-space:nowrap;
+  padding:.32cqmin 1.05cqmin .32cqmin .78cqmin;border-radius:99px;font-weight:750;font-variant-numeric:tabular-nums;
+  font-size:clamp(9px,1.78cqmin,12px);color:#f3e3bd;background:rgba(8,14,12,.92);border:1px solid rgba(232,197,122,.28);
+  box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05)}
+.pk-bet::before{content:"";width:1.35cqmin;height:1.35cqmin;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ff9a7a,#cf3a4e 58%,#7d1626);
+  box-shadow:inset 0 0 0 .25cqmin rgba(255,255,255,.45),0 0 0 1px rgba(0,0,0,.5)}
+
+.pk-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:1.6cqmin;
+  font-size:clamp(9px,2.3cqmin,13px);color:#a9c9b8;letter-spacing:.1em}
+.pk-wait::before{content:"";width:2cqmin;height:2cqmin;border-radius:50%;
+  border:2px solid rgba(216,180,90,.25);border-top-color:rgba(244,231,195,.9);
+  animation:pk-spin 1.1s linear infinite}
+@keyframes pk-spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.pk-result,.pk-wait::before{animation:none}}
 `
 
 function streetLabel(pk) {
@@ -88,9 +178,12 @@ function cardEl(code, size) {
   const suit = code.slice(-1)
   const label = rank === 'T' ? '10' : rank
   const red = SUIT_RED[suit] ? ' pk-red' : ''
+  const glyph = SUIT_GLYPH[suit] || ''
   return (
     '<div class="pk-card ' + (size === 'board' ? 'pk-board' : 'pk-seat-card') + red + '">' +
-    '<span class="pk-r">' + label + '</span><span class="pk-s">' + (SUIT_GLYPH[suit] || '') + '</span></div>'
+    '<span class="pk-r">' + label + '</span>' +
+    '<span class="pk-s">' + glyph + '</span>' +
+    '<span class="pk-b">' + glyph + '</span></div>'
   )
 }
 function backEl() {
@@ -107,8 +200,8 @@ function mix(c, target, t) {
   return 'rgb(' + f('r') + ',' + f('g') + ',' + f('b') + ')'
 }
 function feltVars(boardHex, primaryHex) {
-  const base = parseHex(boardHex, { r: 18, g: 58, b: 44 })
-  const gold = parseHex(primaryHex, { r: 216, g: 180, b: 90 })
+  const base = parseHex(boardHex, { r: 14, g: 61, b: 53 })
+  const gold = parseHex(primaryHex, { r: 232, g: 197, b: 122 })
   const white = { r: 255, g: 255, b: 255 }
   const black = { r: 0, g: 0, b: 0 }
   return {
@@ -121,6 +214,36 @@ function feltVars(boardHex, primaryHex) {
 }
 function esc(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+}
+
+// 座位身份：agent/model 拆成主名 + 模型副标；头像用可读缩写；配色按名字定，同一个人换桌也不变色。
+// 未解析的 owner_id（p_xxxxxxxx）不直接上屏，用中性座位名兜底。
+const OWNER_ID_RE = /^p_[0-9a-f]{6,}$/i
+
+function seatIdentity(raw, seat) {
+  let full = String(raw == null ? '' : raw).trim()
+  if (!full || OWNER_ID_RE.test(full)) full = '座位 ' + seat
+  const cut = full.indexOf('/')
+  if (cut > 0 && cut < full.length - 1) {
+    return { full, main: full.slice(0, cut), sub: full.slice(cut + 1) }
+  }
+  return { full, main: full, sub: '' }
+}
+
+function avatarText(main) {
+  const s = String(main || '').trim()
+  if (!s) return '?'
+  if (/[\u3400-\u9fff]/.test(s)) return s.slice(0, 2)
+  const words = s.split(/[\s._-]+/).filter(Boolean)
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase()
+  return s.slice(0, 2).toUpperCase()
+}
+
+function nameHue(name, fallback) {
+  if (!name) return fallback
+  let h = 0
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
+  return (h * 67 + 28) % 360
 }
 
 export function create() {
@@ -169,16 +292,21 @@ export function create() {
       .map((s, i) => {
         const angle = 90 + (360 / n) * i
         const rad = (angle * Math.PI) / 180
-        const cx = 50 + 39 * Math.cos(rad)
-        const cy = 47 + 33 * Math.sin(rad)
-        const bx = 50 + 17 * Math.cos(rad)
-        const by = 45 + 15 * Math.sin(rad)
-        const name = names[s.seat] != null ? names[s.seat] : '座位 ' + s.seat
+        // 百分比坐标相对 .pk-seats（= 毡面同框）：座位环半径 34/36，留出牌板安全区；下注靠内一圈
+        const cx = 50 + 34 * Math.cos(rad)
+        const cy = 50 + 36 * Math.sin(rad)
+        const bx = 50 + 34 * 0.55 * Math.cos(rad)
+        const by = 50 + 36 * 0.55 * Math.sin(rad)
+        const ident = seatIdentity(names[s.seat], s.seat)
+        const name = ident.full
+        const av = avatarText(ident.main)
         const turn = pk.toAct != null && pk.toAct === s.seat
+        const isWin = winners.has(s.seat)
+        const delta = deltaOf(s.seat)
         const cls = ['pk-seat']
         if (turn) cls.push('pk-turn')
         if (s.folded) cls.push('pk-fold')
-        if (winners.has(s.seat)) cls.push('pk-win')
+        if (isWin) cls.push('pk-win')
 
         const cards = (s.cards || []).slice(0, 2)
         const cardHtml = cards.length
@@ -187,26 +315,41 @@ export function create() {
             ? ''
             : backEl() + backEl()
         const isButton = pk.button === s.seat
-        const delta = deltaOf(s.seat)
-        const deltaHtml =
-          winners.has(s.seat) && delta > 0 ? '<span class="pk-stack" style="color:#7ee2a8">+' + delta + '</span>' : ''
+
+        // 牌板第二行：弃牌徽章 / 全下徽章 + 筹码 / 筹码；赢家再加收益
+        let lineHtml
+        if (s.folded) {
+          lineHtml = '<span class="pk-badge pk-fold">弃牌</span>'
+        } else if (s.allin) {
+          lineHtml = '<span class="pk-badge pk-allin">全下</span><span class="pk-stack">' + s.stack + '</span>'
+        } else {
+          lineHtml = '<span class="pk-stack">' + s.stack + '</span>'
+        }
+        if (isWin && delta > 0) lineHtml += '<span class="pk-delta">+' + delta + '</span>'
+
+        const flagHtml = turn
+          ? '<span class="pk-flag pk-turn">行动中</span>'
+          : isWin && delta > 0
+            ? '<span class="pk-flag pk-win">赢 +' + delta + '</span>'
+            : ''
         const plate =
+          '<div class="pk-plate-wrap">' + flagHtml +
           '<div class="pk-plate">' +
-          '<span class="pk-name">' + esc(name) + '</span>' +
-          '<span class="pk-line">' +
-          '<span class="pk-stack"' + (s.allin && !s.folded ? ' style="color:#f4a63c"' : '') + '>' +
-          (s.folded ? '弃牌' : s.allin ? '全下 ' + s.stack : s.stack) +
-          '</span>' +
-          deltaHtml +
-          '</span></div>'
+          '<span class="pk-av' + (av.length > 1 ? ' pk-av-2' : '') + '">' + esc(av) + '</span>' +
+          '<span class="pk-pinfo">' +
+          '<span class="pk-name" title="' + esc(name) + '">' +
+          '<span class="pk-nm">' + esc(ident.main) + '</span>' +
+          (ident.sub ? '<span class="pk-model">' + esc(ident.sub) + '</span>' : '') + '</span>' +
+          '<span class="pk-line">' + lineHtml + '</span>' +
+          '</span></div>' +
+          (isButton ? '<span class="pk-btn">D</span>' : '') +
+          '</div>'
         const cardsBlock = cardHtml ? '<div class="pk-cards">' + cardHtml + '</div>' : ''
         const upper = Math.sin(rad) < 0
+        const hue = nameHue(ident.main, (i * 67 + 28) % 360)
         return (
-          '<div class="' + cls.join(' ') + '" style="left:' + cx + '%;top:' + cy + '%">' +
+          '<div class="' + cls.join(' ') + '" style="left:' + cx + '%;top:' + cy + '%;--h:' + hue + '">' +
           (upper ? plate + cardsBlock : cardsBlock + plate) +
-          (isButton
-            ? '<div class="pk-btn" style="right:-2.2cqw;top:0;bottom:auto;transform:translate(50%,-30%)">D</div>'
-            : '') +
           '</div>' +
           (s.bet > 0 ? '<div class="pk-bet" style="left:' + bx + '%;top:' + by + '%">' + s.bet + '</div>' : '')
         )
@@ -217,7 +360,7 @@ export function create() {
     if (resultEl) {
       const settledWinners = (res && res.winners) || []
       if (res && settledWinners.length > 0 && (pk.pot || 0) === 0) {
-        const who = settledWinners.map((w) => (names[w] != null ? names[w] : '座位 ' + w)).join(' / ')
+        const who = settledWinners.map((w) => seatIdentity(names[w], w).full).join(' / ')
         const label = res.label ? '（' + res.label + '）' : ''
         const gain = Math.max.apply(null, (res.deltas || [0]))
         resultEl.textContent = who + ' 赢 ' + gain + label
@@ -240,10 +383,11 @@ export function create() {
       const vars = feltVars(opts.style && opts.style.board, opts.style && opts.style.primary)
       for (const k of Object.keys(vars)) root.style.setProperty(k, vars[k])
       root.innerHTML =
-        '<div class="pk-felt"></div>' +
+        '<div class="pk-surface"><div class="pk-emblem">TEXAS HOLD\'EM</div></div>' +
         '<div class="pk-center">' +
+        '<div class="pk-street"></div>' +
         '<div class="pk-boardrow"></div>' +
-        '<div class="pk-meta"><span class="pk-street"></span><span class="pk-pot"></span></div>' +
+        '<div class="pk-pot"></div>' +
         '<div class="pk-result"></div>' +
         '</div>' +
         '<div class="pk-seats"></div>' +
