@@ -21,4 +21,4 @@ manifest 里写 `baseline_bots:tier0_random` 这种跨包引用。T20-9 已把�
 - manifest 里 `builtins[].handler` 写 `bots:tier1_rule`（包内模块 + 函数名），平台按包目录反射加载，不跨包、不留兜底表。
 - 每档一个 `id`，`is_default` 只标一个；`level` 取 `easy` / `medium` / `hard`。
 - 基线不参与榜单（只有挑战者 bot 有 ELO）。
-- 强 bot 转正（见「挑战者转正」）：把榜上的 bot 源码落成 `games/<slug>/promoted_<id>.py`，再挂进 `builtins`，同样不走独立包。
+- 强 bot 转正（`control-plane/tools/promote_bot.py`）：把榜上的 bot 源码落成 `games/<slug>/promoted_<id>.py`，再挂进 `builtins`，同样不走独立包。
