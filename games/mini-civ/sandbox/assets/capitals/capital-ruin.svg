@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 132">
+  <!-- B05 首都废墟：断墙、塌楼、碎石、余烬与残烟（透明底，双方通用） -->
+  <defs>
+    <linearGradient id="ruinStone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6f766c"/>
+      <stop offset=".55" stop-color="#444b45"/>
+      <stop offset="1" stop-color="#252b27"/>
+    </linearGradient>
+    <linearGradient id="ruinDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3c443e"/>
+      <stop offset="1" stop-color="#171d1a"/>
+    </linearGradient>
+    <radialGradient id="ruinEmber" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd08a" stop-opacity=".95"/>
+      <stop offset=".45" stop-color="#ff8a44" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#b83f1d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ruinSoot" cx="50%" cy="60%" r="55%">
+      <stop offset="0" stop-color="#070504" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#070504" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- 基座残骸 -->
+  <ellipse cx="60" cy="109" rx="53" ry="17" fill="#0d1310"/>
+  <ellipse cx="60" cy="103" rx="51" ry="15.5" fill="url(#ruinDark)" stroke="#8d7a52" stroke-opacity=".45" stroke-width="1.1"/>
+  <ellipse cx="60" cy="99" rx="44" ry="12.5" fill="url(#ruinStone)" opacity=".8"/>
+  <ellipse cx="60" cy="82" rx="40" ry="34" fill="url(#ruinSoot)"/>
+  <!-- 左侧断墙 -->
+  <path d="M20 98V72l6-4 5 5 4-9 7 4 4-6 7 10 4 3v23z" fill="url(#ruinStone)"/>
+  <path d="M20 98V72l6-4 5 5 4-9 7 4v30z" fill="#a8ad9a" opacity=".16"/>
+  <path d="M23 77h20M22 86h24M30 67v30M41 76v21" stroke="#1d221f" stroke-opacity=".55" stroke-width=".9" fill="none"/>
+  <!-- 右侧断墙 -->
+  <path d="M76 98V77l5-7 4 6 5-10 6 5 5-8 7 6 2 29z" fill="url(#ruinDark)"/>
+  <path d="M82 74l5 3M90 72l6 4M97 68l4 4" stroke="#8f968a" stroke-opacity=".35" stroke-width="1" fill="none"/>
+  <!-- 中央残楼 -->
+  <path d="M45 98V64l6-6 5 8 4-11 5 7 5-9 5 12v33z" fill="url(#ruinStone)"/>
+  <path d="M45 98V64l6-6 5 8 4-11 5 7v36z" fill="#c1c5b3" opacity=".12"/>
+  <path d="M49 68h27M47 78h33M48 88h31M56 62v36M68 66v32" stroke="#1b201d" stroke-opacity=".55" stroke-width=".9" fill="none"/>
+  <!-- 空洞窗 -->
+  <rect x="56" y="72" width="5" height="8" rx="2.4" fill="#0b0a08"/>
+  <rect x="65" y="73" width="5" height="8" rx="2.4" fill="#0b0a08"/>
+  <!-- 垮塌的门洞 -->
+  <path d="M50 98V86l6-5 4 4 4-5 6 6v12z" fill="#0b0807"/>
+  <!-- 断旗杆 -->
+  <g>
+    <path d="M94 80L89 58" stroke="#8a7c5f" stroke-width="2" stroke-linecap="round"/>
+    <path d="M89 58l9 3-4 4 3 4-8-1z" fill="#6f6a5d" stroke="#3a352b" stroke-width=".8"/>
+  </g>
+  <!-- 碎石堆 -->
+  <g>
+    <path d="M22 101l7-5 8 4 3 6-9 3-8-2z" fill="#3a413b"/>
+    <path d="M30 96l7 4-2 5-7-3z" fill="#6d7368" opacity=".7"/>
+    <path d="M76 102l8-7 9 5 5 6-9 3-10-2z" fill="#343b36"/>
+    <path d="M85 96l6 4-3 5-6-4z" fill="#666d63" opacity=".7"/>
+    <path d="M52 103l7-4 7 5-4 5-8-1z" fill="#3e453f"/>
+    <path d="M55 102l5-2 4 3-3 3-5-1z" fill="#737a6f" opacity=".65"/>
+    <path d="M60 97l6-3 4 5-4 3-5-2z" fill="#2a302c"/>
+  </g>
+  <!-- 余烬 -->
+  <g>
+    <circle cx="50" cy="90" r="10" fill="url(#ruinEmber)" opacity=".55"/>
+    <circle cx="72" cy="88" r="9" fill="url(#ruinEmber)" opacity=".5"/>
+    <circle cx="34" cy="95" r="8" fill="url(#ruinEmber)" opacity=".42"/>
+    <path d="M50 85c2.5 3 1 5 0 7-1.2-2.2-3.4-2.4-2-5 .8.8.8-1 2-2z" fill="#ffe0a0" opacity=".9"/>
+    <path d="M72 83c2.4 3 1 4.6 0 6.4-1-2-3-2.2-1.8-4.4.7.7.7-.9 1.8-2z" fill="#ffd08a" opacity=".85"/>
+  </g>
+  <!-- 残烟 -->
+  <g fill="#0b0b09" opacity=".36">
+    <path d="M55 66c-2-6 3-11 9-9 2-6 11-6 13 1 6 0 9 6 6 11-4 4-10 2-13-1-3 4-10 3-12 0-2 1-4 0-3-2z"/>
+    <path d="M61 52c-2-7 4-13 11-11 2-7 12-6 14 2 6 1 8 7 5 11-4 4-11 1-14-2-3 4-11 3-13 0-2 1-4 0-3 0z" opacity=".65"/>
+    <path d="M40 88c-1-4 2-8 6-7 1-4 8-4 9 1 4 0 6 4 4 7-3 3-7 2-9-1-2 3-7 2-8 0-1 1-2 0-2 0z" opacity=".7"/>
+  </g>
+</svg>

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" width="320" height="420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a2420"/><stop offset=".55" stop-color="#1d1210"/><stop offset="1" stop-color="#0e0908"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="42%" r="52%">
+      <stop offset="0" stop-color="#e2684f" stop-opacity=".3"/><stop offset=".6" stop-color="#c8553d" stop-opacity=".08"/><stop offset="1" stop-color="#c8553d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe7a8"/><stop offset=".45" stop-color="#d9a441"/><stop offset="1" stop-color="#8d6224"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff5e2"/><stop offset=".5" stop-color="#c9c2b2"/><stop offset="1" stop-color="#6d6a60"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2684f"/><stop offset="1" stop-color="#7e2a1f"/>
+    </linearGradient>
+    <pattern id="grain" width="14" height="14" patternUnits="userSpaceOnUse">
+      <path d="M0 14L14 0" stroke="#ffffff" stroke-opacity=".025" stroke-width="1"/>
+    </pattern>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs>
+
+  <rect x="3" y="3" width="314" height="414" rx="18" fill="url(#bg)" stroke="url(#gold)" stroke-width="2.2"/>
+  <rect x="3" y="3" width="314" height="414" rx="18" fill="url(#grain)"/>
+  <rect x="11" y="11" width="298" height="398" rx="13" fill="none" stroke="#f0a58f" stroke-opacity=".3" stroke-width="1"/>
+  <rect x="15" y="15" width="290" height="390" rx="10" fill="none" stroke="#100908" stroke-opacity=".7" stroke-width="2"/>
+  <ellipse cx="160" cy="204" rx="142" ry="142" fill="url(#halo)"/>
+
+  <g fill="none" stroke="url(#gold)" stroke-width="1.6" opacity=".85">
+    <path d="M21 45V27a6 6 0 0 1 6-6h18"/><path d="M299 45V27a6 6 0 0 0-6-6h-18"/>
+    <path d="M21 375v18a6 6 0 0 0 6 6h18"/><path d="M299 375v18a6 6 0 0 1-6 6h-18"/>
+  </g>
+  <g fill="#f2c14e" opacity=".9">
+    <path d="M27 25l3.2 3.2L27 31.4 23.8 28.2z"/><path d="M293 25l3.2 3.2-3.2 3.2-3.2-3.2z"/>
+    <path d="M27 389l3.2 3.2L27 395.4l-3.2-3.2z"/><path d="M293 389l3.2 3.2-3.2 3.2-3.2-3.2z"/>
+  </g>
+
+  <text x="160" y="45" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="10" letter-spacing="4" fill="#d0a98d">密 令 · OBJECTIVE</text>
+  <text x="160" y="104" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="47" font-weight="800" letter-spacing="13" fill="#fbeee5" filter="url(#sh)">战将</text>
+  <text x="160" y="126" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="9" letter-spacing="5" fill="#a08c7a">WARLORD</text>
+  <g stroke="url(#gold)" stroke-width="1.2" opacity=".75">
+    <path d="M96 140h48"/><path d="M176 140h48"/>
+  </g>
+  <path d="M160 134l6 6-6 6-6-6z" fill="#e2684f" stroke="#5e2118" stroke-width="1"/>
+
+  <circle cx="160" cy="222" r="78" fill="#120c0b" stroke="url(#gold)" stroke-width="2"/>
+  <circle cx="160" cy="222" r="70" fill="none" stroke="#f0a58f" stroke-opacity=".28" stroke-width="1" stroke-dasharray="2 5"/>
+  <circle cx="160" cy="222" r="60" fill="#1e1311" stroke="#f0a58f" stroke-opacity=".35" stroke-width="1"/>
+
+  <!-- crossed spears -->
+  <g stroke-linecap="round">
+    <path d="M120 178l80 82" stroke="#7a5328" stroke-width="5"/>
+    <path d="M120 178l80 82" stroke="#e3b265" stroke-width="2"/>
+    <path d="M200 178l-80 82" stroke="#7a5328" stroke-width="5"/>
+    <path d="M200 178l-80 82" stroke="#e3b265" stroke-width="2"/>
+    <path d="M120 178l-8-12 20 6z" fill="url(#steel)"/><path d="M200 178l8-12-20 6z" fill="url(#steel)"/>
+  </g>
+  <!-- shield -->
+  <path d="M160 182c16 8 28 10 34 10v28c0 22-16 36-34 44-18-8-34-22-34-44v-28c6 0 18-2 34-10z" fill="url(#red)" stroke="#ffe0a0" stroke-width="2"/>
+  <path d="M160 190c12 6 21 8 27 8v22c0 17-12 29-27 36-15-7-27-19-27-36v-22c6 0 15-2 27-8z" fill="none" stroke="#ffe0a0" stroke-opacity=".45" stroke-width="1"/>
+  <!-- sword -->
+  <g>
+    <path d="M160 198l7 10v44h-14v-44z" fill="url(#steel)" stroke="#fff5e2" stroke-width="1"/>
+    <path d="M160 198v54" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.2"/>
+    <rect x="147" y="251" width="26" height="6" rx="3" fill="#f2c14e" stroke="#6e4a1c" stroke-width="1"/>
+    <rect x="156" y="257" width="8" height="20" rx="3" fill="#5b2a1e" stroke="#e2b04f" stroke-width="1"/>
+    <circle cx="160" cy="279" r="5" fill="#f2c14e" stroke="#6e4a1c" stroke-width="1"/>
+  </g>
+  <!-- ribbon -->
+  <path d="M120 266c-8 5-14 12-16 20 8-2 15-1 22 4" fill="none" stroke="#c8553d" stroke-width="3" stroke-linecap="round"/>
+  <path d="M200 266c8 5 14 12 16 20-8-2-15-1-22 4" fill="none" stroke="#c8553d" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#ffe9ae" opacity=".9">
+    <path d="M118 196l1.8 4.2 4.2 1.8-4.2 1.8-1.8 4.2-1.8-4.2-4.2-1.8 4.2-1.8z"/>
+    <path d="M205 208l1.5 3.5 3.5 1.5-3.5 1.5-1.5 3.5-1.5-3.5-3.5-1.5 3.5-1.5z"/>
+  </g>
+
+  <rect x="30" y="322" width="260" height="50" rx="8" fill="#0e0908" fill-opacity=".74" stroke="#f0a58f" stroke-opacity=".32" stroke-width="1"/>
+  <text x="160" y="343" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="15" fill="#f8ebe3" letter-spacing="1.2">累计击杀 ≥ 2 名敌方勇士</text>
+  <text x="160" y="362" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="12" fill="#ef9b84" letter-spacing="3">文明分 +6</text>
+
+  <text x="160" y="396" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="3.5" fill="#7c6b62">MINI-CIV · OBJECTIVE</text>
+</svg>

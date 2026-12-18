@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" width="320" height="420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2c3b26"/><stop offset=".55" stop-color="#182116"/><stop offset="1" stop-color="#0b100b"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="42%" r="55%">
+      <stop offset="0" stop-color="#f2c14e" stop-opacity=".34"/><stop offset=".6" stop-color="#d9a441" stop-opacity=".08"/><stop offset="1" stop-color="#d9a441" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe7a8"/><stop offset=".45" stop-color="#d9a441"/><stop offset="1" stop-color="#8d6224"/>
+    </linearGradient>
+    <linearGradient id="wheat" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#a9752c"/><stop offset=".55" stop-color="#f2c14e"/><stop offset="1" stop-color="#fff0b8"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="50%" cy="45%" r="55%">
+      <stop offset="0" stop-color="#fff6cf"/><stop offset=".55" stop-color="#f2c14e"/><stop offset="1" stop-color="#b77a25"/>
+    </radialGradient>
+    <pattern id="grain" width="14" height="14" patternUnits="userSpaceOnUse">
+      <path d="M0 14L14 0" stroke="#ffffff" stroke-opacity=".025" stroke-width="1"/>
+    </pattern>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs>
+
+  <rect x="3" y="3" width="314" height="414" rx="18" fill="url(#bg)" stroke="url(#gold)" stroke-width="2.2"/>
+  <rect x="3" y="3" width="314" height="414" rx="18" fill="url(#grain)"/>
+  <rect x="11" y="11" width="298" height="398" rx="13" fill="none" stroke="#f2c14e" stroke-opacity=".3" stroke-width="1"/>
+  <rect x="15" y="15" width="290" height="390" rx="10" fill="none" stroke="#0b100b" stroke-opacity=".7" stroke-width="2"/>
+  <ellipse cx="160" cy="204" rx="142" ry="142" fill="url(#halo)"/>
+
+  <g fill="none" stroke="url(#gold)" stroke-width="1.6" opacity=".85">
+    <path d="M21 48V27a6 6 0 0 1 6-6h18"/><path d="M299 48V27a6 6 0 0 0-6-6h-18"/>
+    <path d="M21 372v21a6 6 0 0 0 6 6h18"/><path d="M299 372v21a6 6 0 0 1-6 6h-18"/>
+  </g>
+  <g fill="#f2c14e" opacity=".9">
+    <path d="M27 25l3.2 3.2L27 31.4 23.8 28.2z"/><path d="M293 25l3.2 3.2-3.2 3.2-3.2-3.2z"/>
+    <path d="M27 389l3.2 3.2L27 395.4l-3.2-3.2z"/><path d="M293 389l3.2 3.2-3.2 3.2-3.2-3.2z"/>
+  </g>
+
+  <text x="160" y="45" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="10" letter-spacing="3.2" fill="#d8ba78">公 共 事 件 · WORLD EVENT</text>
+  <text x="160" y="104" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="47" font-weight="800" letter-spacing="15" fill="#fff0d0" filter="url(#sh)">丰年</text>
+  <text x="160" y="126" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="9" letter-spacing="5" fill="#a38f68">HARVEST</text>
+  <g stroke="url(#gold)" stroke-width="1.2" opacity=".75"><path d="M96 140h48"/><path d="M176 140h48"/></g>
+  <path d="M160 134l6 6-6 6-6-6z" fill="#f2c14e" stroke="#5f4417" stroke-width="1"/>
+
+  <circle cx="160" cy="222" r="78" fill="#0e160d" stroke="url(#gold)" stroke-width="2"/>
+  <circle cx="160" cy="222" r="70" fill="none" stroke="#f2c14e" stroke-opacity=".28" stroke-width="1" stroke-dasharray="2 5"/>
+  <circle cx="160" cy="222" r="60" fill="#172114" stroke="#f2c14e" stroke-opacity=".35" stroke-width="1"/>
+
+  <!-- sun -->
+  <circle cx="160" cy="206" r="24" fill="url(#sun)"/>
+  <g stroke="#ffe7a8" stroke-width="2.2" stroke-linecap="round" opacity=".85">
+    <path d="M160 170v-8"/><path d="M138 178l-5-6"/><path d="M182 178l5-6"/><path d="M128 196l-8-2"/><path d="M192 196l8-2"/>
+    <path d="M132 214l-8 3"/><path d="M188 214l8 3"/>
+  </g>
+  <!-- harvest bowl -->
+  <path d="M124 250h72c-3 18-16 28-36 28s-33-10-36-28z" fill="#6b3e1e" stroke="#ffe0a0" stroke-width="1.8"/>
+  <path d="M132 250c4-8 12-12 28-12s24 4 28 12" fill="#d9a441" stroke="#ffe7a8" stroke-width="1.2"/>
+  <path d="M140 256h40" stroke="#ffe0a0" stroke-opacity=".5" stroke-width="1.4"/>
+  <!-- grain heap -->
+  <g fill="url(#wheat)">
+    <ellipse cx="146" cy="242" rx="5" ry="7" transform="rotate(-30 146 242)"/>
+    <ellipse cx="156" cy="236" rx="5" ry="7" transform="rotate(-12 156 236)"/>
+    <ellipse cx="168" cy="236" rx="5" ry="7" transform="rotate(12 168 236)"/>
+    <ellipse cx="178" cy="242" rx="5" ry="7" transform="rotate(30 178 242)"/>
+    <ellipse cx="160" cy="244" rx="5" ry="7"/>
+  </g>
+  <!-- wheat stalks -->
+  <g stroke="url(#wheat)" stroke-width="2.4" stroke-linecap="round" fill="none">
+    <path d="M120 268c-4-20 0-36 10-48"/><path d="M200 268c4-20 0-36-10-48"/>
+  </g>
+  <g fill="url(#wheat)">
+    <ellipse cx="117" cy="248" rx="4.2" ry="7.4" transform="rotate(-28 117 248)"/>
+    <ellipse cx="121" cy="235" rx="4.2" ry="7.4" transform="rotate(-22 121 235)"/>
+    <ellipse cx="127" cy="223" rx="4" ry="7" transform="rotate(-15 127 223)"/>
+    <ellipse cx="128" cy="252" rx="4.2" ry="7.4" transform="rotate(22 128 252)"/>
+    <ellipse cx="124" cy="239" rx="4.2" ry="7.4" transform="rotate(28 124 239)"/>
+    <ellipse cx="203" cy="248" rx="4.2" ry="7.4" transform="rotate(28 203 248)"/>
+    <ellipse cx="199" cy="235" rx="4.2" ry="7.4" transform="rotate(22 199 235)"/>
+    <ellipse cx="193" cy="223" rx="4" ry="7" transform="rotate(15 193 223)"/>
+    <ellipse cx="192" cy="252" rx="4.2" ry="7.4" transform="rotate(-22 192 252)"/>
+    <ellipse cx="196" cy="239" rx="4.2" ry="7.4" transform="rotate(-28 196 239)"/>
+  </g>
+
+  <rect x="30" y="322" width="260" height="50" rx="8" fill="#0b100b" fill-opacity=".72" stroke="#f2c14e" stroke-opacity=".35" stroke-width="1"/>
+  <text x="160" y="343" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="15" fill="#f8ecd0" letter-spacing="1.5">本回合农田收益 +1 粮</text>
+  <text x="160" y="362" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="11.5" fill="#e2b04f" letter-spacing="2">仓廪充实 · 每块农田生效</text>
+
+  <text x="160" y="396" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="3.5" fill="#7d7057">MINI-CIV · EVENT</text>
+</svg>

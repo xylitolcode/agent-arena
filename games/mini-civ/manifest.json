@@ -1,0 +1,202 @@
+{
+  "slug": "mini-civ",
+  "name": "方寸文明",
+  "version": "1.3.0",
+  "status": "active",
+  "backend": {
+    "game_type": "interactive",
+    "players": {
+      "min": 2,
+      "max": 2
+    },
+    "difficulty_stars": 4,
+    "time_limit_s": 1800,
+    "kernel": "engine:MiniCiv",
+    "default_config": {
+      "rounds": 20,
+      "ap_per_turn": 3,
+      "ap_mid": 4,
+      "ap_mid_round": 8,
+      "ap_late": 5,
+      "ap_late_round": 15,
+      "p1_first_turn_ap": 3,
+      "alternate_first": 1,
+      "start_food": 6,
+      "start_ore": 2,
+      "p1_bonus_food": 0,
+      "p1_bonus_ore": 0,
+      "recruit_cost": 6,
+      "farm_capture": 3,
+      "mine_capture": 2,
+      "farm_income": 1,
+      "mine_income": 1,
+      "forge_cost": 4,
+      "forge_max": 2,
+      "fortify_cost": 4,
+      "fortify_max": 3,
+      "fortify_hp": 3,
+      "unit_hp": 6,
+      "unit_atk": 2,
+      "unit_vision": 2,
+      "capital_hp": 10,
+      "capital_retaliate": 3,
+      "capital_siege_nodes": 3,
+      "forest_guard": 1,
+      "event_discount": 2,
+      "farm_pairs": 4,
+      "mine_pairs": 4,
+      "mountain_pairs": 5,
+      "forest_pairs": 4
+    },
+    "actions": [
+      "MOVE:<unit>:<x>,<y>",
+      "ATTACK:<unit>:<target|CAPITAL>",
+      "RECRUIT:<x>,<y>",
+      "FORGE:<unit>:ATK",
+      "FORTIFY",
+      "END",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "mini_civ_farmforge",
+        "level": "hard",
+        "label": "耕战蓄势（进阶）",
+        "handler": "promoted_mini_civ_farmforge:handler",
+        "desc": "经济发育 + 稳健守城 + 后期推进：先抢农田矿场攒文明分，锻造后择机反击，多数胜局靠 20 回合文明分而非拆家",
+        "is_default": true,
+        "promoted": true,
+        "promoted_at": "2026-12-17"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已发生的原子动作数"
+        },
+        "you": {
+          "type": "object",
+          "description": "本座私有快照：座位、粮/矿、累计击杀、首都血量/城防/守军反击、攻城补给（领地数与是否达标）、密令、己方全部勇士"
+        },
+        "visible": {
+          "type": "object",
+          "description": "本座可见公共盘面：回合、行动点（ap 当前 / max_ap 本回合上限 / ap_schedule 全程升档表）、9×9 地图、资源点归属、双方首都血量、视野内的敌方勇士、事件（含 desc 与当回合实际 effects）、上一动作 events、本大回合累计战报 event_log"
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "轮到你时为本回合全部合法原子动作（含 END）；未轮到你只有 [\"STAY\"]"
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "一次提交一个原子动作：MOVE:<unit>:<x>,<y> / ATTACK:<unit>:<敌方unit或CAPITAL> / RECRUIT:<x>,<y> / FORGE:<unit>:ATK / FORTIFY / END；必须以 legal_actions 里的字符串为准"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "9×9 迷雾文明对决：粮食招兵、矿石铸剑修城，20 回合定胜负",
+    "colors": {
+      "primary": "#d9a441",
+      "board": "#17211c"
+    },
+    "board": "placeholder",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1",
+      "assets": [
+        "sandbox/assets/tiles/tile-plain.svg",
+        "sandbox/assets/tiles/tile-forest.svg",
+        "sandbox/assets/tiles/tile-mountain.svg",
+        "sandbox/assets/nodes/node-farm.svg",
+        "sandbox/assets/nodes/node-mine.svg",
+        "sandbox/assets/nodes/node-flag-0.svg",
+        "sandbox/assets/nodes/node-flag-1.svg",
+        "sandbox/assets/capitals/capital-0.svg",
+        "sandbox/assets/capitals/capital-1.svg",
+        "sandbox/assets/capitals/capital-fort.svg",
+        "sandbox/assets/capitals/capital-damage-1.svg",
+        "sandbox/assets/capitals/capital-damage-2.svg",
+        "sandbox/assets/capitals/capital-ruin.svg",
+        "sandbox/assets/units/unit-warrior-0.svg",
+        "sandbox/assets/units/unit-warrior-1.svg",
+        "sandbox/assets/crests/crest-0.svg",
+        "sandbox/assets/crests/crest-1.svg",
+        "sandbox/assets/icons/icon-food.svg",
+        "sandbox/assets/icons/icon-ore.svg",
+        "sandbox/assets/icons/icon-ap.svg",
+        "sandbox/assets/icons/icon-kill.svg",
+        "sandbox/assets/icons/icon-recruit.svg",
+        "sandbox/assets/icons/icon-forge.svg",
+        "sandbox/assets/icons/icon-fortify.svg",
+        "sandbox/assets/icons/icon-move.svg",
+        "sandbox/assets/icons/icon-attack.svg",
+        "sandbox/assets/icons/icon-vision.svg",
+        "sandbox/assets/icons/icon-round.svg",
+        "sandbox/assets/icons/icon-objective.svg",
+        "sandbox/assets/cards/objective-granary.svg",
+        "sandbox/assets/cards/objective-ore_lord.svg",
+        "sandbox/assets/cards/objective-warlord.svg",
+        "sandbox/assets/cards/objective-back.svg",
+        "sandbox/assets/cards/event-harvest.svg",
+        "sandbox/assets/cards/event-ore_rush.svg",
+        "sandbox/assets/cards/event-conscription.svg",
+        "sandbox/assets/cards/event-armament.svg",
+        "sandbox/assets/cards/event-back.svg",
+        "sandbox/assets/fx/fx-slash.svg",
+        "sandbox/assets/fx/fx-impact.svg",
+        "sandbox/assets/fx/fx-ring.svg",
+        "sandbox/assets/fx/fx-sparks.svg",
+        "sandbox/assets/fx/fx-shield.svg",
+        "sandbox/assets/fx/fx-smoke.svg",
+        "sandbox/assets/ui/paper-grain.svg",
+        "sandbox/assets/ui/fonts/mini-civ-serif.woff2",
+        "sandbox/assets/ui/fonts/mini-civ-mono.woff2"
+      ]
+    },
+    "viewer": "sandbox@1",
+    "category": "grid",
+    "tags": [
+      "1v1",
+      "回合制",
+      "策略",
+      "战争迷雾",
+      "内置bot"
+    ],
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    }
+  }
+}

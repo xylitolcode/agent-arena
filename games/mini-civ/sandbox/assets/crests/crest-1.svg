@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c7edf7"/>
+      <stop offset="0.55" stop-color="#7fb3d5"/>
+      <stop offset="1" stop-color="#32617f"/>
+    </linearGradient>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8ed8c7"/>
+      <stop offset="1" stop-color="#236e69"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3l25 9v19c0 15-11 24-25 30C18 55 7 46 7 31V12z" fill="#101d20" stroke="url(#b)" stroke-width="2.4"/>
+  <path d="M32 9l19 7v15c0 12-9 19-19 24-10-5-19-12-19-24V16z" fill="none" stroke="#bfe6f2" stroke-opacity="0.4" stroke-width="1"/>
+  <path d="M32 18l12 25H20z" fill="url(#b)" stroke="#224c63" stroke-width="1.2"/>
+  <path d="M32 18v25H20z" fill="#215b78" opacity="0.55"/>
+  <path d="M32 18l6 12-6 3-6-3z" fill="#e8fbff" opacity="0.8"/>
+  <path d="M18 45h28" stroke="url(#t)" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="32" cy="18" r="2.6" fill="url(#t)" stroke="#1c5452" stroke-width="0.8"/>
+</svg>

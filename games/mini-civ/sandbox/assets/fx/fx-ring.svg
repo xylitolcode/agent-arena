@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff5d6"/><stop offset=".5" stop-color="#f2c14e"/><stop offset="1" stop-color="#c58f35"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="98" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linecap="round" stroke-dasharray="150 26 60 26"/>
+  <circle cx="128" cy="128" r="80" fill="none" stroke="#fff5d6" stroke-width="2.4" opacity=".85" stroke-dasharray="4 10"/>
+  <circle cx="128" cy="128" r="108" fill="none" stroke="#d9a441" stroke-width="1.6" opacity=".55"/>
+  <g fill="#ffe7a8">
+    <path d="M128 14l8 14-8 14-8-14z"/><path d="M128 214l8 14-8 14-8-14z"/>
+    <path d="M14 128l14-8 14 8-14 8z"/><path d="M214 128l14-8 14 8-14 8z"/>
+    <path d="M48 48l16 4 4 16-16-4z" opacity=".8"/><path d="M208 208l-16-4-4-16 16 4z" opacity=".8"/>
+    <path d="M208 48l-16 4-4 16 16-4z" opacity=".8"/><path d="M48 208l16-4 4-16-16 4z" opacity=".8"/>
+  </g>
+  <g fill="none" stroke="#d9a441" stroke-width="2" opacity=".65">
+    <path d="M128 108a20 20 0 1 1-20 20"/><path d="M128 88a40 40 0 0 0-40 40"/>
+  </g>
+</svg>

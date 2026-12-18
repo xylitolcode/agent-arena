@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 132">
+  <!-- B05 重损叠层：贯穿裂纹 + 塌缺 + 明火余烬（透明底） -->
+  <defs>
+    <radialGradient id="soot2" cx="50%" cy="56%" r="58%">
+      <stop offset="0" stop-color="#0c0705" stop-opacity=".78"/>
+      <stop offset=".6" stop-color="#170e09" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#170e09" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ember2" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd28a" stop-opacity="1"/>
+      <stop offset=".45" stop-color="#ff8a44" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#c2411f" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="60" cy="60" rx="40" ry="36" fill="url(#soot2)"/>
+  <!-- 屋顶塌缺 -->
+  <path d="M45 27l6-12 5 5 4-6 6 13-5 3-5-4-4 4z" fill="#120b08" opacity=".8"/>
+  <path d="M51 20l5 3-1 4-5-2z" fill="#3a2a1e" opacity=".75"/>
+  <!-- 墙体大缺口 -->
+  <path d="M74 65h22v7l-7 4-3 9-6-3-2-9-4-3z" fill="#0d0806" opacity=".82"/>
+  <path d="M24 74l8-2 4 6-3 8-7-2-2 6z" fill="#0d0806" opacity=".78"/>
+  <!-- 门楼裂开 -->
+  <path d="M40 66l7 6-4 7 6 5-5 8 8 5H40z" fill="#0b0705" opacity=".62"/>
+  <!-- 贯穿裂纹 -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M61 7l-4 10 5 5-3 9 4 6-5 8 3 7-4 9 5 8-3 8 5 9" stroke="#0e0805" stroke-width="1.9" opacity=".88"/>
+    <path d="M62.2 7.6l-3.6 9.5 4.6 4.8-2.8 8.5 3.8 5.8-4.8 7.7 2.8 6.7-3.8 8.6 4.8 7.7-2.7 7.6" stroke="#ffd891" stroke-width=".6" opacity=".32"/>
+    <path d="M28 66l7 5-3 8 8 4-4 9 6 5" stroke="#0d0705" stroke-width="1.8" opacity=".86"/>
+    <path d="M93 64l-5 7 4 5-6 5 3 8-5 6" stroke="#0c0705" stroke-width="1.8" opacity=".86"/>
+    <path d="M47 66l-3 8 5 4-4 8 6 3" stroke="#0d0705" stroke-width="1.6" opacity=".8"/>
+    <path d="M72 36l-4 5 3 5-5 4 4 6" stroke="#0d0705" stroke-width="1.6" opacity=".82"/>
+  </g>
+  <!-- 碎块 -->
+  <g fill="#15100c" opacity=".8">
+    <path d="M30 94l6-3 5 4-4 5-7-1z"/>
+    <path d="M84 92l6-2 5 5-4 5-7-2z"/>
+    <path d="M54 28l5-2 3 4-4 3z"/>
+  </g>
+  <g fill="#e9c77f" opacity=".26">
+    <path d="M31 94.4l4.4-2.2 3.7 3-3 3.6-5-.8z"/>
+    <path d="M85 92.4l4.4-1.5 3.7 3.7-3 3.6-5-1.5z"/>
+  </g>
+  <!-- 明火点 -->
+  <g>
+    <circle cx="57" cy="27" r="11" fill="url(#ember2)" opacity=".55"/>
+    <circle cx="84" cy="80" r="12" fill="url(#ember2)" opacity=".6"/>
+    <circle cx="35" cy="91" r="10" fill="url(#ember2)" opacity=".5"/>
+    <path d="M57 22c2 3 1 5 0 7-1-2-3-2-2-5 1 1 1-1 2-2z" fill="#ffe0a0" opacity=".9"/>
+    <path d="M84 74c3 4 2 6 0 9-1-3-4-3-2-6 1 1 1-1 2-3z" fill="#ffe0a0" opacity=".9"/>
+    <path d="M35 86c2 3 1 4 0 6-1-2-3-2-1-4 .7.7.7-.7 1-2z" fill="#ffd596" opacity=".85"/>
+  </g>
+  <!-- 烟痕 -->
+  <g fill="#0b0a08" opacity=".24">
+    <path d="M62 18c4-6 11-5 13 0 3-4 9-2 10 3 4 1 6 5 4 9-5 3-10 1-12-3-3 3-8 2-10-1-4 1-8-3-5-8z"/>
+    <path d="M78 52c5-4 11-1 11 4 4 1 5 5 2 8-5 2-9-1-9-5-3 0-6-3-4-7z"/>
+  </g>
+</svg>

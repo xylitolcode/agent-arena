@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 108">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d5f1fa"/>
+      <stop offset="0.5" stop-color="#7fb3d5"/>
+      <stop offset="1" stop-color="#32617f"/>
+    </linearGradient>
+    <linearGradient id="armor" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dbe7e5"/>
+      <stop offset="0.45" stop-color="#7e9294"/>
+      <stop offset="1" stop-color="#334447"/>
+    </linearGradient>
+    <linearGradient id="cape" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#63c9b9"/>
+      <stop offset="1" stop-color="#1f6a66"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6fdff"/>
+      <stop offset="0.6" stop-color="#c0d6da"/>
+      <stop offset="1" stop-color="#5d7479"/>
+    </linearGradient>
+  </defs>
+  <!-- base pedestal -->
+  <ellipse cx="36" cy="98" rx="22" ry="7.5" fill="#0b1517"/>
+  <ellipse cx="36" cy="95.5" rx="20" ry="6.5" fill="#233943" stroke="#7fb3d5" stroke-width="1.2"/>
+  <ellipse cx="36" cy="94.5" rx="15" ry="4.4" fill="#39667f" opacity="0.8"/>
+  <!-- cape behind -->
+  <path d="M26 44c-9 7-12 27-11 39 6 4 13 5 21 5s15-1 21-5c1-12-2-32-11-39z" fill="url(#cape)" stroke="#103c3a" stroke-width="1.2"/>
+  <path d="M36 48c-3 12-3 28-1 40h8c2-12 2-28-1-40z" fill="#134d4b" opacity="0.55"/>
+  <!-- legs -->
+  <path d="M28 74l2 19h10l1-19zM42 74l-1 19h10l2-19z" fill="#3c5055"/>
+  <path d="M27 91h14v5c0 2-14 2-14 0zM42 91h14v5c0 2-14 2-14 0z" fill="#1b292c"/>
+  <!-- torso armor -->
+  <path d="M24 46c0-6 5-10 12-10s12 4 12 10l-2 30H26z" fill="url(#armor)" stroke="#1b2c2f" stroke-width="1.2"/>
+  <path d="M36 38c5 2 8 6 9 12l-2 24h-7z" fill="#182a2d" opacity="0.4"/>
+  <!-- steel chest emblem -->
+  <path d="M36 47l8 6-8 6-8-6z" fill="url(#steel)" stroke="#224b62" stroke-width="0.9"/>
+  <circle cx="36" cy="53" r="2.4" fill="#1f6a66"/>
+  <!-- belt -->
+  <rect x="25" y="68" width="22" height="5" rx="1.5" fill="#25424b"/>
+  <rect x="33" y="68" width="6" height="5" rx="1" fill="url(#steel)"/>
+  <!-- shoulders -->
+  <path d="M21 48c0-5 4-8 8-8l2 11-8 4z" fill="url(#steel)" stroke="#224a60" stroke-width="1"/>
+  <path d="M51 48c0-5-4-8-8-8l-2 11 8 4z" fill="url(#steel)" stroke="#224a60" stroke-width="1"/>
+  <!-- head & helmet -->
+  <circle cx="36" cy="29" r="9.5" fill="#c59a7c"/>
+  <path d="M26.5 29c0-8 5-13 9.5-13s9.5 5 9.5 13l-3-2h-13z" fill="url(#steel)" stroke="#1c4358" stroke-width="1.1"/>
+  <rect x="33" y="18" width="6" height="6" rx="2" fill="url(#steel)"/>
+  <path d="M36 18c1-7 5-9 9-9-2 4-2 7-2 10z" fill="url(#cape)" stroke="#124240" stroke-width="0.9"/>
+  <path d="M31 29h10" stroke="#1d3640" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="33" cy="30.5" r="1.1" fill="#0f1e22"/><circle cx="39" cy="30.5" r="1.1" fill="#0f1e22"/>
+  <!-- shield (left) -->
+  <g transform="rotate(-8 20 62)">
+    <path d="M10 51l10-5 10 5v16c0 8-10 13-10 13s-10-5-10-13z" fill="url(#steel)" stroke="#1f4559" stroke-width="1.3"/>
+    <path d="M14 53l6-3 6 3v13c0 5-6 9-6 9s-6-4-6-9z" fill="#1f6a66" opacity="0.82"/>
+    <circle cx="20" cy="60" r="3.2" fill="url(#steel)"/>
+  </g>
+  <!-- sword (right) -->
+  <g transform="rotate(-12 52 52)">
+    <rect x="50" y="30" width="4.6" height="44" rx="2" fill="url(#blade)" stroke="#33474b" stroke-width="1"/>
+    <path d="M52.3 24l3 8h-6z" fill="#f6fdff" stroke="#33474b" stroke-width="0.8"/>
+    <rect x="44" y="72" width="17" height="4" rx="2" fill="url(#steel)" stroke="#1f4559" stroke-width="0.9"/>
+    <rect x="50.2" y="75" width="4.6" height="10" rx="1.5" fill="#274a57"/>
+  </g>
+  <path d="M27 29c1-6 4-10 9-10" stroke="#e8fbff" stroke-opacity="0.5" stroke-width="1.2" fill="none"/>
+  <path d="M26 46c1-4 4-7 8-8" stroke="#e8fbff" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+</svg>
