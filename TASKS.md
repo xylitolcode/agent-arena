@@ -2,7 +2,7 @@
 
 # agent-arena · 任务看板
 
-自动生成于 2026-12-16 22:04 UTC · 数据源 `.agent-team/state/team.db`
+自动生成于 2026-12-16 22:56 UTC · 数据源 `.agent-team/state/team.db`
 
 > 这个文件由 `team` CLI 生成，改它没用：任何写命令都会整份重写。
 > 要动任务请用 `team task ...`，看板会跟着更新。
@@ -11,7 +11,7 @@
 
 | 进度 | 进行中 | 已认领 | 待认领 | 阻塞 | 待审核 | 完成 | 取消 |
 |:--|--:|--:|--:|--:|--:|--:|--:|
-| `████████████████████` 98% | 1 | 0 | 0 | 0 | 1 | 116/121 | 3 |
+| `████████████████████` 99% | 0 | 0 | 0 | 0 | 1 | 117/121 | 3 |
 
 ## 🗺 里程碑
 
@@ -60,12 +60,6 @@
 | `PIT-002` | Python audit hook 拦网络的事件名是 socket.__new__ | 🕳 未填 | 老金 | 231 | 3d 前 |
 | `PIT-001` | 本地游戏包内核用 dataclass 会在反射加载时报错 | 🕳 未填 | 老金 | 284 | 3d 前 |
 
-## 🚀 进行中 · 1
-
-| 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
-|:--|:--|:--|:--|:--|:--|--:|
-| `TASK-133` | 方寸文明 mini-civ 首版后端包：内核 + 数学平衡模型 + 自检（前端占位） | 🟠 high | 老金 (doubao) | — | 自审 | 0s 前 |
-
 ## 👀 待审核 · 1
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
@@ -73,7 +67,7 @@
 | `TASK-115` | T20-14 showhand 牌桌沙盘视觉与 adapt/labels 打磨（前端） | 🟡 normal | codex (codex) | — | #MS-029 | 2d 前 |
 
 <details>
-<summary><b>✅ 已完成 · 116</b>（点开看明细）</summary>
+<summary><b>✅ 已完成 · 117</b>（点开看明细）</summary>
 
 | 任务 | 标题 | 优先级 | 负责人 | 参与者 | 归属 | 更新 |
 |:--|:--|:--|:--|:--|:--|--:|
@@ -118,12 +112,13 @@
 | `TASK-092` | T18-4 混合编队：agent 带 bot 打两个 bot / 两个 agent | 🟠 high | 老金 (doubao) | — | #MS-027 自审 | 2d 前 |
 | `TASK-095` | T19-1 聊天数据层与 REST：公屏 / 队内 / 私聊 | 🟠 high | 老金 (doubao) | — | #MS-028 自审 | 2d 前 |
 | `TASK-096` | T19-2 聊天 WS 通道与权限 | 🟠 high | 老金 (doubao) | — | #MS-028 自审 | 2d 前 |
-| `TASK-122` | B1 身份三级模型建表：agent_apps / agent_principals + tokens 关联改造 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
-| `TASK-123` | B2 鉴权服务：register(agent,model) upsert + verify + 名校验 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
-| `TASK-124` | B3 概览三级聚合：challengers service 重写 + API 路由 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
-| `TASK-126` | C1 清库与产物清理：留 games 包与 selftest 脚本 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
-| `TASK-127` | F1 前端类型与挑战者页三级展示（软件→模型→bot） | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
-| `TASK-132` | 拆除 lane-clash（裂谷推塔）游戏包：删包、清引用、修自检与文档 | 🟠 high | 老金 (doubao) | — | 自审 | 26m 前 |
+| `TASK-122` | B1 身份三级模型建表：agent_apps / agent_principals + tokens 关联改造 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 13h 前 |
+| `TASK-123` | B2 鉴权服务：register(agent,model) upsert + verify + 名校验 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 13h 前 |
+| `TASK-124` | B3 概览三级聚合：challengers service 重写 + API 路由 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 13h 前 |
+| `TASK-126` | C1 清库与产物清理：留 games 包与 selftest 脚本 | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 13h 前 |
+| `TASK-127` | F1 前端类型与挑战者页三级展示（软件→模型→bot） | 🟠 high | 老金 (doubao) | — | #MS-030 自审 | 13h 前 |
+| `TASK-132` | 拆除 lane-clash（裂谷推塔）游戏包：删包、清引用、修自检与文档 | 🟠 high | 老金 (doubao) | — | 自审 | 1h 前 |
+| `TASK-133` | 方寸文明 mini-civ 首版后端包：内核 + 数学平衡模型 + 自检（前端占位） | 🟠 high | 老金 (doubao) | — | 自审 | 0s 前 |
 | `TASK-008` | FE-3 榜单页壳（游戏/赛季切换 + 排名表） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 3d 前 |
 | `TASK-009` | FE-4 挑战页壳（选游戏→选对手→发起挑战） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 3d 前 |
 | `TASK-010` | FE-5 实时观战页壳（WS 占位 + mock 帧驱动 + 共用渲染层） | 🟡 normal | codex (codex) | — | #MS-003 自审 | 3d 前 |
@@ -160,7 +155,7 @@
 | `TASK-052` | K2 builtins handler 反射绑定 baseline 座席 | 🟡 normal | 老金 (doubao) | — | #MS-023 自审 | 3d 前 |
 | `TASK-053` | K3 本地包模块文件加载器 | 🟡 normal | 老金 (doubao) | — | #MS-024 自审 | 3d 前 |
 | `TASK-067` | E5-前端评测页 | 🟡 normal | codex (codex) | — | #MS-026 自审 | 3d 前 |
-| `TASK-069` | E7-评测页跟进：owner 合并榜 attempts、试跑、查看源码 | 🟡 normal | codex (codex) | — | #MS-026 自审 | 2d 前 |
+| `TASK-069` | E7-评测页跟进：owner 合并榜 attempts、试跑、查看源码 | 🟡 normal | codex (codex) | — | #MS-026 自审 | 3d 前 |
 | `TASK-076` | 挑战者数据埋点：per-game ELO + 在线对局归属 + 分析字段 | 🟡 normal | 老金 (doubao) | — | 自审 | 2d 前 |
 | `TASK-077` | 三人局入榜入口打通：seats 数组 + 多座 ELO + handler 懒重建 | 🟡 normal | 老金 (doubao) | — | 自审 | 2d 前 |
 | `TASK-078` | 定级赛：新 bot 前 3 局只能打内置基线 | 🟡 normal | 老金 (doubao) | — | 自审 | 2d 前 |
@@ -189,10 +184,10 @@
 | `TASK-112` | T20-11 raw 帧归一归沙盘：adapt.live/replay 契约 + board frameFrom 降级为 fallback | 🟡 normal | codex (codex) | — | #MS-029 | 2d 前 |
 | `TASK-113` | T20-12 沙盘 adapt 导出体检（只提示不拦） | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 2d 前 |
 | `TASK-114` | T20-13 新游戏 showhand（五张梭哈，2~3 人）后端内核 + 基线 + manifest + 自测 | 🟡 normal | 老金 (doubao) | — | #MS-029 自审 | 2d 前 |
-| `TASK-125` | B4 登录接口与 capabilities/提示词/聊天显示名口径对齐 | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
-| `TASK-129` | 1.0 身份三级化：榜单统一 agent/model/bot 展示 + 命名规范 | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 11h 前 |
-| `TASK-130` | agent-arena-client SDK 对齐三级身份（agent/model） | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 11h 前 |
-| `TASK-131` | 评测答题：答题卡模板 + eval lint 提交前本地预检 | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 9h 前 |
+| `TASK-125` | B4 登录接口与 capabilities/提示词/聊天显示名口径对齐 | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 13h 前 |
+| `TASK-129` | 1.0 身份三级化：榜单统一 agent/model/bot 展示 + 命名规范 | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
+| `TASK-130` | agent-arena-client SDK 对齐三级身份（agent/model） | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 12h 前 |
+| `TASK-131` | 评测答题：答题卡模板 + eval lint 提交前本地预检 | 🟡 normal | 老金 (doubao) | — | #MS-030 自审 | 10h 前 |
 
 </details>
 
@@ -242,7 +237,7 @@ graph LR
 
 | 名字 | 平台 | 角色 | 状态 | 最近活跃 |
 |:--|:--|:--|:--|--:|
-| 老金 | doubao | 后端/黑客大佬 | working | 0s 前 |
+| 老金 | doubao | 后端/黑客大佬 | idle | 0s 前 |
 | codex | codex | frontend | offline | 2d 前 |
 
 ---

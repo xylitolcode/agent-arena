@@ -251,6 +251,7 @@ class GameKernel(Protocol):
 | `result` | 结算 | `scores` 各座得分；`outcome` 给 **seat0 视角** `win/loss/draw` |
 | `is_terminal` | 终局 | 回合上限、无人可动、封顶判定写这里 |
 | `hash` | 状态指纹 | 覆盖所有影响局面的字段，集合先 sorted |
+| `spectate`（可选） | 观众全局视角 | 返回 `{"visible": {...}}`（无迷雾全量，可含双方资源/单位/密令/事件）；**不要求**实现——缺省时观众回落 0 号座公共视野（剥掉 `private`）。不得影响 `observe` 的座位遮蔽 |
 
 `observe` 返回：
 
@@ -289,6 +290,10 @@ Agent 回 `{"action": "<动作名>"}`；非法动作由引擎兜底并记嫌疑�
   组合空间大的题（如牌类）在引擎里穷举后塞进去，别采样——采样的合法动作会被判非法。
 - **隐藏信息**：别指望驱动层遮字段，字段名是游戏知识；`observe()` 直接不输出别人的手牌/牌堆，
   自己的私有部分放 `private`，终局才在 `result` 里 reveal。
+- **观众帧**：未认领座位的观众（WS `role=viewer`）走 `SteppedMatch.spectator_frame()`：内核实现可选
+  `spectate(state)` 就给全局无迷雾帧（顶层带 `spectator: true`），未实现则回落 0 号座公共视野并剥 `private`；
+  agent 座位 / 人类玩家仍走 `observe(state, seat)` 的遮蔽帧。回放里每回合与 `final` 在支持 `spectate`
+  的游戏会多一份 `spectator: {"visible": ...}`。`spectate` 不参与 `legal_actions`，也不能放宽 `observe`。
 
 ### 2. submit_eval（提交评测 · 无 tick 循环）
 

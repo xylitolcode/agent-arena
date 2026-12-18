@@ -57,6 +57,7 @@ WEB_PORT=8081 docker compose -f docker-compose.yml up -d web
 | `ARENA_EVAL_COOLDOWN_S` | `600` | 同一 owner 成功提交后，试跑与再次提交的冷却秒数；冷却内回 429 并带剩余秒数 |
 | `ARENA_EVAL_PUBLIC_SOURCE` | `1` | 是否开放 `GET /api/eval/submissions/{id}/source` 给网页看提交源码；`0` 关闭 |
 | `DOCKER_HOST` | 空 | 仅 opt-in 评测覆盖编排注入，指向 socket-proxy |
+| `ARENA_LIVE_ABSENT_TIMEOUT_MS` | `60000` | 没人接的座（网页 human 掉线 / 单机 live 的 HTTP 座）等多久由平台代打，毫秒 |
 | `HOST_PORT` | `8000` | 宿主发布端口（仅 compose 端口映射用） |
 
 ## 镜像说明（`control-plane.Dockerfile`）
