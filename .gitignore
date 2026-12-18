@@ -31,3 +31,10 @@ control-plane/_*.log
 control-plane/_*.err
 deploy/_*.log
 deploy/_*.err
+
+# 设计与调试运行产物，不入库
+.agent-team/artifacts/
+.workbuddy/
+ui-design-runs/
+style.json
+temp_check.log
