@@ -1,7 +1,7 @@
 {
   "slug": "guangdong-mahjong",
   "name": "广东麻将（推倒胡）",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "status": "active",
   "backend": {
     "game_type": "interactive",
@@ -23,7 +23,11 @@
       "wall_reserve": 8,
       "joker": true,
       "fan_cap": 8,
-      "dianpao_pay_all": false
+      "gang_score": 1,
+      "dianpao_pay_all": false,
+      "buy_horse": true,
+      "horse_count": 2,
+      "dice_dealer": true
     },
     "actions": [
       "DISCARD:<牌面>",
@@ -115,6 +119,10 @@
             "jokers": {
               "type": "integer",
               "description": "手里还有几张赖子"
+            },
+            "wind": {
+              "type": "string",
+              "description": "自己的门风：东/南/西/北（随庄位转）"
             }
           },
           "required": [
@@ -152,6 +160,29 @@
               "type": "integer",
               "description": "庄家座位"
             },
+            "winds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "四家门风（按座位 0..3）：庄=东、下家=南、对家=西、上家=北"
+            },
+            "round_wind": {
+              "type": "string",
+              "description": "本盘圈风：东/南/西/北（按盘次轮转）"
+            },
+            "dealer_rolls": {
+              "type": "array",
+              "description": "第一盘骰子定庄：四家各两颗骰子 [{seat, dice:[d1,d2], total}]；后续盘为空数组"
+            },
+            "buy_horse": {
+              "type": "boolean",
+              "description": "是否开启买马（胡牌后自动结算，不改动作）"
+            },
+            "horse_count": {
+              "type": "integer",
+              "description": "每次买马张数（默认 2）"
+            },
             "to_act": {
               "type": "integer",
               "description": "该出牌的座位，-1 表示应答态"
@@ -183,14 +214,14 @@
             },
             "players": {
               "type": "array",
-              "description": "各座公开信息：seat/hand_count/melds/discards/score/dealer/ready"
+              "description": "各座公开信息：seat/hand_count/melds/discards/score/dealer/wind/ready（观战帧额外带明牌 hand/draw/waiting/shanten）"
             },
             "last_result": {
               "type": [
                 "object",
                 "null"
               ],
-              "description": "上一盘结果 {hand_no, winners, label, deltas, fan, fans}"
+              "description": "上一盘结果 {hand_no, winners, label, deltas, fan, fans, horses, horse_points, horse_gain, gang_deltas}；deltas 是番分+马分，杠分单列在 gang_deltas；horses 每张马牌 {tile, reason: zhong|red|miss, hit, points, seat}"
             },
             "match_done": {
               "type": "boolean"
@@ -210,6 +241,21 @@
             "fan_cap": {
               "type": "integer",
               "description": "本局番数封顶"
+            },
+            "gang_score": {
+              "type": "integer",
+              "description": "杠立即结算：每家付几分（默认 1，0 表示关闭）"
+            },
+            "last_gang": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "最近一次杠的即时账：{seat, tile, mode: gang|angang|bugang, label, payer: -1 表示三家各付, points, deltas}"
+            },
+            "gang_deltas": {
+              "type": "array",
+              "description": "本盘杠分累计（四家），与番分 deltas 分开记"
             }
           },
           "required": [
@@ -263,7 +309,7 @@
   },
   "frontend": {
     "cover": "assets/cover.svg",
-    "tagline": "四人推倒胡 · 红中当赖子 · 只碰杠胡不吃 · 番数封顶 8 番",
+    "tagline": "四人推倒胡 · 红中赖子 · 骰子定庄 · 东南西北风位 · 杠即结算明杠被杠者付/暗杠补杠三家付 · 买马中马+1/红中+2 · 番数封顶 8 番",
     "colors": {
       "primary": "#c8912f",
       "board": "#123a2c"

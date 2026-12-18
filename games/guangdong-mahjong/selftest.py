@@ -1,4 +1,4 @@
-"""广东麻将引擎自检：发牌不变量 + 赖子 + 番种表 + bot 自对弈跑到终局。"""
+"""广东麻将引擎自检：发牌不变量 + 赖子 + 番种表 + 杠分即时结算 + bot 自对弈跑到终局。"""
 import importlib.util
 import os
 import random
@@ -138,7 +138,7 @@ assert eng.score_of(1) == 1 and eng.score_of(3) == 4 and eng.score_of(9, cap=8) 
 print("番种 ok：平胡/碰碰胡/清一色/清一色碰碰胡/七对/豪华七对/混一色/门清自摸/杠上开花/抢杠/海底")
 
 # --- 7) 结算口径 ---
-st = g2.init(11, {"max_hands": 1}, 4)
+st = g2.init(11, {"max_hands": 1, "buy_horse": False}, 4)
 won = g2._finish(st, winner=1, kind=eng.parse_tile("5w"), from_seat=1, label="zimo",
                  zimo=True)
 assert sum(won.last_result[3]) == 0, won.last_result
@@ -146,7 +146,7 @@ assert won.last_result[4][1] >= 1, won.last_result
 lose = g2._finish(st, winner=0, kind=eng.parse_tile("5w"), from_seat=2, label="dianpao")
 deltas = lose.last_result[3]
 assert deltas[2] == -deltas[0] < 0 and deltas[1] == 0 and sum(deltas) == 0, deltas
-print("结算 ok：自摸三家付、点炮一家付、零和")
+print("结算 ok：自摸三家付、点炮一家付、零和（关买马）")
 
 # --- 8) bot 自对弈跑满一局 ---
 handlers = [bots.tier0_random, bots.tier1_balanced, bots.tier2_shanten, bots.tier1_balanced]
@@ -282,6 +282,235 @@ win_obs = _obs_of("1w 2w 3w 4w 5w 6w 7w 8w 9w 1t 1t 1t 5s 5s",
 for fn in (bots.tier0_random, bots.tier1_balanced, bots.tier2_shanten):
     assert fn(win_obs, random.Random(1))["action"] == "HU", fn.__name__
 print("bot 底线 ok：不打赖子、能胡必胡、听牌不拆")
+
+# --- 12) 骰子定庄 ---
+class _SeqRng:
+    def __init__(self, vals):
+        self.vals = list(vals)
+        self.i = 0
+    def randint(self, a, b):
+        v = self.vals[self.i]
+        self.i += 1
+        return v
+
+# 四家 6 / 6 / 2 / 3 平点 → 0、1 号重摇 2 / 10 → 1 号坐庄
+rng_t = _SeqRng([3, 3, 3, 3, 1, 1, 1, 2, 1, 1, 5, 5])
+d_t, rolls_t = eng.roll_dealer(rng_t, 4)
+assert d_t == 1 and rolls_t[1] == (5, 5) and rolls_t[0] == (1, 1), (d_t, rolls_t)
+
+seat_hits = [0, 0, 0, 0]
+for sd in range(1, 1001):
+    dealer_sd, rolls_sd = eng.roll_dealer(random.Random(sd), 4)
+    assert len(rolls_sd) == 4
+    assert all(1 <= a <= 6 and 1 <= b <= 6 for a, b in rolls_sd)
+    totals_sd = [a + b for a, b in rolls_sd]
+    assert totals_sd[dealer_sd] == max(totals_sd), (sd, dealer_sd, rolls_sd)
+    assert eng.roll_dealer(random.Random(sd), 4) == (dealer_sd, rolls_sd)
+    seat_hits[dealer_sd] += 1
+assert all(200 <= c <= 300 for c in seat_hits), seat_hits
+
+g3 = eng.GuangdongMahjong()
+s3 = g3.init(42, {"max_hands": 2}, 4)
+assert len(s3.dealer_rolls) == 4, s3.dealer_rolls
+assert s3.dice == s3.dealer_rolls[s3.dealer], (s3.dice, s3.dealer_rolls, s3.dealer)
+assert s3.dealer_rolls[s3.dealer][0] + s3.dealer_rolls[s3.dealer][1] == \
+    max(a + b for a, b in s3.dealer_rolls)
+assert s3.dealer != 0 or True
+s3_fixed = g3.init(42, {"max_hands": 1, "dice_dealer": False}, 4)
+assert s3_fixed.dealer == 0 and s3_fixed.dealer_rolls == ()
+print(f"定庄 ok：seed=42 dealer={s3.dealer} rolls={s3.dealer_rolls} 分布={seat_hits}")
+
+# --- 13) 东南西北风位 + 圈风 ---
+for w_seed in (1, 7, 42, 99):
+    sw = g3.init(w_seed, {"max_hands": 1}, 4)
+    assert [sw.winds[(sw.dealer + k) % 4] for k in range(4)] == [0, 1, 2, 3]
+    assert sw.round_wind == 0
+    o = g3.observe(sw, 0)
+    assert o["visible"]["winds"][sw.dealer] == "东"
+    assert o["visible"]["round_wind"] == "东"
+    assert o["you"]["wind"] == o["visible"]["winds"][0]
+    assert o["visible"]["players"][sw.dealer]["wind"] == "东"
+    assert [r["total"] for r in o["visible"]["dealer_rolls"]] == \
+        [a + b for a, b in sw.dealer_rolls]
+assert "hand" not in g3.observe(sw, 0)["visible"]["players"][0], "observe 不该泄露手牌"
+
+rw_state = g3.init(5, {"max_hands": 6}, 4)
+assert rw_state.round_wind == 0
+for hno in range(1, 5):
+    rw_state = g3._next_hand(replace(rw_state, hand_no=hno), hno)
+    assert rw_state.round_wind == hno % 4, (hno, rw_state.round_wind)
+    assert rw_state.dealer_rolls == (), "只有第一盘记录定庄骰"
+    assert rw_state.winds[rw_state.dealer] == 0
+print("风位 ok：门风随庄转，圈风 东→南→西→北 循环")
+
+# --- 14) 门风刻 / 圈风刻 ---
+def fan_w(text, melds=(), meld_types=(), joker=eng.JOKER_KIND,
+          seat_wind=0, round_wind=0, **kw):
+    ctx = eng.WinContext(tuple(kinds(text)), melds, meld_types, joker_kind=joker,
+                         seat_wind=seat_wind, round_wind=round_wind, **kw)
+    names, total = eng.fan_of(ctx, cap=8)
+    return list(names), total
+
+wind_hand = "1w 2w 3w 9w 9w 9w E E E 5t 5t 5t 7s 7s"
+nm, tt = fan_w(wind_hand, seat_wind=0, round_wind=0)      # 庄家东风圈：门圈重合
+assert "门风刻" in nm and "圈风刻" in nm and tt == 4, (nm, tt)
+nm, tt = fan_w(wind_hand, seat_wind=1, round_wind=0)      # 南家东风圈：只中圈风
+assert "门风刻" not in nm and "圈风刻" in nm and tt == 3, (nm, tt)
+nm, tt = fan_w(wind_hand, seat_wind=2, round_wind=3)      # 西家北风圈：都不中
+assert "门风刻" not in nm and "圈风刻" not in nm and tt == 2, (nm, tt)
+# 副露里的风刻也认
+nm, tt = fan_w("1w 2w 3w 5t 5t 5t 7s 7s", melds=((27, 27, 27),), meld_types=("peng",),
+               seat_wind=0, round_wind=0)
+assert "门风刻" in nm and "圈风刻" in nm and tt == 3, (nm, tt)  # 门清破、平胡+双风刻
+# 赖子不充作风刻：两张东 + 一张红中不算东刻
+nm, tt = fan_w("1w 2w 3w 9w 9w 9w E E C 5t 5t 5t 7s 7s", seat_wind=0, round_wind=0)
+assert "门风刻" not in nm and "圈风刻" not in nm, nm
+print("风刻 ok：门风刻/圈风刻各 1 番、可叠加、赖子不补")
+
+# --- 15) 买马归属表 + 结算 ---
+for t_text in ("1w", "5w", "9w", "1t", "5t", "9t", "1s", "5s", "9s", "E"):
+    hh = eng.horse_of(eng.parse_tile(t_text), 2)
+    assert hh["hit"] and hh["reason"] == "zhong" and hh["points"] == 1 \
+        and hh["seat"] == 2, (t_text, hh)
+hh = eng.horse_of(eng.parse_tile("C"), 2)
+assert hh["hit"] and hh["reason"] == "red" and hh["points"] == 2 and hh["seat"] == 2, hh
+for t_text, rel in (("2w", 1), ("6t", 1), ("3s", 2), ("7w", 2), ("4w", 3), ("8t", 3),
+                    ("S", 1), ("W", 2), ("N", 3)):
+    hh = eng.horse_of(eng.parse_tile(t_text), 2)
+    assert (not hh["hit"]) and hh["points"] == 0 and hh["seat"] == (2 + rel) % 4, (t_text, hh)
+for t_text in ("F", "P"):
+    hh = eng.horse_of(eng.parse_tile(t_text), 2)
+    assert not hh["hit"] and hh["seat"] == -1, hh
+
+g5 = eng.GuangdongMahjong()
+st5 = g5.init(11, {"max_hands": 1}, 4)
+w5 = list(st5.wall)
+w5[st5.wall_tail] = eng.parse_tile("C")           # 尾张红中马 +2
+w5[st5.wall_tail - 1] = eng.parse_tile("9s")      # 次张 9 条中马 +1
+st5f = replace(st5, wall=tuple(w5))
+zimo_st = g5._finish(st5f, winner=1, kind=eng.parse_tile("5w"), from_seat=1,
+                     label="zimo", zimo=True)
+zres = g5.observe(zimo_st, 0)["visible"]["last_result"]
+assert [h["reason"] for h in zres["horses"]] == ["red", "zhong"], zres["horses"]
+assert zres["horse_points"] == 3 and zres["horse_gain"] == 9, zres
+fan_pts = eng.score_of(zres["fan"], 8)
+zd = zres["deltas"]
+assert sum(zd) == 0 and zd[1] == -3 * zd[0], zd
+assert zres["horse_gain"] == 9 and zd[1] == 3 * (fan_pts + 3), (zd, fan_pts)
+assert zimo_st.scores == tuple(zd), (zimo_st.scores, zd)
+assert g5.observe(zimo_st, 2)["visible"]["last_result"]["horses"] == zres["horses"]
+
+# 点炮也买马：三家各付马分
+dp_st = g5._finish(st5f, winner=0, kind=eng.parse_tile("5w"), from_seat=2, label="dianpao")
+dres = g5.observe(dp_st, 0)["visible"]["last_result"]
+assert [h["reason"] for h in dres["horses"]] == ["red", "zhong"]
+dd = dres["deltas"]
+dfan = eng.score_of(dres["fan"], 8)
+assert sum(dd) == 0 and dd[0] == dfan + 9 and dd[2] == -(dfan + 3) \
+    and dd[1] == -3 and dd[3] == -3, (dd, dfan)
+
+# 流局不买马
+liu_st = g5._finish(st5f, winner=None, kind=None, from_seat=-1, label="liuju")
+lres = g5.observe(liu_st, 0)["visible"]["last_result"]
+assert lres["horses"] == [] and lres["horse_points"] == 0 and lres["deltas"] == [0, 0, 0, 0]
+assert liu_st.last_horses is None
+
+# 关买马开关
+off = g5.init(11, {"max_hands": 1, "buy_horse": False}, 4)
+off_st = g5._finish(replace(off, wall=tuple(w5)), winner=1, kind=eng.parse_tile("5w"),
+                    from_seat=1, label="zimo", zimo=True)
+ores = g5.observe(off_st, 0)["visible"]["last_result"]
+assert ores["horses"] == [] and ores["horse_gain"] == 0
+
+# 牌墙不够：一张一张取，取完为止，不越界
+one_left = replace(st5f, wall_pos=st5f.wall_tail)
+one_st = g5._finish(one_left, winner=1, kind=eng.parse_tile("5w"), from_seat=1,
+                    label="zimo", zimo=True)
+assert len(g5.observe(one_st, 0)["visible"]["last_result"]["horses"]) == 1
+none_left = replace(st5f, wall_pos=st5f.wall_tail + 1)
+none_st = g5._finish(none_left, winner=1, kind=eng.parse_tile("5w"), from_seat=1,
+                     label="zimo", zimo=True)
+assert none_st.last_horses is None
+assert g5.observe(none_st, 0)["visible"]["last_result"]["horses"] == []
+print("买马 ok：中马 +1 / 红中 +2、三家各付、流局不买、墙尾不足截断")
+
+# --- 16) spectate 观战全局明牌帧 ---
+st6 = g3.init(42, {"max_hands": 1}, 4)
+sp = g3.spectate(st6)
+spv = sp["visible"]
+assert spv["spectator"] is True
+assert len(spv["players"]) == 4
+for i, p in enumerate(spv["players"]):
+    assert p["hand"] == [eng.tile_str(k) for k in sorted(st6.hands[i])], (i, p["hand"])
+    assert "wind" in p and p["wind"] in ("东", "南", "西", "北")
+    assert "waiting" in p and "shanten" in p
+assert g3.observe(st6, 0)["visible"]["players"][0].get("hand") is None
+# 中间局面：出牌 / 摸牌之后明牌帧仍然四家手牌对得上
+st6b = g3.step(st6, [{"action": "DISCARD:" + eng.tile_str(st6.hands[st6.to_act][0])}
+                     if s == st6.to_act else {"action": "STAY"} for s in range(4)])
+sp6b = g3.spectate(st6b)["visible"]
+for i, p in enumerate(sp6b["players"]):
+    assert p["hand"] == [eng.tile_str(k) for k in sorted(st6b.hands[i])]
+assert g3.hash(st6) != g3.hash(st6b)
+print("观战明牌 ok：四家手牌/风位/听牌信息全量给出，座位视角仍遮蔽")
+
+# --- 17) 杠立即结算：明杠被杠者付、暗杠/补杠三家各付 ---
+g7 = eng.GuangdongMahjong()
+kind5 = eng.parse_tile("5w")
+base7 = g7.init(42, {"max_hands": 1, "buy_horse": False}, 4)
+
+# 暗杠：杠家 +3，其余三家各 -1
+seat = base7.to_act
+hand_an = [kind5] * 4 + [k for k in base7.hands[seat] if k != kind5][:9]
+st_an = replace(base7, hands=g7._set(base7.hands, seat, tuple(sorted(hand_an))),
+                phase=eng.PHASE_TURN, to_act=seat)
+an = g7._concealed_gang(st_an, seat, kind5)
+assert an.scores[seat] == 3 and all(an.scores[i] == -1 for i in range(4) if i != seat), an.scores
+assert sum(an.scores) == 0 and an.gang_deltas == an.scores
+assert an.last_gang[2] == "angang" and an.last_gang[3] == -1, an.last_gang
+ang_obs = g7.observe(an, 0)["visible"]
+assert ang_obs["last_gang"]["label"] == "暗杠" and ang_obs["gang_deltas"] == [-1, -1, -1, 3]
+
+# 明杠：只有放铳那家付 1 分
+from_seat = (seat + 1) % 4
+hand_ming = [kind5] * 3 + [k for k in base7.hands[seat] if k != kind5][:10]
+st_ming = replace(base7, hands=g7._set(base7.hands, seat, tuple(sorted(hand_ming))),
+                  phase=eng.PHASE_CLAIM, claim_seats=(seat,),
+                  claim_mode=eng.CLAIM_DISCARD, last_discard=(from_seat, kind5), to_act=-1)
+ming = g7._apply_claim(st_ming, seat, eng.GANG)
+assert ming.scores[seat] == 1 and ming.scores[from_seat] == -1, ming.scores
+assert all(ming.scores[i] == 0 for i in range(4) if i not in (seat, from_seat))
+assert ming.last_gang[2] == "gang" and ming.last_gang[3] == from_seat, ming.last_gang
+
+# 补杠：同样三家各付 1 分（碰的来源是谁不影响）
+hand_bu = [kind5] + [k for k in base7.hands[seat] if k != kind5][:12]
+st_bu = replace(
+    base7, hands=g7._set(base7.hands, seat, tuple(sorted(hand_bu))),
+    melds=g7._set(base7.melds, seat, ((kind5, kind5, kind5),)),
+    meld_types=g7._set(base7.meld_types, seat, ("peng",)),
+    meld_froms=g7._set(base7.meld_froms, seat, (from_seat,)),
+    phase=eng.PHASE_TURN, to_act=seat,
+)
+bu = g7._added_gang(st_bu, seat, kind5)
+assert bu.scores[seat] == 3 and all(bu.scores[i] == -1 for i in range(4) if i != seat), bu.scores
+assert bu.last_gang[2] == "bugang" and bu.last_gang[3] == -1, bu.last_gang
+
+# 杠分与番分分开：结算帧带走本盘杠分累计，且不影响胡牌 deltas
+fin = g7._finish(bu, winner=seat, kind=kind5, from_seat=seat, label="zimo", zimo=True)
+fres = g7.observe(fin, 0)["visible"]["last_result"]
+assert fres["gang_deltas"] == [-1, -1, -1, 3], fres
+assert sum(fres["deltas"]) == 0 and sum(fres["gang_deltas"]) == 0
+
+# 关掉杠分：动作仍生效，只是不结算
+g8 = eng.GuangdongMahjong()
+off7 = g8.init(42, {"max_hands": 1, "gang_score": 0}, 4)
+seat8 = off7.to_act
+hand8 = [kind5] * 4 + [k for k in off7.hands[seat8] if k != kind5][:9]
+st8 = replace(off7, hands=g8._set(off7.hands, seat8, tuple(sorted(hand8))),
+              phase=eng.PHASE_TURN, to_act=seat8)
+off_gang = g8._concealed_gang(st8, seat8, kind5)
+assert off_gang.scores == (0, 0, 0, 0) and off_gang.last_gang[4] == 0, off_gang.last_gang
+print("杠分 ok：明杠被杠者付、暗杠/补杠三家各付、当场进分、零和、可关闭")
 
 print("ALL OK")
 

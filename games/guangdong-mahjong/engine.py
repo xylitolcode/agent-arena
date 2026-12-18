@@ -1,24 +1,36 @@
-"""广东麻将（推倒胡，四人）：136 张、无吃、只碰杠胡、四盘定胜负。
+"""广东麻将（推倒胡，四人）：136 张、无吃、只碰杠胡、四盘定胜负；买马 + 东南西北风位。
 
 平台薄内核六方法实现（duck-typed，不 import 平台层、不 import 其它游戏包，纯标准库）：
   init / observe / step / result / is_terminal / hash
+  外加可选钩子 spectate(state)：观战全局明牌帧（四家手牌全亮），只给观众通道与回放用。
 
 引擎分层（每层都能脱离对局单测）：
   1) 牌编码：34 种牌 x 4 张 = 136；红中当赖子
-  2) 发牌引擎：build_wall / roll_dice / open_offset / deal_opening / draw / draw_tail
+  2) 发牌引擎：build_wall / roll_dice / roll_dealer / open_offset / deal_opening / draw / draw_tail
   3) 胡牌判定：赖子感知（红中可以当任意牌）
   4) 番种表：FAN_TABLE 数据驱动，加番种只往表里塞一条
   5) 对局状态机：turn（出牌方）→ claim（响应方）→ 结算帧 → 下一盘
-  6) 结算：番数 → 分，自摸三家付、点炮一家付
+  6) 结算：番数 → 分，自摸三家付、点炮一家付；胡牌后买马另算
 
-规则取舍（推倒胡 + 红中赖子，刻意收窄以适合 Agent 对战）：
+规则取舍（推倒胡 + 红中赖子 + 买马，刻意收窄以适合 Agent 对战）：
   - **不能吃**，只能碰、杠、胡；无花牌。番种见第 4 节。
-  - **红中（kind 32）是赖子**：可以当任意牌用来胡；不能碰、不能杠、不能当别人打的牌
+  - **红中（kind 31）是赖子**：可以当任意牌用来胡；不能碰、不能杠、不能当别人打的牌
     去响应（打出去的红中是废牌，无人可碰/杠/胡）；碰杠只能用真牌。
   - 杠分三种：暗杠、补杠、明杠，一律从牌墙尾部补一张（岭上牌）。补杠可被抢杠胡。
+  - **杠立即结算**：明杠由被杠的那家（放铳者）独付 `gang_score`（默认 1）；
+    暗杠与补杠由另外三家各付 `gang_score`，杠家收三份。杠分当场进 `scores`，
+    与本盘胡牌番分分开记在 `gang_deltas`，不占番、不吃 `fan_cap`。
   - 响应优先级：胡 > 杠 > 碰；同类按出牌者下家起顺序（截胡，不一炮多响）。
   - 牌墙剩 wall_reserve 张（默认 8）时不再摸牌，本盘流局。
   - 一局打 max_hands 盘（默认 4）；庄家胡则连庄，否则庄位下移。
+  - **骰子定庄**：第一盘四家各摇两骰，总点数最大者坐庄（平点只重摇并列者）；
+    庄家那两颗骰子直接当第一盘开牌骰。之后庄家胡则连庄，否则庄位下移。
+  - **东南西北**：门风跟着庄位走（庄=东，下家=南，对家=西，上家=北）；
+    圈风按盘次转（第 1 盘东、第 2 盘南、第 3 盘西、第 4 盘北，超过 4 盘循环）。
+    门风刻 / 圈风刻各 +1 番，可叠加（只数真牌，赖子不充作风刻）。
+  - **买马**：有人胡牌后自动结算（流局不买），从牌墙尾部倒着取 horse_count 张马牌：
+    数字牌 1/5/9 或风牌「东」→ 中马 +1；红中 → 红中马 +2（不叠加中马）；
+    其余不中。每 1 分三家各付 1 分、胡牌者收三家（+3），与番分相加，仍是零和。
 
 牌用 0..33 的 kind 整数（不区分四张副本，记牌与哈希都更稳）：
   0..8   一万..九万
@@ -49,8 +61,17 @@ HONOR_START = 27                          # 字牌起始 kind（东南西北中�
 WALL_SIZE = KIND_COUNT * COPIES          # 136
 WALL_STACKS = WALL_SIZE // 2             # 68 墩
 
-JOKER_KIND = 31                          # 红中（东南西北「中」发白 里的第 5 张）：赖子
+JOKER_KIND = 31                          # 红中（东南西北中发白 里的第 5 张）：赖子
 JOKER_NAME = "红中（赖子）"
+
+# 东南西北：0 东 / 1 南 / 2 西 / 3 北。kind 27..30 与之一一对应。
+WIND_NAMES = ("东", "南", "西", "北")
+WIND_KINDS = (27, 28, 29, 30)
+
+HORSE_ZHONG = "zhong"                    # 中马
+HORSE_RED = "red"                        # 红中马
+HORSE_MISS = "miss"                      # 不中
+DEFAULT_HORSE_COUNT = 2
 
 PHASE_TURN = "turn"
 PHASE_CLAIM = "claim"
@@ -70,6 +91,9 @@ MELD_GANG = "gang"
 MELD_ANGANG = "angang"
 
 DEFAULT_FAN_CAP = 8
+GANG_SCORE_DEFAULT = 1
+GANG_BUGANG = "bugang"                   # 补杠的结算口径标签（副露类型仍记作 gang）
+GANG_LABEL = {MELD_GANG: "明杠", MELD_ANGANG: "暗杠", GANG_BUGANG: "补杠"}
 
 
 def tile_str(kind: int) -> str:
@@ -150,6 +174,56 @@ def build_wall(rng: random.Random) -> tuple[int, ...]:
 def roll_dice(rng: random.Random) -> tuple[int, int]:
     """两颗骰子，各 1..6。"""
     return (rng.randint(1, 6), rng.randint(1, 6))
+
+
+def roll_dealer(rng: random.Random, seats: int = 4) -> tuple[int, tuple[tuple[int, int], ...]]:
+    """骰子定庄：四家各摇两颗骰子，总点数最大者坐庄。
+
+    平点只让并列者重摇，直到分出唯一最大。返回 (庄家座位, 各家最终骰子)；
+    rolls[i] 是该座最后一轮的两颗骰子（输家保留首轮点数）。同一 rng 序列必然同一结果。
+    """
+    if seats < 2:
+        raise ValueError(f"定庄至少 2 座，收到 {seats}")
+    rolls = [roll_dice(rng) for _ in range(seats)]
+    while True:
+        totals = [a + b for a, b in rolls]
+        best = max(totals)
+        winners = [i for i, t in enumerate(totals) if t == best]
+        if len(winners) == 1:
+            return winners[0], tuple(rolls)
+        for i in winners:
+            rolls[i] = roll_dice(rng)
+
+
+def horse_of(kind: int, winner_seat: int, seats: int = 4) -> dict:
+    """一张马牌的归属与分值（以胡牌者为基准）。
+
+    - 红中（kind 31）：红中马 +2，归属胡牌者；
+    - 数字牌 1/5/9：中马 +1，归属胡牌者；2/6 下家、3/7 对家、4/8 上家（不中）；
+    - 风牌 东：中马 +1；南/西/北 分别归属下家/对家/上家（不中）；
+    - 发 / 白：无主，不中。
+    """
+    if kind == JOKER_KIND:
+        return {"kind": kind, "tile": tile_str(kind), "reason": HORSE_RED,
+                "hit": True, "points": 2, "seat": winner_seat}
+    if kind >= HONOR_START:
+        if kind < HONOR_START + len(WIND_KINDS):     # 东0 南1 西2 北3；发白不中
+            rel = kind - HONOR_START
+            target = (winner_seat + rel) % seats
+            if rel == 0:
+                return {"kind": kind, "tile": tile_str(kind), "reason": HORSE_ZHONG,
+                        "hit": True, "points": 1, "seat": winner_seat}
+            return {"kind": kind, "tile": tile_str(kind), "reason": HORSE_MISS,
+                    "hit": False, "points": 0, "seat": target}
+        return {"kind": kind, "tile": tile_str(kind), "reason": HORSE_MISS,
+                "hit": False, "points": 0, "seat": -1}
+    rank = kind % 9 + 1
+    if rank in (1, 5, 9):
+        return {"kind": kind, "tile": tile_str(kind), "reason": HORSE_ZHONG,
+                "hit": True, "points": 1, "seat": winner_seat}
+    rel = 1 if rank in (2, 6) else (2 if rank in (3, 7) else 3)
+    return {"kind": kind, "tile": tile_str(kind), "reason": HORSE_MISS,
+            "hit": False, "points": 0, "seat": (winner_seat + rel) % seats}
 
 
 def open_offset(dice: tuple[int, int]) -> int:
@@ -585,7 +659,7 @@ class WinContext:
 
     def __init__(self, tiles, melds=(), meld_types=(), joker_kind: int | None = JOKER_KIND,
                  zimo: bool = False, after_gang: bool = False, rob_gang: bool = False,
-                 last_wall: bool = False):
+                 last_wall: bool = False, seat_wind: int = 0, round_wind: int = 0):
         self.tiles = tuple(tiles)
         self.melds = tuple(tuple(m) for m in melds)
         self.meld_types = tuple(meld_types)
@@ -594,6 +668,8 @@ class WinContext:
         self.after_gang = bool(after_gang)
         self.rob_gang = bool(rob_gang)
         self.last_wall = bool(last_wall)
+        self.seat_wind = int(seat_wind) % 4          # 0 东 / 1 南 / 2 西 / 3 北
+        self.round_wind = int(round_wind) % 4
 
         real, jokers = _split_jokers(self.tiles, joker_kind)
         self.jokers = jokers
@@ -615,6 +691,11 @@ class WinContext:
         self.pure_flush = len(suits) == 1 and not has_honor
         self.half_flush = len(suits) == 1 and has_honor
         self.quad = _has_quad(self.tiles, joker_kind)
+
+        # 风刻：只数真牌（赖子不充作风刻），手牌 + 副露合计 >= 3 张
+        wind_counts = Counter(k for k in all_real if HONOR_START <= k < HONOR_START + 4)
+        self.seat_wind_ke = wind_counts.get(HONOR_START + self.seat_wind, 0) >= 3
+        self.round_wind_ke = wind_counts.get(HONOR_START + self.round_wind, 0) >= 3
 
 
 @dataclass(frozen=True)
@@ -639,6 +720,8 @@ FAN_TABLE: tuple[Fan, ...] = (
     Fan("gang_kai", "杠上开花", 1, lambda c: c.zimo and c.after_gang),
     Fan("qiang_gang", "抢杠胡", 1, lambda c: c.rob_gang),
     Fan("hai_di", "海底捞月", 1, lambda c: c.zimo and c.last_wall),
+    Fan("men_feng_ke", "门风刻", 1, lambda c: c.seat_wind_ke),
+    Fan("quan_feng_ke", "圈风刻", 1, lambda c: c.round_wind_ke),
     Fan("men_qing", "门清", 1, lambda c: c.concealed),
     Fan("zi_mo", "自摸", 1, lambda c: c.zimo),
     Fan("ping_hu", "平胡", 1, lambda c: True),
@@ -691,6 +774,9 @@ class MahjongState:
     meld_froms: tuple[tuple[int, ...], ...]    # 与 melds 一一对应：吃自哪家，暗杠=-1
     discards: tuple[tuple[int, ...], ...]       # 每家牌河
     dealer: int
+    winds: tuple[int, ...]                      # 每家门风：0 东 / 1 南 / 2 西 / 3 北（随庄位转）
+    round_wind: int                             # 本盘圈风：hand_no % 4（东→南→西→北）
+    dealer_rolls: tuple[tuple[int, int], ...]   # 第一盘定庄骰（四家各两颗），后续盘为空
     to_act: int                                 # -1 表示没人该出牌（claim 阶段）
     last_discard: tuple[int, int] | None        # (seat, kind)，claim 阶段的目标
     last_draw: tuple[int, int] | None           # (seat, kind)，刚摸到的牌（高亮用）
@@ -701,8 +787,15 @@ class MahjongState:
     scores: tuple[int, ...]                     # 累计分
     last_win: tuple | None                      # (seat, kind, from_seat, label, fans, fan)
     last_result: tuple | None                   # (hand_no, winners, label, deltas, fan_info)
+    last_horses: tuple | None                   # 本盘买马明细（horse_of 字典的元组），流局为 None
+    buy_horse: bool                             # 是否开启买马
+    horse_count: int                            # 每次买马张数
+    dice_dealer: bool                           # 第一盘是否摇骰定庄
     joker_kind: int | None                      # 赖子牌种，None 表示关掉
     fan_cap: int                                # 番数封顶
+    gang_score: int                             # 杠立即结算：每家付几分
+    last_gang: tuple | None                     # 最近一次杠：(seat, kind, mode, payer, points, deltas)
+    gang_deltas: tuple[int, ...]                # 本盘杠分累计（四家）
     dianpao_pay_all: bool                       # 点炮是否炮家包三家
     match_done: bool
     seed: int
@@ -720,8 +813,12 @@ class GuangdongMahjong:
             "max_ticks": int(config.get("max_ticks", 1500)),
             "wall_reserve": int(config.get("wall_reserve", 8)),
             "fan_cap": int(config.get("fan_cap", DEFAULT_FAN_CAP)),
+            "gang_score": int(config.get("gang_score", GANG_SCORE_DEFAULT)),
             "joker": bool(config.get("joker", True)),
             "dianpao_pay_all": bool(config.get("dianpao_pay_all", False)),
+            "buy_horse": bool(config.get("buy_horse", True)),
+            "horse_count": int(config.get("horse_count", DEFAULT_HORSE_COUNT)),
+            "dice_dealer": bool(config.get("dice_dealer", True)),
         }
         if cfg["wall_reserve"] < 0:
             raise ValueError("wall_reserve 不能为负")
@@ -729,6 +826,10 @@ class GuangdongMahjong:
             raise ValueError("wall_reserve 太大，开局就流局了")
         if cfg["fan_cap"] < 1:
             raise ValueError("fan_cap 至少 1 番")
+        if cfg["gang_score"] < 0:
+            raise ValueError("gang_score 不能为负")
+        if not 0 <= cfg["horse_count"] <= 8:
+            raise ValueError("horse_count 应在 0..8")
         base = MahjongState(
             tick=0, hand_no=0,
             max_hands=max(1, cfg["max_hands"]), max_ticks=max(1, cfg["max_ticks"]),
@@ -741,15 +842,20 @@ class GuangdongMahjong:
             meld_types=tuple(() for _ in range(4)),
             meld_froms=tuple(() for _ in range(4)),
             discards=tuple(() for _ in range(4)),
-            dealer=3,                            # 第一盘由 _next_hand 轮成 0 号庄
+            dealer=3,                            # 第一盘由 _next_hand 定庄（摇骰或固定 0 号庄）
+            winds=(3, 0, 1, 2), round_wind=0, dealer_rolls=(),
             to_act=0,
             last_discard=None, last_draw=None,
             last_draw_tail=False, last_draw_last=False,
             claim_seats=(), claim_mode="",
             scores=tuple(0 for _ in range(4)),
-            last_win=None, last_result=None,
+            last_win=None, last_result=None, last_horses=None,
+            buy_horse=cfg["buy_horse"], horse_count=cfg["horse_count"],
+            dice_dealer=cfg["dice_dealer"],
             joker_kind=JOKER_KIND if cfg["joker"] else None,
-            fan_cap=cfg["fan_cap"], dianpao_pay_all=cfg["dianpao_pay_all"],
+            fan_cap=cfg["fan_cap"], gang_score=cfg["gang_score"],
+            last_gang=None, gang_deltas=(0, 0, 0, 0),
+            dianpao_pay_all=cfg["dianpao_pay_all"],
             match_done=False, seed=int(seed),
         )
         return self._next_hand(base, 0)
@@ -775,8 +881,11 @@ class GuangdongMahjong:
                 "discards": [tile_str(k) for k in state.discards[i]],
                 "score": state.scores[i],
                 "dealer": i == state.dealer,
+                "wind": WIND_NAMES[state.winds[i]],
                 "ready": self._is_ready(state, i),
             })
+        horses = [dict(h) for h in state.last_horses] if state.last_horses else []
+        horse_points = sum(int(h.get("points", 0)) for h in horses)
         last_result = None
         if state.last_result is not None:
             hno, winners, label, deltas, fan_info = state.last_result
@@ -791,6 +900,10 @@ class GuangdongMahjong:
                 "deltas": list(deltas),
                 "fan": fan_total,
                 "fans": list(fans),
+                "horses": horses,
+                "horse_points": horse_points,
+                "horse_gain": horse_points * 3,
+                "gang_deltas": list(state.gang_deltas),
             }
         last_discard = None
         if state.last_discard is not None:
@@ -809,6 +922,18 @@ class GuangdongMahjong:
                 "fans": list(fans or ()),
                 "fan": fan_total or 0,
             }
+        last_gang = None
+        if state.last_gang is not None:
+            gseat, gkind, gmode, gpayer, gpts, gdeltas = state.last_gang
+            last_gang = {
+                "seat": gseat,
+                "tile": tile_str(gkind),
+                "mode": gmode,
+                "label": GANG_LABEL.get(gmode, gmode),
+                "payer": gpayer,                 # -1 表示三家各付
+                "points": gpts,
+                "deltas": list(gdeltas),
+            }
         visible = {
             "phase": state.phase,
             "hand_no": state.hand_no,
@@ -818,6 +943,14 @@ class GuangdongMahjong:
             "wall_left": self.wall_left(state),
             "wall_reserve": state.wall_reserve,
             "dealer": state.dealer,
+            "winds": [WIND_NAMES[w] for w in state.winds],
+            "round_wind": WIND_NAMES[state.round_wind],
+            "dealer_rolls": [
+                {"seat": i, "dice": [a, b], "total": a + b}
+                for i, (a, b) in enumerate(state.dealer_rolls)
+            ],
+            "buy_horse": state.buy_horse,
+            "horse_count": state.horse_count,
             "to_act": state.to_act,
             "turn": state.to_act,
             "claim_seats": list(state.claim_seats),
@@ -834,6 +967,9 @@ class GuangdongMahjong:
             "joker": tile_str(jk) if jk is not None else "",
             "joker_name": JOKER_NAME if jk is not None else "",
             "fan_cap": state.fan_cap,
+            "gang_score": state.gang_score,
+            "last_gang": last_gang,
+            "gang_deltas": list(state.gang_deltas),
             "match_done": state.match_done,
             "size": 0,
             "food": [],
@@ -860,10 +996,38 @@ class GuangdongMahjong:
                 "joker": tile_str(jk) if jk is not None else "",
                 "jokers": hand.count(jk) if jk is not None else 0,
                 "score": state.scores[seat],
+                "wind": WIND_NAMES[state.winds[seat]],
             },
             "visible": visible,
             "legal_actions": legal,
         }
+
+    # --- 2b) 观战全局明牌帧 ---
+    def spectate(self, state: MahjongState) -> dict:
+        """观众视角：四家手牌全亮（明牌），其余字段与 observe 的 visible 同形。
+
+        平台观众 WS / 回放用这个；座位玩家与 Agent 仍走 observe() 的遮蔽视角。
+        players[i] 额外带 hand / draw / waiting / shanten，沙盘据此把四家牌面翻开。
+        """
+        obs = self.observe(state, 0)
+        visible = dict(obs["visible"])
+        visible["spectator"] = True
+        players = []
+        for i, p in enumerate(visible.get("players") or []):
+            hand = tuple(state.hands[i])
+            jk = state.joker_kind
+            row = dict(p)
+            row["hand"] = [tile_str(k) for k in sorted(hand)]
+            row["draw"] = (
+                tile_str(state.last_draw[1])
+                if state.last_draw is not None and state.last_draw[0] == i else ""
+            )
+            row["waiting"] = [tile_str(k) for k in waiting_tiles(hand, len(state.melds[i]), jk)]
+            row["shanten"] = shanten_counts(_counts(hand), len(state.melds[i]), jk)
+            row["jokers"] = hand.count(jk) if jk is not None else 0
+            players.append(row)
+        visible["players"] = players
+        return {"tick": state.tick, "visible": visible}
 
     # --- 3) 推进一步 ---
     def step(self, state: MahjongState, actions: list[dict]) -> MahjongState:
@@ -900,10 +1064,12 @@ class GuangdongMahjong:
         payload = (
             state.tick, state.hand_no, state.phase, state.wall_pos, state.wall_tail,
             state.hands, state.melds, state.meld_types, state.discards, state.dealer,
+            state.winds, state.round_wind, state.dealer_rolls,
             state.to_act, state.last_discard, state.last_draw,
             state.last_draw_tail, state.last_draw_last,
             state.claim_seats, state.claim_mode, state.joker_kind, state.fan_cap,
-            state.scores, state.last_win, state.last_result, state.match_done,
+            state.scores, state.last_win, state.last_result, state.last_horses,
+            state.buy_horse, state.horse_count, state.dice_dealer, state.match_done,
         )
         return hashlib.sha256(repr(payload).encode()).hexdigest()[:16]
 
@@ -1048,6 +1214,31 @@ class GuangdongMahjong:
                 out.append(s)
         return tuple(out)
 
+    def _settle_gang(self, state: MahjongState, seat: int, kind: int,
+                     mode: str, payer: int = -1) -> MahjongState:
+        """杠立即结算：明杠由被杠者独付，暗杠/补杠由另外三家各付。
+
+        杠分当场进 scores，另记本盘 gang_deltas 供结算帧核账；点数零和，
+        不参与番种、不吃 fan_cap。payer=-1 表示三家各付。
+        """
+        pts = int(state.gang_score)
+        deltas = [0, 0, 0, 0]
+        if pts > 0:
+            if 0 <= payer < 4 and payer != seat:
+                deltas[payer] -= pts
+                deltas[seat] += pts
+            else:
+                for i in range(4):
+                    if i != seat:
+                        deltas[i] -= pts
+                        deltas[seat] += pts
+        return replace(
+            state,
+            scores=tuple(state.scores[i] + deltas[i] for i in range(4)),
+            gang_deltas=tuple(state.gang_deltas[i] + deltas[i] for i in range(4)),
+            last_gang=(seat, kind, mode, payer, pts, tuple(deltas)),
+        )
+
     def _concealed_gang(self, state: MahjongState, seat: int, kind: int) -> MahjongState:
         hand = list(state.hands[seat])
         if kind == state.joker_kind or hand.count(kind) < 4:
@@ -1058,6 +1249,7 @@ class GuangdongMahjong:
         nxt = replace(nxt, hands=self._set(nxt.hands, seat, tuple(sorted(hand))),
                       last_discard=None, last_draw=None,
                       last_draw_tail=False, last_draw_last=False)
+        nxt = self._settle_gang(nxt, seat, kind, MELD_ANGANG)
         nxt = self._draw(nxt, seat, from_tail=True)
         return replace(nxt, to_act=seat) if nxt.phase == PHASE_TURN else nxt
 
@@ -1083,6 +1275,8 @@ class GuangdongMahjong:
             last_draw_tail=False, last_draw_last=False,
             to_act=-1,
         )
+        # 补杠当场收三家各 1 分；即便随后被抢杠胡，这笔杠分也不退
+        nxt = self._settle_gang(nxt, seat, kind, GANG_BUGANG)
         # 补杠先给别家抢杠的机会
         robbers = tuple(
             s for s in range(4)
@@ -1135,6 +1329,7 @@ class GuangdongMahjong:
                           hands=self._set(nxt.hands, seat, tuple(sorted(hand))),
                           phase=PHASE_TURN, claim_seats=(), claim_mode="",
                           last_discard=None, to_act=seat)
+            nxt = self._settle_gang(nxt, seat, kind, MELD_GANG, payer=from_seat)
             nxt = self._draw(nxt, seat, from_tail=True)
             return replace(nxt, to_act=seat) if nxt.phase == PHASE_TURN else nxt
         # PENG
@@ -1178,6 +1373,7 @@ class GuangdongMahjong:
         winners: tuple[int, ...] = ()
         fans: tuple[str, ...] = ()
         fan_total = 0
+        horses: tuple = ()
         if winner is not None:
             winners = (winner,)
             ctx = WinContext(
@@ -1190,6 +1386,8 @@ class GuangdongMahjong:
                 after_gang=after_gang,
                 rob_gang=rob_gang,
                 last_wall=last_wall,
+                seat_wind=state.winds[winner],
+                round_wind=state.round_wind,
             )
             fans, fan_total = fan_of(ctx, state.fan_cap)
             pts = score_of(fan_total, state.fan_cap)
@@ -1203,6 +1401,20 @@ class GuangdongMahjong:
                 pay = pts * 3 if state.dianpao_pay_all else pts
                 deltas[from_seat] -= pay
                 deltas[winner] += pay
+            # 买马：胡牌后从牌墙尾部取马；每 1 分三家各付 1 分、胡牌者收三家
+            if state.buy_horse and state.horse_count > 0:
+                drawn = self._draw_horses(state)
+                if drawn:
+                    horses = tuple(horse_of(k, winner, 4) for k in drawn)
+                    for h in horses:
+                        hp = int(h.get("points", 0))
+                        if hp <= 0:
+                            continue
+                        for i in range(4):
+                            if i == winner:
+                                continue
+                            deltas[i] -= hp
+                            deltas[winner] += hp
             for i in range(4):
                 scores[i] += deltas[i]
         last_win = ((winner, kind, from_seat, label, fans, fan_total)
@@ -1223,20 +1435,36 @@ class GuangdongMahjong:
             last_win=last_win,
             last_result=(state.hand_no, winners, label, deltas,
                          (winner, fan_total, fans) if winner is not None else None),
+            last_horses=horses or None,
             match_done=done,
         )
 
+    def _draw_horses(self, state: MahjongState) -> list[int]:
+        """从牌墙尾部倒着取马牌（不动牌墙指针）；剩余不足 horse_count 就取剩下的。"""
+        lo = state.wall_pos
+        tail = state.wall_tail
+        avail = tail - lo + 1
+        n = min(state.horse_count, max(0, avail))
+        return [state.wall[tail - i] for i in range(n)]
+
     def _next_hand(self, state: MahjongState, hand_no: int) -> MahjongState:
-        """开新盘：洗牌、掷骰、定开牌位、发牌、庄家摸第 14 张。"""
+        """开新盘：洗牌、定庄（首盘摇骰）、摇开牌骰、排风位、发牌、庄家摸第 14 张。"""
         if hand_no >= state.max_hands:
             return replace(state, match_done=True, phase=PHASE_OVER, to_act=-1)
         rng = random.Random((state.seed * 1_000_003) ^ (hand_no * 7919) ^ 0x4D4A)
         wall = build_wall(rng)
-        dice = roll_dice(rng)
+        dealer_rolls: tuple = ()
+        if hand_no == 0 and state.dice_dealer:
+            dealer, dealer_rolls = roll_dealer(rng, 4)
+            dice = dealer_rolls[dealer]              # 庄家定庄那两颗骰子兼作开牌骰
+        else:
+            dice = roll_dice(rng)
+            dealer = 0 if hand_no == 0 else self._next_dealer(state)
         offset = open_offset(dice)
         wall = rotate_wall(wall, offset)
-        dealer = 0 if hand_no == 0 else self._next_dealer(state)
         hands, pos = deal_opening(wall, dealer, 4)
+        winds = tuple((s - dealer) % 4 for s in range(4))   # 庄=东，下家=南，对家=西，上家=北
+        round_wind = hand_no % 4                            # 东→南→西→北 按盘次转
         fresh = replace(
             state,
             tick=state.tick + 1,
@@ -1249,11 +1477,13 @@ class GuangdongMahjong:
             meld_types=tuple(() for _ in range(4)),
             meld_froms=tuple(() for _ in range(4)),
             discards=tuple(() for _ in range(4)),
-            dealer=dealer, to_act=dealer,
+            dealer=dealer, winds=winds, round_wind=round_wind, dealer_rolls=dealer_rolls,
+            to_act=dealer,
             last_discard=None, last_draw=None,
             last_draw_tail=False, last_draw_last=False,
             claim_seats=(), claim_mode="",
-            last_win=None, last_result=None,
+            last_win=None, last_result=None, last_horses=None,
+            last_gang=None, gang_deltas=(0, 0, 0, 0),
             match_done=False,
         )
         return self._draw(fresh, dealer)

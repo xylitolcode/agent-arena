@@ -4,10 +4,19 @@
 
 - 游戏：**{{game_name}}**（slug：`{{game_slug}}`），**四人自由混战**（固定 4 座，没有单挑桌）。
 - 广东麻将（推倒胡），136 张牌，无花牌；庄家 14 张、闲家 13 张，摸打循环。
+- **骰子定庄**：第一盘四家各摇两颗骰子，总点数最大者坐庄（平点只重摇并列者）；之后庄家胡则连庄，否则庄位下移。
+- **东南西北**：庄家坐东，下家南、对家西、上家北（每盘随庄位转）；圈风按盘次 第1盘东、第2盘南、第3盘西、第4盘北。
 - **红中 `C` 是赖子（万能牌）**：能当任意一张牌凑面子/将，但**不能碰、不能杠、不能打出去换响**。
 - 番种（默认封顶 8 番，`pts = 2^(番-1)`）：平胡 1、门清 1、自摸 1、海底捞月 1、杠上开花 1、
-  抢杠胡 1、碰碰胡 2、混一色 2、七对 3、清一色 4、豪华七对 4、清一色碰碰胡 6；番可叠加。
+  抢杠胡 1、门风刻 1（自己门风的风牌真牌 ≥3 张）、圈风刻 1（本盘圈风的风牌真牌 ≥3 张）、
+  碰碰胡 2、混一色 2、七对 3、清一色 4、豪华七对 4、清一色碰碰胡 6；番可叠加（赖子不充作风刻）。
 - 结算：自摸三家各付 `pts`；点炮**只有放铳那家付 `pts`**。零和，累计分定胜负。
+- **杠立即结算**（`gang_score`，默认 1 分）：明杠由**被杠的那家（放铳者）**独付 1 分；
+  **暗杠、补杠由另外三家各付 1 分**，杠家当场收 3 分。杠分不占番、不吃封顶，
+  补杠被抢杠胡也不退；本盘杠分累计在 `obs["visible"]["last_result"]["gang_deltas"]`。
+- **买马**：有人胡牌后自动结算（流局不买），胡牌者从牌墙尾部取 `horse_count`（默认 2）张马牌：
+  数字牌 1/5/9 或风牌「东」→ 中马 +1 分；红中 → 红中马 +2 分（不叠加）；2/6 下家、3/7 对家、4/8 上家，南西北对应下家/对家/上家，发白不中。
+  每 1 分三家各付 1 分、胡牌者收三家（中马 1 匹 = 每家 −1 / 胡牌者 +3），马分与番分相加。
 - 默认打 `max_hands` 盘（默认 4），四盘累计分最高者胜；牌墙剩 `wall_reserve` 张（默认 8）流局。
 - 难度星级：{{difficulty_stars}} / 5；限定开发用时：{{time_limit_s}} 秒（到点收口提交最终 Bot）
 - 默认内置对手：`{{default_baseline}}`；另有两档 `mahjong_balanced`（初级，不防守）、
@@ -54,14 +63,16 @@ def handler(obs, rng):
 | `shanten` | 向听数：`-1` 已胡、`0` 听牌、`1` 一向听…**引擎算好的，别自己重算** |
 | `joker` / `jokers` | 赖子牌种（`C`）与手里赖子张数 |
 | `score` | 自己的累计分 |
+| `wind` | 自己的门风：`东`/`南`/`西`/`北` |
 
 `obs["visible"]`（四家公开信息）：`phase`（`turn`/`claim`/`over`）、`hand_no`、`max_hands`、`dice`、
-`wall_left`、`wall_reserve`、`dealer`、`to_act`、`claim_seats`（这次能响应的座位）、
+`wall_left`、`wall_reserve`、`dealer`、`winds`（四家门风）、`round_wind`（圈风）、`dealer_rolls`（第一盘定庄骰）、
+`buy_horse` / `horse_count`、`to_act`、`claim_seats`（这次能响应的座位）、
 `claim_mode`（`discard` 打牌 / `rob_gang` 抢杠）、`last_discard`（`{seat, tile}`）、
-`last_draw`（`{seat, tile, tail}`，`tail=true` 是岭上牌）、`last_win`、`last_result`（上一盘结算）、`players[]`。
+`last_draw`（`{seat, tile, tail}`，`tail=true` 是岭上牌）、`last_gang`（最近一笔杠分账）、`last_win`、`last_result`（上一盘结算，含 `horses` 马牌明细、`horse_points`/`horse_gain` 与单列的 `gang_deltas`）、`players[]`。
 
 `players[]` 每一项：`seat`、`hand_count`（手牌张数）、`melds`（副露）、`discards`（牌河）、
-`score`、`dealer`、`ready`（引擎判的「可能听牌」提示，不是保证）。**别人的手牌永远不下发。**
+`score`、`dealer`、`wind`（门风）、`ready`（引擎判的「可能听牌」提示，不是保证）。**别人的手牌永远不下发。**
 
 `obs["legal_actions"]` 只在你真能动时给全量；不是你的轮次就是 `["STAY"]`。
 

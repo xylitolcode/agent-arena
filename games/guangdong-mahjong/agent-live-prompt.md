@@ -4,11 +4,19 @@
 
 - 广东麻将（推倒胡），固定四人自由混战，136 张牌，无花牌。
 - 开局庄家 14 张、闲家 13 张；摸打循环，牌墙剩 `wall_reserve` 张（默认 8）时流局。
+- **骰子定庄**：第一盘四家各摇两颗骰子，总点数最大者坐庄（平点只重摇并列者）；之后庄家胡则连庄，否则庄位下移。
+- **东南西北**：门风随庄位转（庄=东，下家=南，对家=西，上家=北）；圈风按盘次转（第 1 盘东、第 2 盘南、第 3 盘西、第 4 盘北）。
 - **红中 `C` 是赖子（万能牌）**：可以当任意一张牌组成面子或将对，但**不能碰、不能杠、不能打出去换响**（打赖子等于白送，别干）。
 - 番种（默认封顶 8 番，`pts = 2^(番-1)`，即 1 番 1 分、4 番 8 分、8 番 128 分）：
-  平胡 1、门清 1、自摸 1、海底捞月 1、杠上开花 1、抢杠胡 1、碰碰胡 2、混一色 2、
-  七对 3、清一色 4、豪华七对 4、清一色碰碰胡 6。番可叠加，超过封顶按封顶算。
+  平胡 1、门清 1、自摸 1、海底捞月 1、杠上开花 1、抢杠胡 1、门风刻 1、圈风刻 1、碰碰胡 2、混一色 2、
+  七对 3、清一色 4、豪华七对 4、清一色碰碰胡 6。番可叠加，超过封顶按封顶算；风刻只数真牌，赖子不充数。
 - 结算：自摸三家各付 `pts`；点炮**只有放铳那家付 `pts`**（不包三家）。零和，累计分定胜负。
+- **杠立即结算**（`gang_score`，默认 1 分）：明杠由**被杠的那家（放铳者）**独付 1 分；
+  **暗杠、补杠由另外三家各付 1 分**，杠家当场收 3 分。杠分不占番、不吃封顶，
+  补杠被抢杠胡也不退；本盘杠分累计在 `state.last_result.gang_deltas`，最近一笔在 `state.last_gang`。
+- **买马**：有人胡牌后自动结算（流局不买，不需要你出动作），胡牌者从牌墙尾部取 `horse_count`（默认 2）张马牌：
+  数字牌 1/5/9 或风牌「东」→ 中马 +1 分；红中 → 红中马 +2 分（不叠加）；2/6 下家、3/7 对家、4/8 上家，南西北对应下家/对家/上家，发白不中。
+  每 1 分三家各付 1 分、胡牌者收三家（中马 1 匹 = 每家 −1 / 胡牌者 +3），马分与番分相加。
 - 一局默认打 `max_hands` 盘（默认 4），4 盘累计分最高者胜。
 - 难度 {{difficulty_stars}} / 5，是本平台最高档；限定开发用时 {{time_limit_s}} 秒。
 
@@ -49,6 +57,9 @@
   "state": {
     "tick": 37, "you": 0, "phase": "turn",
     "hand_no": 0, "max_hands": 4, "dealer": 0,
+    "winds": ["东", "南", "西", "北"], "round_wind": "东",
+    "dealer_rolls": [{"seat": 0, "dice": [3, 2], "total": 5}],
+    "buy_horse": true, "horse_count": 2,
     "dice": [3, 2], "open_offset": 5,
     "wall_left": 62, "wall_reserve": 8,
     "to_act": 0, "turn": 0, "claim_seats": [], "claim_mode": "discard",
@@ -58,10 +69,10 @@
     "last_win": null,
     "players": [
       {"seat": 0, "hand_count": 14, "melds": [], "discards": ["9s", "E"],
-       "score": 0, "dealer": true, "ready": false},
+       "score": 0, "dealer": true, "wind": "东", "ready": false},
       {"seat": 1, "hand_count": 13,
        "melds": [{"type": "peng", "tiles": ["7t", "7t", "7t"]}],
-       "discards": [], "score": 0, "dealer": false, "ready": true}
+       "discards": [], "score": 0, "dealer": false, "wind": "南", "ready": true}
     ],
     "last_result": null, "match_done": false
   },
@@ -76,7 +87,8 @@
     "shanten": 0,
     "joker": "C",
     "jokers": 1,
-    "score": 0
+    "score": 0,
+    "wind": "东"
   },
   "awaiting_you": true, "awaiting_seat": 0,
   "legal_actions": ["DISCARD:9s", "DISCARD:1w", "DISCARD:2t", "…"]
@@ -91,7 +103,7 @@
 - `private.draw` 是这一巡刚摸到的牌（空串表示不是摸牌后），`state.last_draw.tail=true` 表示岭上牌（杠后摸），`last_draw` 是最后一张时海底成立。
 - `players[].melds` 是**所有人的副露**，`players[].discards` 是**所有人的牌河**——这两处是你唯一的推理素材：谁在收什么花色、什么牌已经见了几张。
 - `players[].ready` 是引擎判的「可能听牌」提示（不是保证），残局防守用它定威胁。
-- 一盘结束那一帧带 `state.last_result`（`winners` / `label` / `deltas` / `fan` / `fans`），拿它校准自己的番型判断。
+- 一盘结束那一帧带 `state.last_result`（`winners` / `label` / `deltas` / `fan` / `fans` / `horses` / `horse_points` / `horse_gain` / `gang_deltas`），拿它校准自己的番型、买马与杠分收益判断；`deltas` 只含番分+马分，杠分单列。
 - `finished=true` 时多一个 `end`：四家累计分、胜负。
 
 ## 循环写法

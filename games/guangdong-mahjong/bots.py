@@ -100,6 +100,22 @@ def _fan_cap(obs):
         return E.DEFAULT_FAN_CAP
 
 
+def _winds(obs):
+    """(自己的门风序号, 圈风序号)，0 东 / 1 南 / 2 西 / 3 北；字段缺失回落东。"""
+    names = E.WIND_NAMES
+    you = _you(obs)
+    sw = you.get("wind")
+    if not sw:
+        seat = you.get("seat") or 0
+        for p in _visible(obs).get("players") or []:
+            if p.get("seat") == seat:
+                sw = p.get("wind")
+                break
+    rw = _visible(obs).get("round_wind")
+    return (names.index(sw) if sw in names else 0,
+            names.index(rw) if rw in names else 0)
+
+
 def _counts(texts):
     counts = [0] * KIND_COUNT
     for t in texts:
@@ -176,20 +192,23 @@ def _ukeire(counts, melds, jk, remain, base):
 
 # ---------------------------------------------------------------- 3) 听牌期望（算番）
 
-def _win_points(counts, melds_groups, meld_types, joker, cap):
+def _win_points(counts, melds_groups, meld_types, joker, cap, winds=(0, 0)):
     """这一手（14 张）和牌的期望分：自摸三家付、点炮一家付，所以自摸那条按 3 倍算。"""
     tiles = _tiles_of(counts)
-    ctx_r = E.WinContext(tuple(tiles), melds_groups, meld_types, joker_kind=joker)
+    seat_wind, round_wind = winds
+    ctx_r = E.WinContext(tuple(tiles), melds_groups, meld_types, joker_kind=joker,
+                         seat_wind=seat_wind, round_wind=round_wind)
     _n1, fan_r = fan_of(ctx_r, cap)
     pts_r = score_of(fan_r, cap)
-    ctx_z = E.WinContext(tuple(tiles), melds_groups, meld_types, joker_kind=joker, zimo=True)
+    ctx_z = E.WinContext(tuple(tiles), melds_groups, meld_types, joker_kind=joker, zimo=True,
+                         seat_wind=seat_wind, round_wind=round_wind)
     _n2, fan_z = fan_of(ctx_z, cap)
     pts_z = score_of(fan_z, cap)
     # 摸到这张牌后，约 45% 是自己摸到（三家付），55% 是别人打出（一家付）
     return 0.45 * 3.0 * pts_z + 0.55 * pts_r, max(fan_r, fan_z)
 
 
-def _wait_value(counts13, melds, melds_groups, meld_types, joker, cap, remain):
+def _wait_value(counts13, melds, melds_groups, meld_types, joker, cap, remain, winds=(0, 0)):
     """13 张听牌状态的期望：Σ 剩余张数 × 该张的和牌分，附带最大番。"""
     tiles = _tiles_of(counts13)
     exp = 0.0
@@ -202,7 +221,7 @@ def _wait_value(counts13, melds, melds_groups, meld_types, joker, cap, remain):
             continue
         c = list(counts13)
         c[k] += 1
-        pts, fan = _win_points(c, melds_groups, meld_types, joker, cap)
+        pts, fan = _win_points(c, melds_groups, meld_types, joker, cap, winds)
         exp += remain[k] * pts
         kinds += remain[k]
         best_fan = max(best_fan, fan)
@@ -315,6 +334,7 @@ def _evaluate_discards(obs, *, fan_aware=True, defend=True):
     threats = _threats(obs, seat) if defend else {}
     cur = shanten(counts, melds_n, jk)
     weight = _safety_weight(cur) if defend else 0
+    winds = _winds(obs)
 
     # 第一趟：只算向听（便宜），把候选按向听分档
     rows = []
@@ -355,7 +375,7 @@ def _evaluate_discards(obs, *, fan_aware=True, defend=True):
             best_fan = 0
             if fan_aware:
                 exp, wait_n, best_fan = _wait_value(rest, melds_n, meld_groups, meld_types,
-                                                    jk, cap, remain)
+                                                    jk, cap, remain, winds)
             row[0] = score + 5_000_000 + wait_n * 100 + exp * 0.6 + best_fan * 20
         else:
             uk, _kinds = _ukeire(rest, melds_n, jk, remain, sh)
