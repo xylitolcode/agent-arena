@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 76">
+  <defs>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a5a2e"/>
+      <stop offset="1" stop-color="#3a2a16"/>
+    </linearGradient>
+    <linearGradient id="wheat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7dc8a"/>
+      <stop offset="1" stop-color="#c8933c"/>
+    </linearGradient>
+    <linearGradient id="barn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c8553d"/>
+      <stop offset="1" stop-color="#6e2a20"/>
+    </linearGradient>
+  </defs>
+  <!-- field patch -->
+  <polygon points="12,58 46,46 84,58 50,72" fill="#2b2113" stroke="#b98736" stroke-opacity="0.65" stroke-width="1.2"/>
+  <polygon points="18,57 46,48 78,58 50,68" fill="url(#field)"/>
+  <g stroke="#e4b763" stroke-width="1.2" opacity="0.65" fill="none">
+    <path d="M25 58l25-9M30 60l25-9M35 62l25-9M40 64l25-9M45 66l25-9"/>
+  </g>
+  <!-- small scarecrow / banner stake -->
+  <rect x="60" y="24" width="2.4" height="22" rx="1" fill="#b98a48"/>
+  <path d="M62 25h10l-3 4 3 4H62z" fill="url(#barn)" stroke="#f1c97a" stroke-width="0.9"/>
+  <!-- wheat sheaf -->
+  <g transform="translate(30 16)">
+    <path d="M8 34C5 24 7 12 12 5" stroke="#d9a441" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M14 34C13 23 17 12 24 7" stroke="#e8be62" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M4 34C1 26 2 18 5 12" stroke="#c08b37" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    <g fill="url(#wheat)">
+      <ellipse cx="8" cy="9" rx="2.6" ry="5.2" transform="rotate(-24 8 9)"/>
+      <ellipse cx="14" cy="6" rx="2.6" ry="5.4" transform="rotate(-12 14 6)"/>
+      <ellipse cx="20" cy="8" rx="2.6" ry="5.2" transform="rotate(10 20 8)"/>
+      <ellipse cx="4" cy="15" rx="2.2" ry="4.4" transform="rotate(-30 4 15)"/>
+      <ellipse cx="24" cy="13" rx="2.2" ry="4.4" transform="rotate(20 24 13)"/>
+      <ellipse cx="2" cy="25" rx="2.2" ry="4.2" transform="rotate(-18 2 25)"/>
+    </g>
+    <path d="M2 32h20" stroke="#8d5d2b" stroke-width="3" stroke-linecap="round"/>
+    <path d="M3 32h18" stroke="#e5b45c" stroke-width="1" stroke-linecap="round" stroke-opacity="0.7"/>
+  </g>
+</svg>

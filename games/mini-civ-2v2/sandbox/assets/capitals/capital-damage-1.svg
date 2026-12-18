@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 132">
+  <!-- B05 轻损叠层：裂纹 + 焦痕（透明底，叠在 capital-*.svg 上） -->
+  <defs>
+    <radialGradient id="soot1" cx="50%" cy="55%" r="55%">
+      <stop offset="0" stop-color="#120b07" stop-opacity=".55"/>
+      <stop offset=".65" stop-color="#1a110b" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#1a110b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="60" cy="58" rx="34" ry="30" fill="url(#soot1)" opacity=".55"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 屋顶裂纹 -->
+    <path d="M59 10l-3 8 4 4-2 7" stroke="#150c08" stroke-width="1.5" opacity=".82"/>
+    <path d="M60.4 10.4l-2.8 7.7 3.8 3.9-1.7 6" stroke="#ffe6b0" stroke-width=".55" opacity=".35"/>
+    <!-- 主楼折线 -->
+    <path d="M53 39l4 4-2 5 4 3-1 6 3 4" stroke="#150c08" stroke-width="1.4" opacity=".78"/>
+    <path d="M53.8 39.8l3.5 3.6-1.8 4.6 3.7 2.8-1 5.6" stroke="#ffe6b0" stroke-width=".5" opacity=".3"/>
+    <!-- 左墙 -->
+    <path d="M26 68l6 4-2 6 7 3-2 7 5 4" stroke="#140b07" stroke-width="1.5" opacity=".8"/>
+    <path d="M27.2 68.6l5.2 3.7-1.8 5.6 6.3 2.8-1.8 6.4" stroke="#ffe6b0" stroke-width=".5" opacity=".28"/>
+    <!-- 右墙 -->
+    <path d="M93 67l-4 5 3 4-5 4 2 6-3 5" stroke="#100a07" stroke-width="1.5" opacity=".82"/>
+    <!-- 门楼侧裂 -->
+    <path d="M43 81l3 4-1 5 3 4" stroke="#150c08" stroke-width="1.3" opacity=".72"/>
+  </g>
+  <!-- 崩落的碎石与缺口 -->
+  <g fill="#17100b" opacity=".62">
+    <path d="M41 27l5-1 2 4-4 2z"/>
+    <path d="M78 60l4-2 3 3-4 3z"/>
+    <path d="M24 87l5-1 1 4-5 2z"/>
+  </g>
+  <g fill="#f0d796" opacity=".22">
+    <path d="M42.5 27.3l3-.6 1.2 2.4-2.6 1.2z"/>
+    <path d="M79 60.3l2.6-1.3 1.9 1.9-2.5 1.9z"/>
+  </g>
+  <!-- 余烬 -->
+  <g fill="#ff9658" opacity=".7">
+    <circle cx="56" cy="30" r="1.1"/>
+    <circle cx="84" cy="79" r="1.2"/>
+    <circle cx="46" cy="90" r=".9"/>
+  </g>
+</svg>

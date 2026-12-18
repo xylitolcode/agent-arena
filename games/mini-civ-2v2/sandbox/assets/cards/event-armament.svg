@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" width="320" height="420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3f261d"/><stop offset=".55" stop-color="#21130f"/><stop offset="1" stop-color="#100908"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="42%" r="55%">
+      <stop offset="0" stop-color="#f07a5e" stop-opacity=".34"/><stop offset=".6" stop-color="#d9a441" stop-opacity=".08"/><stop offset="1" stop-color="#d9a441" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe7a8"/><stop offset=".45" stop-color="#d9a441"/><stop offset="1" stop-color="#8d6224"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#c8553d"/><stop offset=".55" stop-color="#f07a5e"/><stop offset="1" stop-color="#ffe7a8"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff5e2"/><stop offset=".5" stop-color="#c9c2b2"/><stop offset="1" stop-color="#6d6a60"/>
+    </linearGradient>
+    <pattern id="grain" width="14" height="14" patternUnits="userSpaceOnUse">
+      <path d="M0 14L14 0" stroke="#ffffff" stroke-opacity=".025" stroke-width="1"/>
+    </pattern>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs>
+
+  <rect x="3" y="3" width="314" height="414" rx="18" fill="url(#bg)" stroke="url(#gold)" stroke-width="2.2"/>
+  <rect x="3" y="3" width="314" height="414" rx="18" fill="url(#grain)"/>
+  <rect x="11" y="11" width="298" height="398" rx="13" fill="none" stroke="#f0a58f" stroke-opacity=".3" stroke-width="1"/>
+  <rect x="15" y="15" width="290" height="390" rx="10" fill="none" stroke="#100908" stroke-opacity=".7" stroke-width="2"/>
+  <ellipse cx="160" cy="204" rx="142" ry="142" fill="url(#halo)"/>
+
+  <g fill="none" stroke="url(#gold)" stroke-width="1.6" opacity=".85">
+    <path d="M21 48V27a6 6 0 0 1 6-6h18"/><path d="M299 48V27a6 6 0 0 0-6-6h-18"/>
+    <path d="M21 372v21a6 6 0 0 0 6 6h18"/><path d="M299 372v21a6 6 0 0 1-6 6h-18"/>
+  </g>
+  <g fill="#f2c14e" opacity=".9">
+    <path d="M27 25l3.2 3.2L27 31.4 23.8 28.2z"/><path d="M293 25l3.2 3.2-3.2 3.2-3.2-3.2z"/>
+    <path d="M27 389l3.2 3.2L27 395.4l-3.2-3.2z"/><path d="M293 389l3.2 3.2-3.2 3.2-3.2-3.2z"/>
+  </g>
+
+  <text x="160" y="45" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="10" letter-spacing="3.2" fill="#d8b091">公 共 事 件 · WORLD EVENT</text>
+  <text x="160" y="104" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="43" font-weight="800" letter-spacing="8" fill="#fdf0e6" filter="url(#sh)">军备热</text>
+  <text x="160" y="126" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="9" letter-spacing="5" fill="#a08c7a">ARMAMENT</text>
+  <g stroke="url(#gold)" stroke-width="1.2" opacity=".75"><path d="M92 140h52"/><path d="M176 140h52"/></g>
+  <path d="M160 134l6 6-6 6-6-6z" fill="#f07a5e" stroke="#5e2118" stroke-width="1"/>
+
+  <circle cx="160" cy="222" r="78" fill="#140c0a" stroke="url(#gold)" stroke-width="2"/>
+  <circle cx="160" cy="222" r="70" fill="none" stroke="#f0a58f" stroke-opacity=".28" stroke-width="1" stroke-dasharray="2 5"/>
+  <circle cx="160" cy="222" r="60" fill="#1e1210" stroke="#f0a58f" stroke-opacity=".35" stroke-width="1"/>
+
+  <!-- flames behind anvil -->
+  <path d="M160 172c8 16 24 22 22 42-2 12-10 18-22 22-12-4-20-10-22-22-2-20 14-26 22-42z" fill="url(#flame)" opacity=".82"/>
+  <path d="M160 190c5 10 13 14 12 26-1 8-6 12-12 14-6-2-11-6-12-14-1-12 7-16 12-26z" fill="#fff0c0" opacity=".82"/>
+  <g fill="url(#flame)" opacity=".7">
+    <path d="M126 222c5 9 12 12 11 22-1 7-5 10-11 12-6-2-10-5-11-12-1-10 6-13 11-22z" transform="rotate(-18 126 240)"/>
+    <path d="M194 222c5 9 12 12 11 22-1 7-5 10-11 12-6-2-10-5-11-12-1-10 6-13 11-22z" transform="rotate(18 194 240)"/>
+  </g>
+  <!-- anvil -->
+  <path d="M122 252h76l-8 14h-20v10h16v8h-52v-8h16v-10h-20z" fill="#4a4a48" stroke="#d8d2c2" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M126 254h68" stroke="#fff0c0" stroke-opacity=".6" stroke-width="1.4"/>
+  <!-- sword on anvil -->
+  <g transform="rotate(-28 160 232)">
+    <path d="M160 184l6 10v42h-12v-42z" fill="url(#steel)" stroke="#fff5e2" stroke-width="1"/>
+    <rect x="148" y="234" width="24" height="5" rx="2.5" fill="#f2c14e" stroke="#6e4a1c" stroke-width="1"/>
+    <rect x="156" y="239" width="8" height="16" rx="3" fill="#5b2a1e" stroke="#e2b04f" stroke-width="1"/>
+  </g>
+  <!-- sparks -->
+  <g fill="#ffe7a8">
+    <path d="M136 214l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2z"/>
+    <path d="M186 210l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2z"/>
+    <circle cx="146" cy="204" r="2"/><circle cx="176" cy="200" r="2"/><circle cx="194" cy="224" r="1.6"/>
+  </g>
+
+  <rect x="30" y="322" width="260" height="50" rx="8" fill="#100908" fill-opacity=".74" stroke="#f0a58f" stroke-opacity=".32" stroke-width="1"/>
+  <text x="160" y="343" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="14" fill="#f8ebe3" letter-spacing="1">锻造 / 修城防费用 -2 矿</text>
+  <text x="160" y="362" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="11.5" fill="#f0a58f" letter-spacing="2">炉火不熄 · 军械整备</text>
+
+  <text x="160" y="396" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="3.5" fill="#7c6b62">MINI-CIV · EVENT</text>
+</svg>

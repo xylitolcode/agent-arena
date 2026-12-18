@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420" width="320" height="420">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#172b30"/><stop offset=".55" stop-color="#0d181c"/><stop offset="1" stop-color="#070c0e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe7a8"/><stop offset=".45" stop-color="#d9a441"/><stop offset="1" stop-color="#8d6224"/>
+    </linearGradient>
+    <pattern id="lattice" width="22" height="22" patternUnits="userSpaceOnUse">
+      <path d="M11 0l11 11-11 11L0 11z" fill="none" stroke="#7fb3d5" stroke-opacity=".13" stroke-width="1"/>
+      <circle cx="11" cy="11" r="1.4" fill="#d9a441" fill-opacity=".22"/>
+    </pattern>
+    <radialGradient id="halo" cx="50%" cy="50%" r="55%">
+      <stop offset="0" stop-color="#7fb3d5" stop-opacity=".22"/><stop offset="1" stop-color="#7fb3d5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="3" y="3" width="314" height="414" rx="18" fill="url(#bg)" stroke="url(#gold)" stroke-width="2.2"/>
+  <rect x="9" y="9" width="302" height="402" rx="14" fill="url(#lattice)"/>
+  <rect x="11" y="11" width="298" height="398" rx="13" fill="none" stroke="#7fb3d5" stroke-opacity=".35" stroke-width="1"/>
+  <ellipse cx="160" cy="210" rx="140" ry="140" fill="url(#halo)"/>
+
+  <g fill="none" stroke="url(#gold)" stroke-width="1.8" opacity=".9">
+    <path d="M21 48V27a6 6 0 0 1 6-6h21"/><path d="M299 48V27a6 6 0 0 0-6-6h-21"/>
+    <path d="M21 372v21a6 6 0 0 0 6 6h21"/><path d="M299 372v21a6 6 0 0 1-6 6h-21"/>
+  </g>
+
+  <text x="160" y="66" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="11" letter-spacing="5" fill="#c7af78">公 共 事 件</text>
+  <text x="160" y="102" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="31" font-weight="800" letter-spacing="8" fill="#f2e5c6">风云牌背</text>
+  <text x="160" y="122" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="8.5" letter-spacing="4" fill="#8b7c5e">WORLD EVENT · BACK</text>
+
+  <g transform="translate(160 212)">
+    <circle r="66" fill="#0e1a1d" stroke="url(#gold)" stroke-width="2"/>
+    <circle r="58" fill="none" stroke="#9fd4ee" stroke-opacity=".35" stroke-width="1" stroke-dasharray="3 5"/>
+    <g stroke="#d9a441" stroke-width="1.6" stroke-linecap="round" opacity=".9">
+      <path d="M0-44v14"/><path d="M0 44V30"/><path d="M-44 0h14"/><path d="M44 0H30"/>
+      <path d="M-31-31l10 10"/><path d="M31 31L21 21"/><path d="M31-31L21-21"/><path d="M-31 31l10-10"/>
+    </g>
+    <path d="M0-32L32 0 0 32-32 0z" fill="#122228" stroke="url(#gold)" stroke-width="1.8"/>
+    <path d="M0-18l18 18L0 18-18 0z" fill="#d9a441" fill-opacity=".18" stroke="#f2c14e" stroke-width="1.2"/>
+    <circle r="7" fill="#f2c14e" stroke="#6e4a1c" stroke-width="1.4"/>
+    <g stroke="#9fd4ee" stroke-width="1.4" opacity=".6">
+      <path d="M-52 0h8"/><path d="M44 0h8"/><path d="M0-52v8"/><path d="M0 44v8"/>
+    </g>
+  </g>
+
+  <text x="160" y="330" text-anchor="middle" font-family="'Noto Serif SC','Songti SC','SimSun',serif" font-size="13" fill="#c1b18e" letter-spacing="2">大回合 5 / 9 / 13 · 随机降临</text>
+  <g stroke="#d9a441" stroke-width="1" opacity=".45"><path d="M62 346h196"/><path d="M84 354h152"/></g>
+  <text x="160" y="384" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="8" letter-spacing="3.5" fill="#726752">MINI-CIV · EVENT BACK</text>
+</svg>

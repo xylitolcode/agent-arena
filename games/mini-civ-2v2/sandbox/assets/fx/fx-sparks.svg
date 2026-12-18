@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="hot" cx="50%" cy="52%" r="50%">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#ffe7a8" stop-opacity=".9"/><stop offset="1" stop-color="#e2684f" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="128" cy="134" r="70" fill="url(#hot)" opacity=".7"/>
+  <g stroke-linecap="round">
+    <path d="M128 132L68 52" stroke="#ffe7a8" stroke-width="4"/>
+    <path d="M128 132l66-74" stroke="#f07a5e" stroke-width="3.4"/>
+    <path d="M128 132L38 132" stroke="#f2c14e" stroke-width="3.6"/>
+    <path d="M128 132l92-12" stroke="#ffe7a8" stroke-width="2.8"/>
+    <path d="M128 132L70 204" stroke="#f07a5e" stroke-width="3"/>
+    <path d="M128 132l76 62" stroke="#f2c14e" stroke-width="3.2"/>
+    <path d="M128 132v92" stroke="#ffe7a8" stroke-width="3"/>
+  </g>
+  <g fill="#fff2cc">
+    <path d="M128 116l7 16 16 7-16 7-7 16-7-16-16-7 16-7z"/>
+    <path d="M86 66l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/>
+    <path d="M182 92l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/>
+    <path d="M168 194l3.5 8 8 3.5-8 3.5-3.5 8-3.5-8-8-3.5 8-3.5z" opacity=".9"/>
+    <circle cx="74" cy="170" r="5"/><circle cx="194" cy="150" r="4"/><circle cx="104" cy="48" r="3.5"/>
+  </g>
+</svg>
