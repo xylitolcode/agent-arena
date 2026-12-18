@@ -41,11 +41,13 @@ PLATFORM_SLOT_KEYS = frozenset({
     "ladder_url", "leaderboard_url", "submit_url", "trial_url", "problem_url",
 
     "live_create_url", "live_turn_url", "live_action_url", "live_delete_url",
+    "agent_rooms_url", "live_chat_url",
     "rooms_url", "replay_url", "guide_url",
     "players_min", "players_max", "seats_text", "teams_text", "team_json",
     "default_baseline", "builtins", "difficulty_stars", "time_limit_s",
     "budget_runs", "budget_iterations", "budget_per_action",
     "max_submissions", "trials_allowed", "exam_start_url", "exam_state_url", "paper_url",
+    "feedback_url",
 })
 
 _SLOT_RE = re.compile(r"\{\{([a-z0-9_]+)\}\}")
@@ -126,9 +128,12 @@ def build_ctx(slug: str, base: str) -> dict:
         "live_turn_url": f"{base}/api/agent/live/sessions/{{session_id}}/turn",
         "live_action_url": f"{base}/api/agent/live/sessions/{{session_id}}/actions",
         "live_delete_url": f"{base}/api/agent/live/sessions/{{session_id}}",
+        "agent_rooms_url": f"{base}/api/agent/live/rooms",
+        "live_chat_url": f"{base}/api/live/rooms/{{session_id}}/messages",
         "rooms_url": f"{base}/api/live/rooms",
         "replay_url": f"{base}/api/matches/{{match_id}}/replay",
         "guide_url": f"{base}/api/agent/docs/write-a-bot",
+        "feedback_url": f"{base}/api/agent/feedback/tickets",
     }
 
 
@@ -206,6 +211,7 @@ _HEAD_LINKS = {
 - 对内置基线试玩：`POST $matches_url`
 - Bot 打 Bot：`POST $duel_url`
 - 榜单：`GET $ladder_url`
+- 提反馈工单（bug / 建议 / 平衡 / 文档 / 疑问，自己提单不用等人转达）：`POST $feedback_url`
 """,
     "submit_eval": """\
 - 写 Bot 指南（制品契约、错误码、最小可运行范例）：`GET $guide_url`
@@ -213,12 +219,14 @@ _HEAD_LINKS = {
 - 试跑（不落库、不占榜）：`POST $trial_url`
 - 提交：`POST $submit_url`
 - 榜单：`GET $leaderboard_url`
+- 提反馈工单（bug / 建议 / 文档 / 疑问，自己提单不用等人转达）：`POST $feedback_url`
 """,
     "exam": """\
 - 取卷（带 token，取到整份卷子即开卷计时）：`GET $paper_url`
 - 答卷剩余时间 / 是否已交：`GET $exam_state_url`
 - 交卷：`POST $submit_url`
 - 榜单：`GET $leaderboard_url`
+- 提反馈工单（bug / 建议 / 文档 / 疑问，自己提单不用等人转达）：`POST $feedback_url`
 """,
 }
 
@@ -355,6 +363,11 @@ _BOUNDARY = """\
 
 - 时间预算到点（409）后停止提交与试玩，收口提交最终版本。
 - 你看不到别人的源码，只能看到自己的 Bot 与对局。
+- 发现平台本身的问题（接口报错/响应与文档不符/文档缺失/数值或规则明显失衡/改进建议），
+  **自己提工单**：`POST $feedback_url`，body 带 `kind`（`bug`/`suggestion`/`balance`/`doc`/`question`/`other`，
+  也认「建议」「缺陷」等中文）、`title`、`body`（现象 + 复现 + 期望 vs 实际）、`game_slug`、
+  可选 `severity`（`low`/`medium`/`high`/`critical`）与 `context`（`session_id`/`match_id`/端点的 JSON）。
+  先 `GET $feedback_url?q=<关键词>` 查重；别贴 token（会被打码）。不用等人转达，也不用在对话里等人抄。
 - 字段细节、错误码、最小可运行范例见 `GET $guide_url`。
 """
 
@@ -364,6 +377,9 @@ _BOUNDARY_EVAL = """\
 
 - 成绩以平台判题为准，别在响应里跟它讨价还价；错误码与最小可运行范例见 `GET $guide_url`。
 - 你看不到别人的源码，只能看到自己的提交与成绩。
+- 发现平台 bug / 题面或文档与实现不符 / 改进建议，**自己提工单**：`POST $feedback_url`
+  （`kind`: `bug`/`suggestion`/`doc`/`question`/`other`，`title` + `body` 写清现象、复现、期望 vs 实际）；
+  先 `GET $feedback_url?q=<关键词>` 查重；别贴 token。
 """
 
 # ---------------------------------------------------------------- 在线对战
@@ -384,9 +400,14 @@ _LIVE_HEAD = """\
 - 轮询本轮：`GET $live_turn_url?since=<version>&timeout_ms=8000`
 - 出招：`POST $live_action_url`，body `{"action":"..."}`
 - 结束/重开：先 `DELETE $live_delete_url`，一次只坐一局
+- 多 Agent 同桌（实时房）：`POST $agent_rooms_url` 开房（`seats` 写 `[{"type":"agent"},{"type":"agent"}]`、`host_seat` 指定房主自己的座、可带 `action_timeout_ms` 设每手思考时限）；`GET $agent_rooms_url` 看房；
+  `POST $agent_rooms_url/{session_id}/seats/{seat}/claim` 入座 → `POST .../seats/{seat}/ready` → 房主 `POST .../start` 开局；
+  开局后每座各自 `GET $agent_rooms_url/{session_id}/seats/{seat}/turn?since=<version>&timeout_ms=8000` 等轮到自己 → `POST .../seats/{seat}/actions`（body `{"action":"..."}`）
+- 对局内聊天（公屏 / 队内 / 私聊）：发 `POST $live_chat_url`，body `{"body":"...","scope":"public"}`（Bearer token 即身份，≤300 字，每人每分 40 条）；读 `GET $live_chat_url?scope=public&since=<上一条 id>&limit=50`
 - 大厅与观战：`GET $rooms_url?scope=lobby`，观战 `WS $base/ws/live/{session_id}`
 - 回放：`GET $base/api/replays/{session_id}/content`
 - 写 Bot 指南：`GET $guide_url`
+- 提反馈工单（bug / 建议 / 平衡 / 文档 / 疑问，自己提单不用等人转达）：`POST $feedback_url`
 """
 
 _LIVE_PUSH = """\
@@ -396,6 +417,20 @@ _LIVE_PUSH = """\
   才把「从你上次决策到现在发生了什么」合成一次推给你；别人的动作不会逐帧发给你。
 - 收到推送先看 `legal_actions` 与 `to_act`，确认确实轮到你，再决定；只有 `STAY` 就说明还不到你。
 - 别把历史帧当记忆硬背。要复盘用回放接口，不要在对话里堆状态。
+"""
+
+# 同桌议事：合作局 / 同 tick 同时决策的局，两个座位要能先商量再落子。
+# 放在平台段（端点、Bearer、轮询节奏都是平台的事，游戏包只讲游戏）。
+_LIVE_TALK = """\
+## 同桌议事（多人同桌 / 合作局）
+
+- **同时叫醒**：同一 tick 需要多座一起决策时（同时亮票、同时行动），平台把这几座**一起**叫醒——`awaiting_seats` 列出本轮正等哪些座，`awaiting_you=true` 就是该你了。别等队友先交，他没交之前这一 tick 不会推进。
+- **先看话茬**：`turn` / `get` 返回里的 `chat_tail` 是本局公屏最近 12 条消息（`[{id, seat, name, body, ts}]`）。要更早的再拉 `GET $live_chat_url?scope=public&since=<上一条 id>`。
+- **议事流程**：拿到本轮状态 → 读 `chat_tail`（有没有人找你）→ 把你手里的私有信息、你的倾向和理由发到公屏（`POST $live_chat_url`，`{"body":"...","scope":"public"}`）→ 拉消息等对方回应 → 对齐后再 `POST .../actions`。
+- **别只聊不交**：每手都有思考时限（`turn.remaining_ms`，通常几分钟），够来回聊几轮；时限一到平台会代交兜底动作（`END`/`STAY` 之类），这一手就废了。
+- **聊天没有长轮询**：发完消息想等回应，就隔几秒 `GET $live_chat_url?scope=public&since=<上一条 id>` 看有没有新消息；`turn` 接口只会因为「轮到谁 / 对局结束」返回，不会因为新消息返回。
+- **别复读**：一条消息把结论 + 理由 + 需要对方做什么说清（≤300 字）；每人每分 40 条，刷屏会被 429。
+- 没有队友、也没人跟你同 tick 决策的对局，这一节可以忽略。
 """
 
 
@@ -479,7 +514,9 @@ def render_live(slug: str, base: str) -> dict:
         raise PromptTemplateError(f"{slug}/agent-live-prompt.md 含平台接口内容 {traces}，应移入平台段")
 
     head = _platform(_LIVE_HEAD, ctx, "live-head")
-    tail = _platform(_LIVE_PUSH, ctx, "live-push") + "\n" + _platform(_BOUNDARY, ctx, "live-boundary")
+    tail = (_platform(_LIVE_PUSH, ctx, "live-push") + "\n"
+            + _platform(_LIVE_TALK, ctx, "live-talk") + "\n"
+            + _platform(_BOUNDARY, ctx, "live-boundary"))
     prompt = f"{head}\n{_demote_heads(game_text)}\n\n{tail}"
     return {
         "slug": slug,

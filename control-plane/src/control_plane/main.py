@@ -21,6 +21,7 @@ from .api.replay import router as replay_router
 from .api.ws_live import router as ws_live_router
 from .api.live_agent import router as live_agent_router
 from .api.live_arena import router as live_arena_router
+from .api.feedback import router as feedback_router
 from .config import settings
 from .models.db import init_db
 from .services import live_gc, live_session
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(ws_live_router)
     app.include_router(live_agent_router)
     app.include_router(live_arena_router)
+    app.include_router(feedback_router)
     return app
 
 

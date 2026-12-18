@@ -35,6 +35,15 @@ class MatchResult:
     winner_seats: list[int] = field(default_factory=list)
 
 
+def _spectator_view(game, state) -> dict | None:
+    """可选内核钩子 spectate(state)：返回观众全局 visible；未实现返回 None。"""
+    fn = getattr(game, "spectate", None)
+    if not callable(fn):
+        return None
+    obs = fn(state) or {}
+    return obs.get("visible") or {}
+
+
 def resolve_teams(raw: list) -> list[str] | None:
     """座位上的 team 标签归一化成 str 列表；全空返回 None（自由混战）。
 
@@ -158,13 +167,17 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
                 frame_obs["private"] = obs["you"]
             obs_frames.append(frame_obs)
 
-        turns.append({
+        turn_entry = {
             "t": state.tick,
             "obs": obs_frames,
             "actions": records,
             "events": [],
             "hash": game.hash(state),
-        })
+        }
+        spec = _spectator_view(game, state)
+        if spec is not None:
+            turn_entry["spectator"] = {"visible": spec}
+        turns.append(turn_entry)
         state = game.step(state, actions)
 
     result = game.result(state)
@@ -227,6 +240,9 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
             for i in range(n)
         ],
     }
+    spec_final = _spectator_view(game, state)
+    if spec_final is not None:
+        replay["final"]["spectator"] = {"visible": spec_final}
     return MatchResult(
         replay=replay,
         result=result,

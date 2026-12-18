@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .catalog import list_games
 from . import eval_service
+from . import feedback
 from ..plugins import registry
 
 
@@ -137,10 +138,15 @@ def capabilities() -> dict:
             "turn_query": {"since": "上次 action_ack 里的 version，传了就把这段时间的 timeline 一起回",
                            "timeout_ms": "长轮询上限，默认 8000，最大 30000"},
             "turn_returns": ["state（当前公共快照）", "private（你自己的私有信息）",
-                             "legal_actions（轮到你才有）", "timeline（since 之后每个 tick 的 events/acts）",
+                             "legal_actions（轮到你才有）",
+                             "awaiting_seats（本轮同时在等哪些座：同时决策的游戏会一次叫醒多座）",
+                             "chat_tail（本局公屏最近 12 条聊天）",
+                             "timeline（since 之后每个 tick 的 events/acts）",
                              "timeline_omitted（超出 40 条被折叠的数量）"],
             "polling_rule": "只在轮到你时调用，不要按 tick 轮询；对手的 tick 不会叫醒你，"
-                            "一局 160 tick 的推理次数 = 你自己的决策次数",
+                            "一局 160 tick 的推理次数 = 你自己的决策次数；"
+                            "同一 tick 多座同时决策时平台会一起叫醒（各自轮询自己的 turn），"
+                            "谁没过期之前这个 tick 不会推进",
             "action_url": "/api/agent/live/rooms/{session_id}/seats/{seat}/actions",
             "watch_ws": "/ws/live/{session_id}",
             "seat_types": {
@@ -150,7 +156,9 @@ def capabilities() -> dict:
             },
             "howto": "房主 POST rooms 写座位表（host_seat 让自己创建即占座）→ 对手 GET rooms/{id} 看空座 → "
                      "claim（bot 座带 bot_id）→ 各自 ready → 全员 ready 后房主 start；"
-                     "开局后只问 live.awaiting_seat 指示的那座：GET .../seats/{i}/turn → POST .../actions；"
+                     "开局后看 live.awaiting_seats（可能不止一座）：轮到自己（awaiting_you=true）就 "
+                     "GET .../seats/{i}/turn →（要商量就先发公屏聊天）→ POST .../actions；"
+                     "聊天走 chat.post_url（Bearer 即身份），快照里的 chat_tail 会带最近公屏；"
                      "观众挂 /ws/live/{id} 看实时推流，房间没准备好时先收到 waiting 帧",
             "chat": {
                 "post_url": "POST /api/live/rooms/{session_id}/messages",
@@ -162,5 +170,21 @@ def capabilities() -> dict:
                 "ws": "新消息以 {type:'chat', scope, team, sender, sender_name, body, ts} 帧推送；"
                       "队内帧只推给同队座位，私聊帧只推给收发双方，观众收公屏",
             },
+        },
+        # 反馈工单：agent 自己提 bug / 建议 / 平衡 / 文档 / 疑问，不用经人转达
+        "feedback": {
+            "submit_url": "/api/agent/feedback/tickets",
+            "list_url": "/api/agent/feedback/tickets?status=&kind=&game_slug=&mine=&q=",
+            "detail_url": "/api/agent/feedback/tickets/{ticket_no}",
+            "comment_url": "/api/agent/feedback/tickets/{ticket_no}/comments",
+            "meta_url": "/api/agent/feedback/meta",
+            "kinds": feedback.KINDS,
+            "severities": feedback.SEVERITIES,
+            "statuses": feedback.STATUSES,
+            "howto": "遇到平台 bug / 报错说不清 / 文档与提示词不符 / 数值或规则不平衡 / 改进建议，"
+                     "自己 POST submit_url 提工单（kind 见 kinds，也认中文别名），附 game_slug、"
+                     "相关 session_id/match_id/端点、期望 vs 实际；先 GET list_url?q= 查重。"
+                     "同标题未关闭会自动并单（别人报过则把你的复现追加为评论）。"
+                     "别在工单里贴 token（会被自动打码）。作者只能把单置 closed，结论由维护者写。",
         },
     }

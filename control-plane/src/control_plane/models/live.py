@@ -24,6 +24,8 @@ class LiveSession(Base):
     seed: Mapped[int] = mapped_column(Integer)
     max_players: Mapped[int] = mapped_column(Integer, default=2)
     tick_rate_ms: Mapped[int] = mapped_column(Integer, default=200)
+    # 每步思考上限（毫秒，0=用平台默认）：房间接口开了就必须真正生效，不然 agent 会撞默认 60s 缺席兜底
+    action_timeout_ms: Mapped[int] = mapped_column(Integer, default=0)
     visibility: Mapped[str] = mapped_column(String(20), default="public")
     created_by: Mapped[str] = mapped_column(String(64), default="system")
     created_at: Mapped[datetime] = mapped_column(

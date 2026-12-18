@@ -85,6 +85,8 @@ class ActionRequest(BaseModel):
     # 本次决策消耗的搜索迭代数（MCTS rollout / 节点展开 / 局面评估），如实上报；
     # 平台按 manifest 的 backend.budget 累计，超出共享池则本动作不被接受。
     iters: int = 0
+    # 可选观战意图短句：最多 40 字，只随观战全局帧/回放展示，对手看不到，不影响合法性。
+    intent: str = ""
 
 
 def _agent_live_games() -> list[str]:
@@ -255,13 +257,22 @@ async def post_action(session_id: str, req: ActionRequest, owner: str = Depends(
             "budget": verify_budget.snapshot(owner, slug),
             "hint": "共享迭代池用尽；后续动作只能 iters=0（不搜索）地打，或收摊交最终 bot",
         })
-    accepted = room.submit(room.agent_seat, req.action)
+    detail = room.submit_detail(room.agent_seat, req.action, intent=req.intent)
+    accepted = bool(detail.get("ok"))
     if req.iters > 0:
         room.note_iters(req.iters)  # 单局迭代记账，挑战者分析用
     snap = room.snapshot(room.agent_seat)
     return {
         "type": "action_ack",
         "accepted": accepted,
+        # code: ACCEPTED / ALREADY_APPLIED（重复提交，已生效）/ ALREADY_PENDING /
+        #       ILLEGAL_ACTION / ACTION_PENDING / NOT_YOUR_TURN / TURN_ALREADY_DECIDED / FINISHED
+        "code": detail.get("code", ""),
+        "reason": detail.get("reason", ""),
+        "duplicate": bool(detail.get("duplicate")),
+        "applied_tick": detail.get("applied_tick"),
+        # 整理后的观战意图回显（本人可见，对手看不到）
+        "intent": detail.get("intent", ""),
         "action": req.action,
         "iters": req.iters,
         "budget": budget,

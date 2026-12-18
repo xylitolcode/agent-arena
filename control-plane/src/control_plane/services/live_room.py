@@ -18,7 +18,7 @@ from collections import deque
 from pathlib import Path
 
 from ..plugins import registry
-from ..services import live_session
+from ..services import live_chat, live_session
 from ..services.ladder import apply_ranking
 from ..services.live_driver import SteppedMatch
 from ..services.replay_store import record_replay
@@ -33,9 +33,23 @@ DEFAULT_HUMAN_TURN_TIMEOUT_MS = int(os.environ.get("ARENA_HUMAN_TURN_TIMEOUT_MS"
 # WS 就等于给自己开了个连接池漏洞。
 MAX_SUBS = int(os.environ.get("ARENA_LIVE_MAX_SUBS", 200))
 
-# 轮到一座「认领了但没人在线」的 human 座：等这么久就替它走兜底动作。
-# 用「在思考」的超时（240s）会让整桌每 tick 卡四分钟，等于把房间焊死。
-ABSENT_TURN_TIMEOUT_MS = int(os.environ.get("ARENA_LIVE_ABSENT_TIMEOUT_MS", 30_000))
+# 轮到一座「没人接」的座（网页 human 掉线 / 单机 live 的 HTTP 座）：等这么久就替它走兜底动作。
+# 用「在思考」的超时（240s）会让整桌每 tick 卡四分钟，等于把房间焊死；30s 又太紧（冷启动/网络抖一下就吃代打），定 60s。
+ABSENT_TURN_TIMEOUT_MS = int(os.environ.get("ARENA_LIVE_ABSENT_TIMEOUT_MS", 60_000))
+
+# 每个座位第一次决策额外给的宽限（开局读题/初始化上下文需要时间），之后按正常超时。
+FIRST_TURN_GRACE_MS = int(os.environ.get("ARENA_FIRST_TURN_GRACE_MS", 30_000))
+
+# 超时兜底的优先级：优先结束行动/跳过，绝不在 agent 不知情时替它下进攻命令。
+FALLBACK_PRIORITY = ("END", "STAY")
+
+
+def pick_fallback(legal: list) -> str:
+    """超时/托管时的保守代替动作：END > STAY > 第一个合法动作。"""
+    for pref in FALLBACK_PRIORITY:
+        if pref in legal:
+            return pref
+    return legal[0]
 
 # 事件时间线环形缓冲：agent 只在「轮到它」时被叫醒，叫醒那一刻把它上次决策之后
 # 发生的事折叠成一条时间线一起给它，而不是让它每 tick 都读一帧全量状态。
@@ -120,6 +134,7 @@ class LiveRoom:
         self.version = 0                      # 每次推进 +1，HTTP 长轮询靠它判断「有没有新东西」
         self._changed = asyncio.Event()
         self._wake = asyncio.Event()
+        self._seat_deadlines: dict[int, float] = {}   # 本 tick 每个等待座各自的超时截止（monotonic）
         self._claims: dict[int, Sub] = {}     # 网页玩家认领的座位
         self.agent_seat: int | None = None    # agent 通道占用的座位
         self.agent_owner: str | None = None
@@ -135,6 +150,9 @@ class LiveRoom:
         }
         self._turn_ready_at: float | None = None
         self._await_frame: dict | None = None   # 当前停在哪一座等出招（晚到玩家补推用）
+        self._seat_awaits: dict[int, int] = {}  # 每座已经进入过多少次「等你出招」（首回合宽限判定）
+        self._await_started_at: float | None = None   # 当前等待从何时开始（算 remaining_ms）
+        self._await_timeout_ms: int | None = None     # 当前等待的总时限（含首回合宽限）
         # 事件时间线：(version, tick, events)。agent 用 since=上次看到的 version 取增量。
         self._history: deque = deque(maxlen=HISTORY_MAX)
         self._finalized = False
@@ -206,16 +224,22 @@ class LiveRoom:
         sub.own_view = sub.claimed
         self.subs.append(sub)
         if self.done:
-            self._push(sub, self.end_frame or {"type": "end"})
+            if self.end_frame and (self.end_frame.get("error") or self.end_frame.get("aborted")):
+                self._push(sub, self.end_frame)
+            else:
+                # 晚到的观众也要拿全局终局帧；座位帧仅给认领了座位的玩家
+                self._push(sub, self.driver.end_frame(sub.seat, spectator=not sub.own_view))
         else:
-            frame = self.driver.state_frame(sub.seat)
-            if not sub.own_view:
-                frame.pop("private", None)
+            # 观众拿全局无迷雾帧（内核有 spectate 钩子）或回落公共视野；玩家拿自己座位帧
+            if sub.own_view:
+                frame = self.driver.state_frame(sub.seat)
+            else:
+                frame = self.driver.spectator_frame()
             sub.last_state = frame
             self._push(sub, frame)
             # 晚到的玩家：对局已经停在他的座位上等他，得当场把 your_turn 补给他，
             # 否则他一直看盘面、对局卡到他超时兜底为止。
-            if sub.claimed and not self.done and self.driver.awaiting == sub.seat:
+            if sub.claimed and not self.done and sub.seat in self.driver.awaiting_seats:
                 tf = self._turn_frame(sub.seat)
                 sub.last_state = {k: v for k, v in tf.items() if k != "legal_actions"}
                 self._push(sub, tf)
@@ -225,10 +249,11 @@ class LiveRoom:
         """「轮到你了」帧：盘面 + 合法动作。await 帧里记着本轮 tick，别自己造。"""
         af = self._await_frame or {}
         tf = self.driver.state_frame(seat)
+        legal = [a for a in self.driver.legal_actions(seat) if a != "STAY"]
         tf.update({
             "type": "your_turn", "seat": seat,
             "tick": af.get("tick", tf.get("tick")),
-            "legal_actions": af.get("legal_actions") or self.driver.legal_actions(seat),
+            "legal_actions": legal,
         })
         return tf
 
@@ -298,37 +323,45 @@ class LiveRoom:
             self._push(sub, frame)
 
     def _broadcast_states(self) -> None:
-        cache: dict[int, dict] = {}
+        cache: dict[tuple, dict] = {}
         for sub in list(self.subs):
-            frame = cache.get(sub.seat)
+            # 观众共用一份全局帧；认领座位的玩家各自按座位缓存（带自己的 private）
+            key = ("seat", sub.seat) if sub.own_view else ("spectator",)
+            frame = cache.get(key)
             if frame is None:
-                frame = self.driver.state_frame(sub.seat)
-                if not sub.own_view:
-                    frame.pop("private", None)
-                cache[sub.seat] = frame
+                if sub.own_view:
+                    frame = self.driver.state_frame(sub.seat)
+                else:
+                    frame = self.driver.spectator_frame()
+                cache[key] = frame
             self._push_state(sub, frame)
 
     # -- 出招 -------------------------------------------------------------
-    def submit(self, seat: int, action: str) -> bool:
+    def submit_detail(self, seat: int, action: str, intent: str = "") -> dict:
+        """出招并返回结构化回执（accepted/code/reason/duplicate/intent/legal_actions）。"""
         self.touched()
         awaited = self.driver.awaiting == seat
-        ok = self.driver.submit_action(seat, {"action": action})
+        res = self.driver.submit_action_detail(seat, {"action": action, "intent": intent})
+        ok = bool(res.get("ok"))
         if seat == self.agent_seat:
             st = self.stats
             st["actions"] += 1
-            if ok:
+            if ok and not res.get("duplicate"):
                 st["accepted"] += 1
-            else:
+            elif not ok:
                 st["fallbacks"] += 1
             if awaited and self._turn_ready_at is not None:
                 self._note_decision(int((time.monotonic() - self._turn_ready_at) * 1000))
             self._turn_ready_at = None
-        if ok:
+        if ok and not res.get("duplicate"):
             self._wake.set()
-        return ok
+        return res
 
-    def submit_by_sub(self, sub: Sub, action: str) -> bool:
-        return self.submit(sub.seat, action) if sub.claimed else False
+    def submit(self, seat: int, action: str, intent: str = "") -> bool:
+        return bool(self.submit_detail(seat, action, intent=intent).get("ok"))
+
+    def submit_by_sub(self, sub: Sub, action: str, intent: str = "") -> bool:
+        return self.submit(sub.seat, action, intent=intent) if sub.claimed else False
 
     # -- 给 agent HTTP 通道的只读视图 ---------------------------------------
     def snapshot(self, seat: int, since: int | None = None) -> dict:
@@ -343,7 +376,8 @@ class LiveRoom:
         self.touched()
         state = self.driver.state_frame(seat)
         private = state.pop("private", None)   # 私有信息单独一层，state 只留公共
-        awaiting = self.driver.awaiting
+        awaiting_seats = self.driver.awaiting_seats
+        awaiting = seat in awaiting_seats
         out = {
             "type": "live_state",
             "session_id": self.session_id,
@@ -351,19 +385,83 @@ class LiveRoom:
             "finished": self.done,
             "state": state,
             "private": private,
-            "awaiting_you": awaiting == seat,
-            "awaiting_seat": awaiting,
-            "legal_actions": self.driver.legal_actions(seat) if awaiting == seat else [],
+            "awaiting_you": awaiting,
+            "awaiting_seat": self.driver.awaiting,
+            "awaiting_seats": sorted(awaiting_seats),
+            "legal_actions": self.driver.legal_actions(seat) if awaiting else [],
+            # 本人最近一条已收到的观战意图（只回给本人，对手看不到）
+            "your_intent": self.driver.intent_of(seat),
+            # 公共聊天最近几条：同一 tick 一起被叫醒的两座靠它接着上一句聊
+            "chat_tail": self._chat_tail(seat),
         }
+        if awaiting:
+            # 每座各自的截止时刻（同时等多座时，各自时限可能不同：缺席座 60s、agent 座 240s）
+            dl = self._seat_deadlines.get(seat)
+            if dl is not None:
+                # 轮到你时的思考时限：快到期就先交合法动作；超时平台只代打 END/STAY
+                out["turn"] = {
+                    "timeout_ms": int(self._await_timeout_ms or 0),
+                    "remaining_ms": max(0, int((dl - time.monotonic()) * 1000)),
+                }
         if since is not None:
             out.update(self._timeline_since(since, state.get("tick")))
         if self.done:
             out["end"] = self.driver.end_frame(seat)
         return out
 
+    def _chat_tail(self, seat: int, limit: int = 12) -> list:
+        """公共聊天最近几条（给被叫醒的座位接上话茬用，不含队内/私聊）。"""
+        owner = self.seat_owners.get(seat) or ""
+        if not owner:
+            return []
+        seat_of_owner = {o: s for s, o in self.seat_owners.items() if o}
+        try:
+            rows = live_chat.history(self.session_id, owner, scope="public", limit=limit)
+        except Exception:  # noqa: BLE001 —— 聊天表不可用不该拖垮对局
+            return []
+        return [{
+            "id": r.get("id"),
+            "seat": seat_of_owner.get(r.get("sender")),
+            "name": r.get("sender_name") or "",
+            "body": r.get("body") or "",
+            "ts": r.get("ts"),
+        } for r in rows]
+
     def _timeline_since(self, since: int, tick: int | None) -> dict:
         """把 since 之后的 tick 压成「谁动了什么」的短时间线。"""
+        entries = self._history_entries(since)
+        return self._fold_timeline(entries, since, tick)
+
+    def timeline_all(self, since: int = 0, limit: int = 200) -> dict:
+        """只读局中回看：从 since（version）起的全部事件/动作时间线，不要求轮到谁。
+
+        跟 snapshot 的区别：snapshot 要长轮询等轮到你才返回；这里直接翻历史，
+        用于「刚看到阵亡/漏帧，想回头确认哪一 tick 谁干了什么」。观众/任何座位都可读，
+        只含 events/acts（公共叙事），不含 private。
+        """
+        self.touched()
         entries = [h for h in self._history if h["version"] > since]
+        omitted = max(len(entries) - limit, 0)
+        entries = entries[-limit:]
+        return {
+            "session_id": self.session_id,
+            "version": self.version,
+            "finished": self.done,
+            "since": since,
+            "from_tick": entries[0]["tick"] if entries else self.driver.tick,
+            "to_tick": self.driver.tick,
+            "omitted": omitted,
+            "timeline": [
+                {"version": h["version"], "tick": h["tick"],
+                 "events": list(h["events"]), "acts": list(h.get("acts") or [])}
+                for h in entries
+            ],
+        }
+
+    def _history_entries(self, since: int) -> list:
+        return [h for h in self._history if h["version"] > since]
+
+    def _fold_timeline(self, entries: list, since: int, tick: int | None) -> dict:
         total = len(entries)
         omitted = max(total - TIMELINE_MAX, 0)
         entries = entries[-TIMELINE_MAX:]
@@ -436,13 +534,13 @@ class LiveRoom:
         self.touched()
         deadline = time.monotonic() + max(timeout_s, 0.0)
         while True:
-            if self.done or self.driver.awaiting == seat:
+            if self.done or seat in self.driver.awaiting_seats:
                 break
             left = deadline - time.monotonic()
             if left <= 0:
                 return
             self._changed.clear()            # 先清再复查，避免丢唤醒
-            if self.done or self.driver.awaiting == seat:
+            if self.done or seat in self.driver.awaiting_seats:
                 break
             try:
                 await asyncio.wait_for(self._changed.wait(), timeout=min(left, 1.0))
@@ -475,36 +573,71 @@ class LiveRoom:
                     self._await_frame = frame
                     self._broadcast_states()
                     self._bump()
-                    seat = frame["seat"]
-                    target = self._claims.get(seat)
-                    if target is not None:
-                        self._push(target, self._turn_frame(seat))
-                    waited = 0.0
-                    # human 默认也不是无限等：掉线/走神会把整局钉死在这里，
-                    # 连带占着「一 owner 一局」名额。给个够长的思考上限兜底。
-                    timeout_ms = int(self.meta.get("action_timeout_ms") or 0) \
-                        or DEFAULT_HUMAN_TURN_TIMEOUT_MS
-                    if target is None:
-                        # 这一座压根没人接（认领了没进 WS，或者纯掉线）：别按「人在思考」
-                        # 等 4 分钟，一 tick 停 4 分钟，全桌都被拖死。
-                        timeout_ms = min(timeout_ms, ABSENT_TURN_TIMEOUT_MS)
+                    # 同一 tick 可能需要同时等好几座（同时亮票 / 同时行动）：一起叫醒，
+                    # 全部到齐（或各自超时）才回到 step() 推进，这样两座能先商量再同时落子。
+                    wait_seats = list(frame.get("seats") or [frame["seat"]])
+                    now = time.monotonic()
+                    deadlines: dict[int, float | None] = {}
+                    for seat in wait_seats:
+                        target = self._claims.get(seat)
+                        if target is not None:
+                            self._push(target, self._turn_frame(seat))
+                        # human 默认也不是无限等：掉线/走神会把整局钉死在这里，
+                        # 连带占着「一 owner 一局」名额。给个够长的思考上限兜底。
+                        timeout_ms = int(self.meta.get("action_timeout_ms") or 0) \
+                            or DEFAULT_HUMAN_TURN_TIMEOUT_MS
+                        seat_kind = next((s.get("kind") for s in (self.meta.get("seats") or [])
+                                          if s.get("seat_index") == seat), "")
+                        if target is None and seat_kind != "agent":
+                            # 网页 human 座压根没人接（认领了没进 WS，或者纯掉线）：别按「人在思考」
+                            # 等 4 分钟，一 tick 停 4 分钟，全桌都被拖死。
+                            timeout_ms = min(timeout_ms, ABSENT_TURN_TIMEOUT_MS)
+                        else:
+                            # agent 座走 HTTP 长轮询，不是「缺席」：按房间设置的 action_timeout_ms
+                            # 给足思考时间；每个座位第一次轮到时再多给一段宽限（开局读题）。
+                            if self._seat_awaits.get(seat, 0) == 0:
+                                timeout_ms += FIRST_TURN_GRACE_MS
+                            self._seat_awaits[seat] = self._seat_awaits.get(seat, 0) + 1
+                        deadlines[seat] = now + timeout_ms / 1000.0 if timeout_ms else None
+                    self._await_started_at = now
+                    self._seat_deadlines = {s: d for s, d in deadlines.items() if d is not None}
+                    live_dl = list(self._seat_deadlines.values())
+                    self._await_timeout_ms = int((max(live_dl) - now) * 1000) if live_dl else None
                     while True:
                         try:
                             await asyncio.wait_for(self._wake.wait(), timeout=0.5)
                             break
                         except asyncio.TimeoutError:
-                            waited += 0.5
-                        if timeout_ms and waited * 1000 >= timeout_ms:
-                            fallback = "STAY" if "STAY" in frame["legal_actions"] \
-                                else frame["legal_actions"][0]
+                            pass
+                        now = time.monotonic()
+                        fired = [s for s in wait_seats
+                                 if deadlines.get(s) is not None and now >= deadlines[s]]
+                        if not fired:
+                            continue
+                        for seat in fired:
+                            fallback = pick_fallback(self.driver.legal_actions(seat))
                             self.driver.submit_action(seat, {"action": fallback})
+                            # 超时代打必须留痕：写时间线 + 广播事件帧，agent 回来能看到
+                            note_frame = {
+                                "type": "event", "tick": self.driver.tick,
+                                "events": [
+                                    f"seat{seat} 思考超时，平台代打：{fallback}"
+                                ],
+                                "acts": [{"seat": seat, "action": fallback,
+                                          "status": "timeout_fallback"}],
+                                "timeout": True,
+                            }
+                            self._note_history(note_frame)
+                            self._broadcast(note_frame)
                             if seat == self.agent_seat:
                                 # 平台替 agent 兜底 = 它这手没交出来，记一次无效动作
                                 self.stats["actions"] += 1
                                 self.stats["fallbacks"] += 1
-                                self._note_decision(int(waited * 1000))
-                                self._turn_ready_at = None
-                            break
+                            deadlines[seat] = None
+                        break   # 回到 step()：到齐的座位一并入账，还缺谁再叫醒
+                    self._await_started_at = None
+                    self._await_timeout_ms = None
+                    self._seat_deadlines = {}
                     self._wake.clear()
                     self._await_frame = None
                     continue
@@ -513,7 +646,8 @@ class LiveRoom:
                 if frame.get("type") == "end":
                     self.end_frame = frame
                     for sub in list(self.subs):
-                        self._push(sub, self.driver.end_frame(sub.seat))
+                        self._push(sub, self.driver.end_frame(
+                            sub.seat, spectator=not sub.own_view))
                     break
                 self._note_history(frame)
                 self._broadcast(frame)

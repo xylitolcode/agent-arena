@@ -247,7 +247,8 @@ def check_burst(owner_id: str, capacity: int, refill_per_min: float, bucket: str
     tokens, last = _tokens.get(key, (float(capacity), now))
     tokens = min(float(capacity), tokens + (now - last) * refill_per_min / 60.0)
     if tokens < 1.0:
-        retry_after = max(1.0, (1.0 - tokens) * 60.0 / refill_per_min)
+        # refill_per_min<=0 表示关掉补充（自检/临时封禁场景）：别除零，按一分钟后再试报
+        retry_after = max(1.0, (1.0 - tokens) * 60.0 / refill_per_min) if refill_per_min > 0 else 60.0
         _tokens[key] = (tokens, now)
         raise RateLimited(
             f"请求过频：短时间配额用完了，约 {retry_after:.0f}s 后恢复（持续速率 {refill_per_min:.0f}/分）",

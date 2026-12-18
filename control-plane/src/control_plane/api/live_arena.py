@@ -57,6 +57,8 @@ class StartRoomRequest(BaseModel):
 class ArenaActionRequest(BaseModel):
     action: str
     iters: int = 0
+    # 可选观战意图短句：最多 80 字，随观战全局帧/回放展示；只回显给本人，对手看不到。
+    intent: str = ""
 
 
 def _seat_specs(req: CreateRoomRequest) -> list:
@@ -109,6 +111,7 @@ def create_room(req: CreateRoomRequest, owner: str = Depends(live_owner_soft)) -
             tick_rate_ms=req.tick_rate_ms,
             visibility=req.visibility,
             owner_id=owner,
+            action_timeout_ms=req.action_timeout_ms,
         )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -286,13 +289,21 @@ def room_action(session_id: str, seat_index: int, req: ArenaActionRequest,
             "error": "iters_rejected", "message": str(e),
             "budget": verify_budget.snapshot(owner, body["game_slug"]),
         })
-    accepted = room.submit(seat_index, req.action)
+    detail = room.submit_detail(seat_index, req.action, intent=req.intent)
+    accepted = bool(detail.get("ok"))
     if req.iters > 0:
         room.note_iters(req.iters)
     snap = room.snapshot(seat_index)
     return {
         "type": "action_ack",
         "accepted": accepted,
+        # code: ACCEPTED / ALREADY_APPLIED（重复提交，已生效）/ ALREADY_PENDING /
+        #       ILLEGAL_ACTION / ACTION_PENDING / NOT_YOUR_TURN / TURN_ALREADY_DECIDED / FINISHED
+        "code": detail.get("code", ""),
+        "reason": detail.get("reason", ""),
+        "duplicate": bool(detail.get("duplicate")),
+        "applied_tick": detail.get("applied_tick"),
+        "intent": detail.get("intent", ""),
         "tick": snap["state"].get("tick"),
         # 下次 GET turn 带 since=这个 version，就能拿回这之后的完整时间线
         "version": snap["version"],
@@ -302,6 +313,21 @@ def room_action(session_id: str, seat_index: int, req: ArenaActionRequest,
         "finished": room.done,
         "budget": budget,
     }
+
+
+@router.get("/rooms/{session_id}/timeline")
+def room_timeline(session_id: str, since: int = 0, limit: int = 200) -> dict:
+    """只读局中回看：从头（或 since=<version>）翻到现在的所有事件/动作，不等轮到你。
+
+    用于「刚看到阵亡/漏帧，回头确认哪一 tick 谁做了什么」。只含公共叙事（events/acts），
+    不含任何座位 private；对局结束后完整回放仍走 /api/replays/{id}/content。
+    """
+    body = _session_or_404(session_id)
+    room = live_room.get_room(body["session_id"])
+    if room is None:
+        raise HTTPException(status_code=409, detail="房间还没开局或已回收")
+    limit = min(max(int(limit or 0), 1), 1000)
+    return room.timeline_all(since=max(int(since or 0), 0), limit=limit)
 
 
 @router.delete("/rooms/{session_id}")

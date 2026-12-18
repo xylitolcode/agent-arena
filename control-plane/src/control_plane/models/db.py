@@ -32,6 +32,7 @@ def init_db() -> None:
     from . import eval_trial_usage  # noqa: F401
     from . import exam_start  # noqa: F401
     from . import verify_budget  # noqa: F401
+    from . import feedback  # noqa: F401
     Base.metadata.create_all(engine)
     _ensure_columns()
 
@@ -86,6 +87,7 @@ def _ensure_columns() -> None:
             ("owner_id", "TEXT DEFAULT ''"),
             ("agent_seat", "INTEGER"),
             ("opponent", "TEXT DEFAULT ''"),
+            ("action_timeout_ms", "INTEGER DEFAULT 0"),
             ("self_actions", "INTEGER DEFAULT 0"),
             ("self_accepted", "INTEGER DEFAULT 0"),
             ("self_fallbacks", "INTEGER DEFAULT 0"),

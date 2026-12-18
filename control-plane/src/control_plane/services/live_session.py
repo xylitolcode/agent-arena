@@ -126,6 +126,7 @@ def create_session(
     owner_id: str = "",
     agent_seat: int | None = None,
     opponent: str = "",
+    action_timeout_ms: int = 0,
 ) -> dict:
     """创建一个 pending 会话并写席位。
 
@@ -168,6 +169,7 @@ def create_session(
             owner_id=owner_id,
             agent_seat=agent_seat,
             opponent=opponent,
+            action_timeout_ms=int(action_timeout_ms or 0),
         )
         session.add(ls)
         session.flush()
@@ -493,6 +495,7 @@ def _dump(ls: LiveSession, session) -> dict:
         "seed": ls.seed,
         "max_players": ls.max_players,
         "tick_rate_ms": ls.tick_rate_ms,
+        "action_timeout_ms": int(getattr(ls, "action_timeout_ms", 0) or 0),
         "visibility": ls.visibility,
         "created_at": iso_local(ls.created_at),
         "finished_at": iso_local(ls.finished_at),

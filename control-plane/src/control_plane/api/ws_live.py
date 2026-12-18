@@ -121,7 +121,7 @@ async def ws_live(websocket: WebSocket, session_id: str) -> None:
                 if len(action_times) > ACTION_BURST:
                     await websocket.close(code=1008)
                     break
-                accepted = room.submit_by_sub(sub, msg.get("action"))
+                accepted = room.submit_by_sub(sub, msg.get("action"), intent=msg.get("intent") or "")
                 await websocket.send_json({
                     "type": "action_ack", "accepted": accepted, "action": msg.get("action"),
                 })

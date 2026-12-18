@@ -26,7 +26,8 @@ OWN = "any(string_to_array(%s, ','))"
 # 1.0 三级身份：自测 agent 软件名下的全部 principal(owner_id)
 OWN_MATCH = f"owner_id = {OWN}"
 TABLES = ("eval_submissions", "live_sessions", "agent_bots", "agent_tokens",
-          "agent_budget", "verify_budget", "agent_matches")
+          "agent_budget", "verify_budget", "agent_matches",
+          "feedback_comments", "feedback_tickets")
 
 
 def _owners(conn) -> str:
