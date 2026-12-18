@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="广东麻将">
+  <defs>
+    <linearGradient id="room" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1b17"/>
+      <stop offset="1" stop-color="#050b09"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7d502c"/>
+      <stop offset=".35" stop-color="#3a2214"/>
+      <stop offset=".7" stop-color="#6d4326"/>
+      <stop offset="1" stop-color="#2a180e"/>
+    </linearGradient>
+    <radialGradient id="felt" cx=".5" cy=".35" r=".8">
+      <stop offset="0" stop-color="#1d5c46"/>
+      <stop offset=".7" stop-color="#123a2c"/>
+      <stop offset="1" stop-color="#0a211a"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2=".3" y2="1">
+      <stop offset="0" stop-color="#fffdf6"/>
+      <stop offset=".65" stop-color="#f4efdf"/>
+      <stop offset="1" stop-color="#dfd5bb"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#room)"/>
+  <rect x="24" y="18" width="592" height="324" rx="26" fill="url(#wood)"/>
+  <rect x="42" y="34" width="556" height="292" rx="18" fill="url(#felt)"/>
+  <rect x="42" y="34" width="556" height="292" rx="18" fill="none" stroke="#d8b45a" stroke-opacity=".28"/>
+
+  <text x="320" y="196" text-anchor="middle" font-family="Georgia, serif" font-size="34"
+        letter-spacing="14" fill="#d8b45a" fill-opacity=".1">MAHJONG</text>
+
+  <g transform="translate(320 168)">
+    <g transform="rotate(-16) translate(-132 6)">
+      <rect x="0" y="0" width="70" height="100" rx="9" fill="url(#tile)" stroke="#000" stroke-opacity=".25"/>
+      <text x="35" y="44" text-anchor="middle" font-family="system-ui" font-size="30" font-weight="800" fill="#17764a">八</text>
+      <text x="35" y="80" text-anchor="middle" font-family="system-ui" font-size="26" font-weight="700" fill="#17764a">条</text>
+    </g>
+    <g transform="rotate(-7) translate(-88 2)">
+      <rect x="0" y="0" width="70" height="100" rx="9" fill="url(#tile)" stroke="#000" stroke-opacity=".25"/>
+      <text x="35" y="44" text-anchor="middle" font-family="system-ui" font-size="30" font-weight="800" fill="#1f6fb2">九</text>
+      <text x="35" y="80" text-anchor="middle" font-family="system-ui" font-size="26" font-weight="700" fill="#1f6fb2">筒</text>
+    </g>
+    <g transform="translate(-35 -10)">
+      <rect x="0" y="0" width="76" height="108" rx="10" fill="url(#tile)" stroke="#000" stroke-opacity=".28"/>
+      <rect x="6" y="6" width="64" height="96" rx="7" fill="none" stroke="#000" stroke-opacity=".06"/>
+      <text x="38" y="66" text-anchor="middle" font-family="system-ui" font-size="46" font-weight="800" fill="#c0392b">中</text>
+    </g>
+    <g transform="rotate(7) translate(48 2)">
+      <rect x="0" y="0" width="70" height="100" rx="9" fill="url(#tile)" stroke="#000" stroke-opacity=".25"/>
+      <text x="35" y="44" text-anchor="middle" font-family="system-ui" font-size="30" font-weight="800" fill="#b8342c">七</text>
+      <text x="35" y="80" text-anchor="middle" font-family="system-ui" font-size="26" font-weight="700" fill="#b8342c">万</text>
+    </g>
+    <g transform="rotate(16) translate(96 6)">
+      <rect x="0" y="0" width="70" height="100" rx="9" fill="url(#tile)" stroke="#000" stroke-opacity=".25"/>
+      <text x="35" y="66" text-anchor="middle" font-family="system-ui" font-size="34" font-weight="800" fill="#2a3b33">發</text>
+    </g>
+  </g>
+
+  <text x="320" y="316" text-anchor="middle" font-family="system-ui" font-size="13"
+        letter-spacing="6" fill="#d8b45a" fill-opacity=".8">广东麻将 · 推倒胡</text>
+</svg>
