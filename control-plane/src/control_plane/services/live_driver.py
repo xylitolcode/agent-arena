@@ -332,6 +332,7 @@ class SteppedMatch:
         doc = {
             "format": "arena-replay",
             "version": 1,
+            "game_slug": self.game_slug,
             "gameVersion": self.config.get("game_version", "1.0.0"),
             "seed": self.seed,
             "config": {k: v for k, v in self.config.items() if k != "game_version"},

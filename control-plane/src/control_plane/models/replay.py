@@ -15,6 +15,8 @@ class Replay(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     match_id: Mapped[str] = mapped_column(String(32))
+    # 回放所属游戏（slug）：回放页凭它定位沙盘，缺省 '' 兼容改动前的旧记录
+    game_slug: Mapped[str] = mapped_column(String(64), default="")
     seed: Mapped[int] = mapped_column(Integer)
     hash_alg: Mapped[str] = mapped_column(String(16), default="sha256")
     hash_val: Mapped[str] = mapped_column(String(64))

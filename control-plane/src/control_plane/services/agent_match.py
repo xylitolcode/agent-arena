@@ -131,13 +131,13 @@ def _play_one(specs: list[dict], seed: int, game_slug: str,
         for i, s in enumerate(specs)
     ]
     game, cfg = load_game(game_slug)
-    result = run_match(game, seed, cfg, seats, deadline_ms=50)
+    result = run_match(game, seed, cfg, seats, deadline_ms=50, game_slug=game_slug)
 
     os.makedirs(MATCH_DIR, exist_ok=True)
     match_id = uuid.uuid4().hex[:12]
     replay_key = f"matches/{match_id}.json"
     write_replay(result.replay, os.path.join(MATCH_DIR, f"{match_id}.json"))
-    record_replay(match_id, seed, result.replay, replay_key)
+    record_replay(match_id, seed, result.replay, replay_key, game_slug=game_slug)
     scan_records(match_id, result.replay["turns"])
 
     scores = [float(s) for s in result.result["scores"]]

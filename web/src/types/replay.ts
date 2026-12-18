@@ -44,6 +44,8 @@ export interface ReplayFinalFrame {
 export interface ArenaReplay {
   format: 'arena-replay'
   version: number
+  /** 回放所属游戏 slug；改动前的旧回放没有这个字段 */
+  game_slug?: string
   gameVersion: string
   seed: number
   config: Record<string, unknown>

@@ -69,6 +69,10 @@ def _ensure_columns() -> None:
             ("team_scores", "TEXT DEFAULT '{}'"),
             ("winner_team", "TEXT"),
         ],
+        # 回放所属游戏：回放页据此定位沙盘，旧记录留 ''（前端回退到显式 game 参数）
+        "replays": [
+            ("game_slug", "TEXT DEFAULT ''"),
+        ],
         # 组队局：每个座位的队伍标签（老会话留 NULL，按自由混战读）
         "live_seats": [
             ("team", "INTEGER"),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { GameView } from '@/components/GameView'
-import { useDefaultGameSlug, useGameViewDescriptor } from '@/games/descriptor'
+import { useGameViewDescriptor } from '@/games/descriptor'
 import { adaptViewFrameReplay, loadGameAdapt, type GameAdapt } from '@/games/sandbox'
 import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
@@ -13,10 +13,7 @@ import type { ArenaReplay, ReplayTurn } from '@/types'
 export function ReplayPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const matchId = searchParams.get('match_id')
-  // 游戏由 ?game= 指定；缺省从 /api/games 推导（不写死具体 slug）。
   const gameParam = searchParams.get('game')
-  const SLUG = useDefaultGameSlug(gameParam)
-  const { descriptor, error: descError } = useGameViewDescriptor(SLUG ?? '')
 
   const [meta, setMeta] = useState<ReplayMeta | null>(null)
   const [replay, setReplay] = useState<ArenaReplay | null>(null)
@@ -27,6 +24,11 @@ export function ReplayPage() {
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [input, setInput] = useState(matchId ?? '')
+
+  // 游戏来源优先级：URL ?game= → 回放元数据 game_slug → 回放本体 game_slug。
+  // 不再回退「第一个互动游戏」：手输别的游戏的编号时，那会拿错沙盘导致画面空白。
+  const effectiveGame = gameParam || meta?.game_slug || replay?.game_slug || null
+  const { descriptor, error: descError } = useGameViewDescriptor(effectiveGame ?? '')
 
   useEffect(() => {
     setInput(matchId ?? '')
@@ -135,8 +137,8 @@ export function ReplayPage() {
   function loadById(e: FormEvent) {
     e.preventDefault()
     const v = input.trim()
-    const game = searchParams.get('game')
-    setSearchParams(v ? { match_id: v, ...(game ? { game } : {}) } : {})
+    // 手输编号不带 game：具体游戏由回放元数据决定，避免沿用旧游戏的 ?game=
+    setSearchParams(v ? { match_id: v } : {})
   }
 
   const shownError = error ?? descError
@@ -199,8 +201,10 @@ export function ReplayPage() {
               />
             </div>
           ) : (
-            <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 text-sm text-muted-foreground">
-              加载游戏…
+            <div className="grid h-[352px] w-[352px] place-items-center rounded-lg border border-border bg-card/40 p-4 text-center text-sm text-muted-foreground">
+              {effectiveGame
+                ? '加载游戏…'
+                : '无法识别该回放所属的游戏，请从对应对局结果页进入'}
             </div>
           )}
           <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-4">

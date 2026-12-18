@@ -212,6 +212,7 @@
 ```json
 {
   "match_id": "selftest_match_01",
+  "game_slug": "gomoku",
   "seed": 8675309,
   "hash_alg": "sha256",
   "hash_val": "bbbb000000000002",
@@ -233,6 +234,7 @@
 {
   "format": "arena-replay",
   "version": 1,
+  "game_slug": "gomoku",
   "gameVersion": "1.0.0",
   "seed": 198238234,
   "config": { "size": 8, "max_ticks": 200, "food": 16 },
@@ -243,7 +245,7 @@
 ```
 **404**：`{ "detail": "replay not found" }`。
 
-> 回放本体结构见 `docs/guides/04-replay-and-reproducibility.md`：`format/version/gameVersion/seed/config/bots/turns/results`，每回合带 `hash`。
+> 回放本体结构见 `docs/guides/04-replay-and-reproducibility.md`：`format/version/game_slug/gameVersion/seed/config/bots/turns/results`，每回合带 `hash`。`game_slug` 标识回放所属游戏（加该字段前的旧记录为 `""`）。
 
 ---
 
@@ -305,16 +307,16 @@
 
 - **连接**：`ws://127.0.0.1:8000/ws/live/{session_id}`，未知 session_id 直接关闭（code 1008）。
 - 一个 session 只有一份对局状态，所有连接共享：第一个连上的人把对局跑起来，后面的只订阅，不会重置对局；中途加入从当前 tick 续看，终局只广播一次 `end`。
-- **帧按座位生成**：`you` 是这条连接的座位号，帧内容是该座位的可见信息。观战者看默认视角（seat 0）；隐藏信息游戏（扑克底牌）靠这个只把私有信息发给本人。
+- **帧按身份生成**：认领了座位的玩家拿该座位的可见帧（`you` = 座位号，自己的私有信息在 `private`）；**未认领座位的观战者拿全局观战帧**（顶层 `spectator: true`），不走座位遮蔽——内核实现可选 `spectate(state)` 时下发无迷雾全局信息（地图全显、双方资源/单位/密令/事件，如 `mini-civ`），未实现的游戏回落到 0 号座公共视野（剥掉 `private`，如扑克底牌仍不可见）。agent HTTP 通道 `snapshot` / `state_frame(seat)` 始终只给本座遮蔽帧。观众全局帧（WS `state`/`end`、回放每回合及 `final` 的 `spectator.visible`）额外带顶层 `intents: [{seat, text, tick}]`（座位 0..n-1 固定齐全，未写过则 `text=""`、`tick=-1`），这是出招附带的观战意图文本（≤40 字）；**座位帧 / agent 快照 / 时间线 / 回放 `actions` 记录都不含意图**。
 
 **客户端 → 服务端 帧**
 ```json
 { "type": "join", "seat": 0, "role": "player" }   // 第一条帧决定身份，可省略（默认 viewer/seat0）
-{ "type": "action", "action": "H8" }             // 仅 human 席位，且必须轮到它
+{ "type": "action", "action": "H8", "intent": "观战向短意图（可选，≤40字）" } // 仅 human 席位，且必须轮到它
 { "type": "leave" }
 ```
 - `role="player"` 认领该会话里第一个空闲的 `kind=human` 席位；认领结果以 `joined.claimed` 为准（`false` 表示席位已被人占了，只能看）。
-- `action` 不是自己回合或动作不在 `legal_actions` 里会被拒（`action_ack.accepted=false`）。
+- `action` 不是自己回合或动作不在 `legal_actions` 里会被拒（`action_ack.accepted=false`）；`intent`（可选，最多 40 字，超出截断、空白压缩）仅在观战帧可见，不影响动作合法性。
 
 **服务端 → 客户端 帧**
 ```json
@@ -326,7 +328,7 @@
 { "type": "end", "scores": [14, 2], "outcomes": ["win", "loss"], "stop": "full_time" }
 ```
 - `your_turn` 只发给认领了该席位的连接，带该座位的盘面 + `legal_actions`；**服务端此时停表等出招，不会空转刷 tick**。
-- `end` 帧每座位一份（各自视角），终局后整局落成回放，`GET /api/replays/{session_id}/content` 可取。
+- `end` 帧每座位一份（玩家拿各自座位视角；观众拿全局视角 `spectator:true`），终局后整局落成回放，`GET /api/replays/{session_id}/content` 可取（支持 `spectate` 的游戏每回合与 `final` 带 `spectator.visible` 全局帧）。
 - `GET /api/live/sessions/{id}` 的 `turns` 在终局后回填（取自回放表）。
 
 ### 6.2.1 房间生命周期与回收（GC）

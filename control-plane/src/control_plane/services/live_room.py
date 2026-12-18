@@ -611,7 +611,8 @@ class LiveRoom:
             key = f"matches/{self.session_id}.json"
             with open(os.path.join(MATCH_DIR, f"{self.session_id}.json"), "w", encoding="utf-8") as f:
                 json.dump(replay, f, ensure_ascii=False, indent=2)
-            record_replay(self.session_id, self.driver.seed, replay, key)
+            record_replay(self.session_id, self.driver.seed, replay, key,
+                          game_slug=self.driver.game_slug)
             self.replay_id = self.session_id
         except Exception:  # noqa: BLE001
             self.replay_id = None

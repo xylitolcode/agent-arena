@@ -83,12 +83,12 @@ def challenge(baseline: str, opponent: str = "tier0_random",
     seats_objs = [
         _seat(game_slug, n, "user" if i == 0 else "baseline") for i, n in enumerate(names)
     ]
-    result = run_match(game, seed, config, seats_objs, deadline_ms=50)
+    result = run_match(game, seed, config, seats_objs, deadline_ms=50, game_slug=game_slug)
 
     os.makedirs(MATCH_DIR, exist_ok=True)
     replay_key = f"matches/{match_id}.json"
     write_replay(result.replay, os.path.join(MATCH_DIR, f"{match_id}.json"))
-    record_replay(match_id, seed, result.replay, replay_key)
+    record_replay(match_id, seed, result.replay, replay_key, game_slug=game_slug)
     # 反作弊检测：扫描非法动作/非法率，越阈自动落 pending flag
     scan_records(match_id, result.replay["turns"])
 

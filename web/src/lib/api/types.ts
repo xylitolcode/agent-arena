@@ -195,6 +195,8 @@ export interface LadderRow {
 // ---- M4 回放元数据 ----
 export interface ReplayMeta {
   match_id: string
+  /** 回放所属游戏 slug（改动前的旧记录为 ""） */
+  game_slug: string
   seed: number
   hash_alg: string
   hash_val: string

@@ -17,7 +17,7 @@ MATCH_DIR = Path(os.environ.get("ARENA_MATCH_DIR", Path(__file__).resolve().pare
 
 
 def record_replay(match_id: str, seed: int, replay: dict, object_key: str,
-                  visibility: str = "public") -> dict:
+                  game_slug: str = "", visibility: str = "public") -> dict:
     """写回放索引行；hash 取终局（末回合）状态指纹。同 match_id 幂等覆盖。"""
     turns = replay.get("turns", [])
     hash_val = turns[-1]["hash"] if turns else ""
@@ -25,6 +25,7 @@ def record_replay(match_id: str, seed: int, replay: dict, object_key: str,
 
     row = {
         "match_id": match_id,
+        "game_slug": game_slug or replay.get("game_slug", ""),
         "seed": seed,
         "hash_alg": "sha256",
         "hash_val": hash_val,
@@ -48,6 +49,7 @@ def get_replay(match_id: str) -> dict | None:
             return None
         return {
             "match_id": row.match_id,
+            "game_slug": row.game_slug,
             "seed": row.seed,
             "hash_alg": row.hash_alg,
             "hash_val": row.hash_val,

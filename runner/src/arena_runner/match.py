@@ -117,7 +117,8 @@ def rank_outcomes(result: dict, n: int, teams: list[str] | None = None,
     return ["win" if seat == winner else "loss" for seat in range(n)]
 
 
-def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int = 50) -> MatchResult:
+def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int = 50,
+              game_slug: str = "") -> MatchResult:
     n = len(seats)
     coop = bool(config.get("coop"))
     teams = resolve_teams([s.team for s in seats])
@@ -191,6 +192,7 @@ def run_match(game, seed: int, config: dict, seats: list[Seat], deadline_ms: int
     replay = {
         "format": "arena-replay",
         "version": 1,
+        "game_slug": game_slug,
         "gameVersion": config.get("game_version", "1.0.0"),
         "seed": seed,
         "config": {k: v for k, v in config.items() if k != "game_version"},
