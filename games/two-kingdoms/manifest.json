@@ -1,0 +1,270 @@
+{
+  "slug": "two-kingdoms",
+  "name": "双王共治",
+  "version": "0.1.0",
+  "status": "active",
+  "backend": {
+    "game_type": "interactive",
+    "players": {
+      "min": 2,
+      "max": 2
+    },
+    "coop": true,
+    "difficulty_stars": 4,
+    "time_limit_s": 1800,
+    "kernel": "engine:TwoKingdoms",
+    "default_config": {
+      "max_courts": 40,
+      "hand_cap": 6,
+      "plays_per_turn": 2,
+      "debt_total": 20,
+      "gold_per_debt": 2
+    },
+    "actions": [
+      "VOTE:<a|b|c>",
+      "PLAY:<手牌id>:<王命id>",
+      "FOLD:<手牌id>,<手牌id>:<王命id>",
+      "CHAR:<人物id>:<王命id>",
+      "PAY:<金币手牌id>",
+      "END",
+      "STAY"
+    ],
+    "builtins": [
+      {
+        "id": "tk_random",
+        "level": "easy",
+        "label": "醉臣（入门）",
+        "handler": "bots:tk_random",
+        "desc": "随机挑合法动作，用来验证接入与补位",
+        "is_default": true
+      },
+      {
+        "id": "tk_steward",
+        "level": "medium",
+        "label": "守成派（初级）",
+        "handler": "bots:tk_steward",
+        "desc": "两座共用一套公开规则投票（不互相僵持）；会躲轨道阈值；先对牌、余钱还债、临期才折算"
+      },
+      {
+        "id": "tk_regent",
+        "level": "hard",
+        "label": "摄政派（进阶）",
+        "handler": "bots:tk_regent",
+        "desc": "在守成派基础上会留一张金币底、算债与旗标、临期用人物牌直接喂饱王命"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已推进的原子动作数（每个 step 一个）"
+        },
+        "you": {
+          "type": "object",
+          "description": "本座私有快照（合作局明牌，双方信息相同）：seat / role / side(inner|outer) / side_label / hand[{id,card}] / chars[{id,name}] / plays_left / finished",
+          "properties": {
+            "seat": {
+              "type": "integer"
+            },
+            "role": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string",
+              "enum": [
+                "inner",
+                "outer"
+              ]
+            },
+            "side_label": {
+              "type": "string"
+            },
+            "hand": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "card": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "chars": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "plays_left": {
+              "type": "integer"
+            },
+            "finished": {
+              "type": "boolean"
+            }
+          }
+        },
+        "visible": {
+          "type": "object",
+          "description": "公共盘面（双方手牌明牌）：court/max_courts/phase(start|vote|play|resolve|over)/to_act/tracks{民心,军心,国库,圣眷,王意}/debt/gold_per_debt/hands/chars/decks_left/table/event/flags/events/history/over/outcome/ending",
+          "properties": {
+            "court": {
+              "type": "integer"
+            },
+            "max_courts": {
+              "type": "integer"
+            },
+            "phase": {
+              "type": "string",
+              "enum": [
+                "start",
+                "vote",
+                "play",
+                "resolve",
+                "over"
+              ]
+            },
+            "to_act": {
+              "type": "integer",
+              "description": "出牌阶段轮到谁（0/1）；其余阶段 -1"
+            },
+            "tracks": {
+              "type": "object",
+              "description": "民心/军心/国库/圣眷/王意，各 0~10"
+            },
+            "debt": {
+              "type": "integer",
+              "description": "剩余圣债点数（0 = 已清偿）"
+            },
+            "hands": {
+              "type": "array",
+              "description": "两座手牌（明牌）"
+            },
+            "table": {
+              "type": "array",
+              "description": "桌上未完成的王命（最多 2 张）：id/title/category/text/due/days_left/slots{inner,outer}/inner_left/outer_left/reward"
+            },
+            "event": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "今日事件：id/title/text/options[{key,label,side,effects,tracks,debt,flag,char,cost,soft,available}]/auto/votes/stalled"
+            },
+            "flags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "上一步播报"
+            },
+            "over": {
+              "type": "boolean"
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "",
+                "win",
+                "loss"
+              ]
+            },
+            "ending": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "court",
+            "max_courts",
+            "phase",
+            "to_act",
+            "tracks",
+            "debt",
+            "hands",
+            "table",
+            "event",
+            "flags",
+            "events",
+            "over",
+            "outcome",
+            "ending"
+          ]
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "本 tick 本座的全部合法动作，唯一合法性来源：投票阶段为 VOTE 列表（两座同时投票）；出牌阶段轮到谁谁拿 PLAY/FOLD/CHAR/PAY/END；自动阶段与等待期只有 [\"STAY\"]；终局后只有 [\"STAY\"]"
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "pattern": "^(VOTE:[a-z]|PLAY:c\\d+:R\\d\\d|FOLD:c\\d+,c\\d+:R\\d\\d|CHAR:[a-z]+:R\\d\\d|PAY:c\\d+|END|STAY)$",
+          "description": "VOTE:<a|b|c> 事件投票（两座同一 tick 各交一票；[内]/[外] 专属选项只有对应大臣能投，投出即单独拍板执行；普通选项两票相同才执行，不同→僵持：无效果且王意+1）；PLAY:<手牌id>:<王命id> 标签对牌填 1 槽；FOLD:<手牌id>,<手牌id>:<王命id> 弃 2 张同侧手牌顶 1 槽；CHAR:<人物id>:<王命id> 人物牌顶同侧 2 槽；PAY:<金币手牌id> 还债（债点−2，不占出牌次数）；END 结束本人出牌；STAY 自动阶段/等待期占位。必须以 legal_actions 里的字符串为准"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "两位大臣辅佐钟摆王：凑手牌喂限期王命，共投一票断国事，撑满四十朝会还清圣债",
+    "colors": {
+      "primary": "#c9a227",
+      "board": "#1a1410"
+    },
+    "board": "placeholder",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1"
+    },
+    "viewer": "sandbox@1",
+    "category": "card",
+    "tags": [
+      "双人",
+      "合作",
+      "回合制",
+      "剧情",
+      "卡牌"
+    ],
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    }
+  }
+}
