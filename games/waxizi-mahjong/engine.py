@@ -12,10 +12,13 @@
   5) 对局状态机：turn（出牌方）→ claim（响应方）→ 结算帧 → 下一盘
   6) 结算：番数 → 分，自摸三家付、点炮一家付；胡牌后买马另算
 
-规则取舍（瓦西子 = 推倒胡 + 红中赖子 + 买马 + 透明牌，刻意收窄以适合 Agent 对战）：
-  - **透明牌**：每种牌 4 张副本里 3 张是玻璃牌（对全桌明牌）、1 张是暗牌（只对自己明牌）。
+规则取舍（瓦西子 = 推倒胡 + 红中赖子 + 买马 + 透明牌 + 发牌做局，刻意收窄以适合 Agent 对战）：
+  - **透明牌**：每种牌 4 张副本里 2 张是玻璃牌（对全桌明牌）、2 张是暗牌（只对自己明牌）。
     透明标记绑定物理牌副本，跟牌走；胡牌/向听/番种只吃 kind，不看标记。
     碰/杠默认用透明副本，带 `:OPAQUE` 后缀才用暗牌；打牌同理。
+  - **发牌做局（rig，默认开）**：发牌后把各座起手与牌墙尾部「整张对换」，朝「混一色 / 七对」
+    方向补到近听档，缓解真实概率下大牌极难出现的观感问题。只置换不改牌种总数，每种仍 4 张、
+    每种玻璃牌数不变，零和与可复现性全保；`rig=false` 或 `rig_prob=0` 即回到纯随机发牌。
   - **70 张流局**：全场累计打满 `discard_limit`（默认 70）张立即流局，该张不进响应。
     流局时未听家各付 1 分给听家（`liuju_noten_penalty`），零和。
   - **不能吃**，只能碰、杠、胡；无花牌。番种见第 4 节。
@@ -99,8 +102,17 @@ DEFAULT_FAN_CAP = 8
 GANG_SCORE_DEFAULT = 1
 GANG_BUGANG = "bugang"                   # 补杠的结算口径标签（副露类型仍记作 gang）
 GANG_LABEL = {MELD_GANG: "明杠", MELD_ANGANG: "暗杠", GANG_BUGANG: "补杠"}
+DORA_POINT = 1                           # 每张宝牌额外 +1 分（三家各付，不吃番/不买马）
 
-TRANSPARENT_PER_KIND_DEFAULT = 3          # 每种牌 3 张玻璃牌 + 1 张暗牌
+# 发牌做局（牌力地板）默认值：四座都朝「混一色 / 七对」方向补到「近听」档（实测甜点）。
+# 说明：受牌张守恒所限，只有补到“近听/即听”才真能在实战里开出大牌；温和档转化不出来。
+RIG_TYPES_DEFAULT = ("hun_yi", "qi_dui")
+RIG_FLOOR_MIX_DEFAULT = 12               # 单门+字牌 >= 12（近听混一色）
+RIG_FLOOR_PAIR_DEFAULT = 6               # 对子 >= 6（七对即听）
+RIG_BUDGET_DEFAULT = 8                   # 每座最多对换 8 张（强度刻度）
+RIG_PROB_DEFAULT = 1.0                   # 每盘都做（凑桌求热闹）
+
+TRANSPARENT_PER_KIND_DEFAULT = 2          # 每种牌 2 张玻璃牌 + 2 张暗牌（半明半暗变体）
 DISCARD_LIMIT_DEFAULT = 70                # 全场出牌满 70 张立即流局
 OPAQUE_SUFFIX = ":OPAQUE"                 # 显式用暗牌副本的动作后缀
 HIDDEN_MARK = "?"                         # 公开牌面视图里暗牌占位符（牌面未知，不能当牌面解析）
@@ -248,6 +260,115 @@ def deal_opening_marked(wall: tuple[int, ...], flags: tuple[bool, ...],
     return tuple(out_h), tuple(out_m), pos
 
 
+# ---------------------------------------------------------------- 发牌做局（牌力地板）
+# 思路：在发好牌、转到开牌位之后，把「某座会拿到的那 13 张」与牌墙尾部（未发的摸牌堆）
+# 做「整张（牌面+透明标记）对换」，让起手更贴近「混一色 / 七对」方向。只置换不改牌种总数，
+# 因而每种仍 4 张、每种玻璃牌张数不变，零和与可复现性全保。
+
+def opening_positions(dealer: int, seats: int = 4):
+    """复刻 deal_opening_marked 的发牌顺序，返回 (每座会拿到的牌墙下标, 发完后的摸牌位)。"""
+    order = [(dealer + i) % seats for i in range(seats)]
+    slots = [[] for _ in range(seats)]
+    pos = 0
+    for _ in range(3):
+        for s in order:
+            slots[s].extend(range(pos, pos + 4))
+            pos += 4
+    for s in order:
+        slots[s].append(pos)
+        pos += 1
+    return slots, pos
+
+
+def _keep_value(kind: int, cnt, target: set) -> float:
+    """一张牌在「混一色」方向下的保留价值：同种越多越该留，同花相邻也算连张。"""
+    v = 10.0 * cnt.get(kind, 0)
+    if kind in target and kind < HONOR_START:
+        suit, rank = divmod(kind, 9)
+        for d in (-2, -1, 1, 2):
+            r = rank + d
+            if 0 <= r < 9:
+                v += 3.0 * cnt.get(suit * 9 + r, 0)
+    return v
+
+
+def _rig_seat_mix(w, f, slots, floor: int, rest_start: int) -> bool:
+    """把某座起手往「混一色」方向补一张（一次对换）；已达标或无牌可换返回 False。"""
+    hand = [w[i] for i in slots]
+    cnt = Counter(hand)
+    suits = [sum(cnt.get(s * 9 + r, 0) for r in range(9)) for s in range(3)]
+    best = max(range(3), key=lambda s: suits[s])
+    target = set(range(best * 9, best * 9 + 9)) | set(range(HONOR_START, KIND_COUNT))
+    if sum(1 for k in hand if k in target) >= floor:
+        return False
+    out_idxs = [i for i in slots if w[i] not in target and w[i] != JOKER_KIND]
+    if not out_idxs:
+        return False
+    out_i = min(out_idxs, key=lambda i: _keep_value(w[i], cnt, target))
+    donor_qs = [q for q in range(rest_start, len(w)) if w[q] in target]
+    if not donor_qs:
+        return False
+    c2 = cnt.copy()
+    c2[w[out_i]] -= 1
+    q = max(donor_qs, key=lambda q: _keep_value(w[q], c2, target))
+    w[out_i], w[q] = w[q], w[out_i]
+    f[out_i], f[q] = f[q], f[out_i]
+    return True
+
+
+def _rig_seat_pairs(w, f, slots, floor: int, rest_start: int) -> bool:
+    """把某座起手往「七对」方向补一对（一次对换）；已达标或无牌可换返回 False。"""
+    hand = [w[i] for i in slots]
+    cnt = Counter(hand)
+    pairs = sum(1 for k, c in cnt.items() if c >= 2 and k != JOKER_KIND)
+    if cnt.get(JOKER_KIND, 0) >= 1:            # 赖子当半个对子算
+        pairs += 1
+    if pairs >= floor:
+        return False
+    singles = [k for k, c in cnt.items() if c == 1 and k != JOKER_KIND]
+    if len(singles) < 2:
+        return False
+    for x in singles:                          # x = 想凑成对的那个单张
+        donor_qs = [q for q in range(rest_start, len(w)) if w[q] == x]
+        if not donor_qs:
+            continue
+        for y in singles:                      # y = 拿去换掉的另一个单张
+            if y == x:
+                continue
+            out_idxs = [i for i in slots if w[i] == y]
+            if not out_idxs:
+                continue
+            out_i, q = out_idxs[0], donor_qs[0]
+            w[out_i], w[q] = w[q], w[out_i]
+            f[out_i], f[q] = f[q], f[out_i]
+            return True
+    return False
+
+
+def rig_deal(wall, flags, dealer: int, types, floor_mix: int, floor_pair: int,
+             budget: int, rng: random.Random, seats: int = 4):
+    """发牌做局：四座各自朝目标方向补几张（最多 budget 次对换）。返回 (wall, flags)。"""
+    w, f = list(wall), list(flags)
+    types = tuple(t for t in types if t in ("hun_yi", "qi_dui"))
+    if not types or budget <= 0:
+        return tuple(w), tuple(f)
+    slots, rest = opening_positions(dealer, seats)
+    offset = rng.randrange(len(types))                 # 让混一色/七对在四座间错开
+    dirs = [types[(s + offset) % len(types)] for s in range(seats)]
+    order = list(range(seats))
+    rng.shuffle(order)
+    for _ in range(budget):
+        progressed = False
+        for s in order:
+            if dirs[s] == "hun_yi":
+                progressed |= _rig_seat_mix(w, f, slots[s], floor_mix, rest)
+            elif dirs[s] == "qi_dui":
+                progressed |= _rig_seat_pairs(w, f, slots[s], floor_pair, rest)
+        if not progressed:
+            break
+    return tuple(w), tuple(f)
+
+
 def roll_dice(rng: random.Random) -> tuple[int, int]:
     """两颗骰子，各 1..6。"""
     return (rng.randint(1, 6), rng.randint(1, 6))
@@ -301,6 +422,22 @@ def horse_of(kind: int, winner_seat: int, seats: int = 4) -> dict:
     rel = 1 if rank in (2, 6) else (2 if rank in (3, 7) else 3)
     return {"kind": kind, "tile": tile_str(kind), "reason": HORSE_MISS,
             "hit": False, "points": 0, "seat": (winner_seat + rel) % seats}
+
+
+def dora_kind(indicator: int) -> int:
+    """宝牌指示牌 -> 宝牌：数牌同门顺延(9→1)、风牌东→南→西→北→东、
+    三元牌按 中→白→发→中（即白→发、发→中、中→白）。"""
+    if indicator < 27:
+        base = indicator - indicator % 9
+        return base + (indicator - base + 1) % 9
+    if indicator <= 30:                       # 东南西北 27..30
+        return 27 + (indicator - 27 + 1) % 4
+    return {31: 33, 32: 31, 33: 32}[indicator]   # C中→P白 / F发→C中 / P白→F发
+
+
+def dora_kinds(indicators) -> tuple[int, ...]:
+    """一组指示牌对应的宝牌牌种。"""
+    return tuple(dora_kind(i) for i in indicators)
 
 
 def open_offset(dice: tuple[int, int]) -> int:
@@ -885,7 +1022,15 @@ class MahjongState:
     liuju_noten_penalty: bool                   # 流局未听罚分
     meld_opaque: bool                           # 允许 :OPAQUE 用暗牌副露
     transparent_per_kind: int                   # 每种牌的玻璃牌张数
-    dora: bool                                  # 预留的原作宝牌开关（暂不参与计分）
+    rig: bool                                   # 发牌做局开关（原作增强，默认关）
+    rig_types: tuple[str, ...]                  # 做局目标方向子集：hun_yi（混一色）/ qi_dui（七对）
+    rig_floor_mix: int                          # 混一色方向地板：单门+字牌张数
+    rig_floor_pair: int                         # 七对方向地板：对子数
+    rig_budget: int                             # 每座最多对换几张（强度刻度，越大越强）
+    rig_prob: float                             # 每盘触发做局的概率
+    dora: bool                                  # 宝牌开关（原作增强，默认关）
+    dora_indicators: tuple[int, ...]            # 已翻开的宝牌指示牌（公开信息）
+    last_dora: tuple | None                     # 本盘宝牌明细 (张数, 分数)
     dianpao_pay_all: bool                       # 点炮是否炮家包三家
     match_done: bool
     seed: int
@@ -913,6 +1058,12 @@ class WaxiziMahjong:
             "discard_limit": int(config.get("discard_limit", DISCARD_LIMIT_DEFAULT)),
             "liuju_noten_penalty": bool(config.get("liuju_noten_penalty", True)),
             "meld_opaque": bool(config.get("meld_opaque", True)),
+            "rig": bool(config.get("rig", False)),
+            "rig_types": tuple(config.get("rig_types", RIG_TYPES_DEFAULT)),
+            "rig_floor_mix": int(config.get("rig_floor_mix", RIG_FLOOR_MIX_DEFAULT)),
+            "rig_floor_pair": int(config.get("rig_floor_pair", RIG_FLOOR_PAIR_DEFAULT)),
+            "rig_budget": int(config.get("rig_budget", RIG_BUDGET_DEFAULT)),
+            "rig_prob": float(config.get("rig_prob", RIG_PROB_DEFAULT)),
             "dora": bool(config.get("dora", False)),
         }
         if cfg["wall_reserve"] < 0:
@@ -929,6 +1080,12 @@ class WaxiziMahjong:
             raise ValueError("transparent_per_kind 应在 0..4")
         if cfg["discard_limit"] < 0:
             raise ValueError("discard_limit 不能为负")
+        if cfg["rig_floor_mix"] < 0 or cfg["rig_floor_pair"] < 0:
+            raise ValueError("做局地板不能为负")
+        if cfg["rig_budget"] < 0:
+            raise ValueError("rig_budget 不能为负")
+        if not 0.0 <= cfg["rig_prob"] <= 1.0:
+            raise ValueError("rig_prob 应在 0..1")
         base = MahjongState(
             tick=0, hand_no=0,
             max_hands=max(1, cfg["max_hands"]), max_ticks=max(1, cfg["max_ticks"]),
@@ -963,7 +1120,10 @@ class WaxiziMahjong:
             liuju_noten_penalty=cfg["liuju_noten_penalty"],
             meld_opaque=cfg["meld_opaque"],
             transparent_per_kind=cfg["transparent_per_kind"],
-            dora=cfg["dora"],
+            rig=cfg["rig"], rig_types=cfg["rig_types"],
+            rig_floor_mix=cfg["rig_floor_mix"], rig_floor_pair=cfg["rig_floor_pair"],
+            rig_budget=cfg["rig_budget"], rig_prob=cfg["rig_prob"],
+            dora=cfg["dora"], dora_indicators=(), last_dora=None,
             dianpao_pay_all=cfg["dianpao_pay_all"],
             match_done=False, seed=int(seed),
         )
@@ -1030,6 +1190,8 @@ class WaxiziMahjong:
                 "horses": horses,
                 "horse_points": horse_points,
                 "horse_gain": horse_points * 3,
+                "dora": (state.last_dora[0] if state.last_dora else 0),
+                "dora_points": (state.last_dora[1] if state.last_dora else 0),
                 "gang_deltas": list(state.gang_deltas),
                 "liuju": (
                     {"ready": list(state.last_liuju[0]), "deltas": list(state.last_liuju[1])}
@@ -1114,6 +1276,8 @@ class WaxiziMahjong:
                 if state.last_liuju is not None else None
             ),
             "dora": state.dora,
+            "dora_indicators": [tile_str(k) for k in state.dora_indicators],
+            "dora_kinds": [tile_str(k) for k in dora_kinds(state.dora_indicators)],
             "match_done": state.match_done,
             "size": 0,
             "food": [],
@@ -1231,6 +1395,7 @@ class WaxiziMahjong:
             state.last_draw_tail, state.last_draw_last,
             state.claim_seats, state.claim_mode, state.joker_kind, state.fan_cap,
             state.scores, state.last_win, state.last_result, state.last_horses,
+            state.dora_indicators, state.last_dora,
             state.buy_horse, state.horse_count, state.dice_dealer, state.match_done,
         )
         return hashlib.sha256(repr(payload).encode()).hexdigest()[:16]
@@ -1421,12 +1586,13 @@ class WaxiziMahjong:
                     if i != seat:
                         deltas[i] -= pts
                         deltas[seat] += pts
-        return replace(
+        nxt = replace(
             state,
             scores=tuple(state.scores[i] + deltas[i] for i in range(4)),
             gang_deltas=tuple(state.gang_deltas[i] + deltas[i] for i in range(4)),
             last_gang=(seat, kind, mode, payer, pts, tuple(deltas)),
         )
+        return self._flip_dora(nxt, 1) if nxt.dora else nxt
 
     def _concealed_gang(self, state: MahjongState, seat: int, kind: int) -> MahjongState:
         hand = list(state.hands[seat])
@@ -1598,6 +1764,7 @@ class WaxiziMahjong:
         fans: tuple[str, ...] = ()
         fan_total = 0
         horses: tuple = ()
+        last_dora = None
         if winner is not None:
             winners = (winner,)
             ctx = WinContext(
@@ -1639,6 +1806,19 @@ class WaxiziMahjong:
                                 continue
                             deltas[i] -= hp
                             deltas[winner] += hp
+            # 宝牌：每张 +DORA_POINT 分，三家各付；不吃番、不买马、无里宝
+            if state.dora and state.dora_indicators:
+                dk = set(dora_kinds(state.dora_indicators))
+                all_tiles = list(ctx.tiles) + [t for grp in state.melds[winner] for t in grp]
+                dora_count = sum(1 for t in all_tiles if t in dk)
+                dora_points = dora_count * DORA_POINT
+                if dora_points:
+                    for i in range(4):
+                        if i == winner:
+                            continue
+                        deltas[i] -= dora_points
+                        deltas[winner] += dora_points
+                    last_dora = (dora_count, dora_points)
             for i in range(4):
                 scores[i] += deltas[i]
         else:
@@ -1677,6 +1857,7 @@ class WaxiziMahjong:
             last_result=(state.hand_no, winners, label, deltas,
                          (winner, fan_total, fans) if winner is not None else None),
             last_horses=horses or None,
+            last_dora=last_dora,
             last_liuju=last_liuju,
             match_done=done,
         )
@@ -1688,6 +1869,25 @@ class WaxiziMahjong:
         avail = tail - lo + 1
         n = min(state.horse_count, max(0, avail))
         return [state.wall[tail - i] for i in range(n)]
+
+    def _flip_dora(self, state: MahjongState, n: int = 1) -> MahjongState:
+        """翻开 n 张宝牌指示牌：从牌墙尾部死墙取（消耗 wall_tail，不动正常摸牌位）。
+
+        宝牌指示牌是公开信息；每翻一张，wall_tail 下移一张（死墙少一张可岭上/买马）。
+        dora 关时不生效。
+        """
+        if not state.dora:
+            return state
+        tail = state.wall_tail
+        inds = list(state.dora_indicators)
+        for _ in range(n):
+            if tail <= state.wall_pos:
+                break
+            inds.append(state.wall[tail])
+            tail -= 1
+        if tail == state.wall_tail:
+            return state
+        return replace(state, wall_tail=tail, dora_indicators=tuple(inds))
 
     def _next_hand(self, state: MahjongState, hand_no: int) -> MahjongState:
         """开新盘：洗牌、定庄（首盘摇骰）、摇开牌骰、排风位、发牌、庄家摸第 14 张。"""
@@ -1705,6 +1905,12 @@ class WaxiziMahjong:
             dealer = 0 if hand_no == 0 else self._next_dealer(state)
         offset = open_offset(dice)
         wall, wall_flags = rotate_marked(wall, wall_flags, offset)
+        if state.rig:
+            rig_rng = random.Random((state.seed * 2_654_435_761) ^ (hand_no * 104_729) ^ 0x524947)
+            if rig_rng.random() < state.rig_prob:
+                wall, wall_flags = rig_deal(
+                    wall, wall_flags, dealer, state.rig_types,
+                    state.rig_floor_mix, state.rig_floor_pair, state.rig_budget, rig_rng)
         hands, hand_flags, pos = deal_opening_marked(wall, wall_flags, dealer, 4)
         winds = tuple((s - dealer) % 4 for s in range(4))   # 庄=东，下家=南，对家=西，上家=北
         round_wind = hand_no % 4                            # 东→南→西→北 按盘次转
@@ -1731,9 +1937,12 @@ class WaxiziMahjong:
             last_draw_tail=False, last_draw_last=False,
             claim_seats=(), claim_mode="",
             last_win=None, last_result=None, last_horses=None,
+            dora_indicators=(), last_dora=None,
             last_gang=None, gang_deltas=(0, 0, 0, 0), last_liuju=None,
             match_done=False,
         )
+        if fresh.dora:
+            fresh = self._flip_dora(fresh, 1)
         return self._draw(fresh, dealer)
 
     def _next_dealer(self, state: MahjongState) -> int:

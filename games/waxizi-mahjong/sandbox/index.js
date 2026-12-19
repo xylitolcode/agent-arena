@@ -637,6 +637,11 @@ export function create() {
         ? '<span class="sep"></span><span>第 ' + (handNo + 1) + ' / ' + (maxHands || '?') + ' 盘</span>'
         : '',
       laiziText ? '<span class="sep"></span><span class="joker">赖子 ' + esc(tileText(laiziText)) + '</span>' : '',
+      (mj.doraOn && (mj.doraIndicators || []).length)
+        ? '<span class="sep"></span><span class="dora">宝牌 ' +
+          esc((mj.doraKinds || []).map(tileText).join(' ') || '—') +
+          '（指示 ' + esc((mj.doraIndicators || []).map(tileText).join(' ')) + '）</span>'
+        : '',
       mj.lastGang
         ? '<span class="sep"></span><span class="gang">' + esc(
             (mj.lastGang.label || '杠') + ' ' + (mj.lastGang.points || 0) + ' 分 · ' +
@@ -1072,6 +1077,9 @@ function baseMahjongFrame(v, size) {
     buyHorse: Boolean(src.buy_horse),
     horseCount: Number(src.horse_count || 0),
     joker: typeof src.joker === 'string' ? src.joker : '',
+    doraOn: Boolean(src.dora),
+    doraIndicators: Array.isArray(src.dora_indicators) ? src.dora_indicators : [],
+    doraKinds: Array.isArray(src.dora_kinds) ? src.dora_kinds : [],
     toAct: typeof src.to_act === 'number' ? src.to_act : null,
     claimSeats: Array.isArray(src.claim_seats) ? src.claim_seats : [],
     lastDiscard: src.last_discard || null,
@@ -1080,7 +1088,7 @@ function baseMahjongFrame(v, size) {
     lastGang: src.last_gang || null,
     gangDeltas: Array.isArray(src.gang_deltas) ? src.gang_deltas : [0, 0, 0, 0],
     lastResult: src.last_result || null,
-    transparentPerKind: Number(src.transparent_per_kind || 3),
+    transparentPerKind: Number(src.transparent_per_kind || 2),
     discardTotal: Number(src.discard_total || 0),
     discardLimit: Number(src.discard_limit || 0),
     lastLiuju: src.last_liuju || null,

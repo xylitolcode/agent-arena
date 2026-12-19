@@ -26,13 +26,19 @@
       "gang_score": 1,
       "dianpao_pay_all": false,
       "buy_horse": true,
-      "horse_count": 2,
+      "horse_count": 1,
       "dice_dealer": true,
-      "transparent_per_kind": 3,
+      "transparent_per_kind": 2,
       "discard_limit": 70,
       "liuju_noten_penalty": true,
       "meld_opaque": true,
-      "dora": false
+      "dora": false,
+      "rig": true,
+      "rig_types": ["hun_yi", "qi_dui"],
+      "rig_floor_mix": 12,
+      "rig_floor_pair": 6,
+      "rig_budget": 8,
+      "rig_prob": 1.0
     },
     "actions": [
       "DISCARD:<牌面>",
@@ -197,7 +203,7 @@
             },
             "horse_count": {
               "type": "integer",
-              "description": "每次买马张数（默认 2）"
+              "description": "每次买马张数（默认 1）"
             },
             "to_act": {
               "type": "integer",
@@ -237,7 +243,7 @@
                 "object",
                 "null"
               ],
-              "description": "上一盘结果；deltas 含番分+马分+流局罚分，杠分单列 gang_deltas，liuju 为罚分明细"
+              "description": "上一盘结果；deltas 含番分+马分+宝牌分+流局罚分，杠分单列 gang_deltas，liuju 为罚分明细；dora/dora_points 为本盘宝牌张数与分数"
             },
             "match_done": {
               "type": "boolean"
@@ -275,7 +281,25 @@
             },
             "transparent_per_kind": {
               "type": "integer",
-              "description": "每种牌的玻璃牌张数，默认 3"
+              "description": "每种牌的玻璃牌张数，默认 2"
+            },
+            "dora": {
+              "type": "boolean",
+              "description": "本局是否开启宝牌（默认关）"
+            },
+            "dora_indicators": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "已翻开的宝牌指示牌牌面（公开）：开局翻 1 张、每次杠追加 1 张"
+            },
+            "dora_kinds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "指示牌对应的宝牌牌种（数牌同门顺延 9→1、风牌东→南→西→北、三元牌中→白→发→中）"
             },
             "discard_total": {
               "type": "integer",
@@ -347,7 +371,7 @@
   },
   "frontend": {
     "cover": "assets/cover.svg",
-    "tagline": "四人推倒胡 · 3 透明牌 1 暗牌 · 全场 70 张流局 · 未听罚分 · 头跳截胡 · 买马中马+1/红中+2 · 杠即结算",
+    "tagline": "四人推倒胡 · 2 透明牌 2 暗牌 · 全场 70 张流局 · 未听罚分 · 头跳截胡 · 买马中马+1/红中+2 · 杠即结算",
     "colors": {
       "primary": "#4fb3c9",
       "board": "#10323a"

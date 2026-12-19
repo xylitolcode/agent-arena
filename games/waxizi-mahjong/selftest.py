@@ -523,15 +523,16 @@ off_gang = g8._concealed_gang(st8, seat8, kind5)
 assert off_gang.scores == (0, 0, 0, 0) and off_gang.last_gang[4] == 0, off_gang.last_gang
 print("杠分 ok：明杠被杠者付、暗杠/补杠三家各付、当场进分、零和、可关闭")
 
-# --- 18) 透明牌：每种 3 玻璃 1 暗、同 seed 复现、观察帧不泄露 ---
+# --- 18) 透明牌：每种 N 玻璃 + (4-N) 暗、同 seed 复现、观察帧不泄露 ---
 gw = eng.WaxiziMahjong()
 w1 = gw.init(42, {"max_hands": 2}, 4)
 w2 = gw.init(42, {"max_hands": 2}, 4)
 assert len(w1.wall) == len(w1.wall_transparent) == 136
 assert w1.wall_transparent == w2.wall_transparent, "同 seed 透明标记必须复现"
+tp = w1.transparent_per_kind
 for k in range(eng.KIND_COUNT):
     flags = [f for t, f in zip(w1.wall, w1.wall_transparent) if t == k]
-    assert flags.count(True) == 3 and flags.count(False) == 1, (k, flags)
+    assert flags.count(True) == tp and flags.count(False) == eng.COPIES - tp, (k, flags)
 for seat in range(4):
     o = gw.observe(w1, seat)
     assert len(o["you"]["hand"]) == len(o["you"]["hand_transparent"])
@@ -558,7 +559,7 @@ if any(not f for f in w1.hand_transparent[other]):
 sp = gw.spectate(w1)["visible"]
 for i, p in enumerate(sp["players"]):
     assert "hand_transparent" in p and len(p["hand_transparent"]) == len(p["hand"])
-print("透明牌 ok：3+1 分配、同 seed 复现、座位视角只露玻璃牌、观战全亮")
+print(f"透明牌 ok：{tp}+{eng.COPIES - tp} 分配、同 seed 复现、座位视角只露玻璃牌、观战全亮")
 
 # --- 19) 副露/打牌可指定暗牌副本 ---
 wc = eng.WaxiziMahjong()
@@ -677,6 +678,94 @@ assert vp2["hand_view"] == ([eng.tile_str(k) for k in sorted([kind5] * 3 + other
 assert eng.tile_str(hidden_kind) not in vp2["hand_view"]
 assert vp2["opaque_count"] == 1 and vp2["hand_count"] == 13
 print("牌面视图 ok：手牌按系统牌序+?占位、副露带 ?、牌河带透明标记、不泄露暗牌")
+
+# --- 23) 宝牌 dora：指示牌映射 + 结算 + 杠追加 + 开关 ---
+dg = eng.WaxiziMahjong()
+assert eng.dora_kind(eng.parse_tile("1w")) == eng.parse_tile("2w")
+assert eng.dora_kind(eng.parse_tile("9w")) == eng.parse_tile("1w")     # 同门顺延 9→1
+assert eng.dora_kind(eng.parse_tile("9t")) == eng.parse_tile("1t")
+assert eng.dora_kind(eng.parse_tile("E")) == eng.parse_tile("S")       # 风牌循环
+assert eng.dora_kind(eng.parse_tile("N")) == eng.parse_tile("E")
+assert eng.dora_kind(eng.parse_tile("C")) == eng.parse_tile("P")       # 中→白
+assert eng.dora_kind(eng.parse_tile("P")) == eng.parse_tile("F")       # 白→发
+assert eng.dora_kind(eng.parse_tile("F")) == eng.parse_tile("C")       # 发→中
+# 开：起手翻 1 张指示牌并公开
+dst = dg.init(11, {"max_hands": 1, "dora": True, "buy_horse": False, "joker": False}, 4)
+assert len(dst.dora_indicators) == 1
+dobs = dg.observe(dst, 0)["visible"]
+assert dobs["dora"] is True and len(dobs["dora_indicators"]) == 1 and len(dobs["dora_kinds"]) == 1
+# 杠后追加 1 张指示牌
+gang_dst = dg._settle_gang(dst, 0, eng.parse_tile("1w"), "angang")
+assert len(gang_dst.dora_indicators) == len(dst.dora_indicators) + 1
+# 结算：指示牌 1w → 宝牌 2w，胡牌手里 2 张 2w = 2 张宝牌，+2 分三家各付，零和，不吃番
+wh = kinds("1w 2w 3w 2w 3w 4w 5w 6w 7w 1t 1t 1t 9w 9w")
+assert len(wh) == 14 and eng.is_winning(tuple(wh), 0, None)
+hands_d = list(dst.hands); hands_d[1] = tuple(sorted(wh))
+dst2 = replace(dst, hands=tuple(hands_d), dora_indicators=(eng.parse_tile("1w"),))
+won_d = dg._finish(dst2, winner=1, kind=None, from_seat=1, label="zimo", zimo=True)
+dres2 = dg.observe(won_d, 0)["visible"]["last_result"]
+assert dres2["dora"] == 2 and dres2["dora_points"] == 2, (dres2["dora"], dres2["dora_points"])
+dd = won_d.last_result[3]
+dfan = eng.score_of(won_d.last_result[4][1], 8)
+assert sum(dd) == 0
+assert dd[1] == 3 * dfan + 3 * 2 and all(dd[i] == -(dfan + 2) for i in (0, 2, 3)), (dd, dfan)
+# 关：无指示牌、无宝牌分
+off_d = dg.init(11, {"max_hands": 1, "dora": False, "buy_horse": False}, 4)
+assert off_d.dora_indicators == () and off_d.last_dora is None
+print("宝牌 ok：指示牌映射(顺延/风循环/中白发型)、起手翻1张、杠后追加、每张+1分三家各付、关闭无影响")
+
+# --- 24) 发牌做局（牌力地板）：不破牌墙 + 可复现 + 抬升潜力 + rig_prob=0 不改牌 ---
+rg = eng.WaxiziMahjong()
+
+def _ms_hon_pairs(hand, jk):
+    cnt = [0] * 34
+    for t in hand:
+        cnt[t] += 1
+    jokers = cnt[jk] if jk is not None else 0
+    suits = [sum(cnt[s * 9:s * 9 + 9]) for s in range(3)]
+    hon = sum(cnt[27:34]) - jokers
+    pairs = sum(1 for k in range(34) if cnt[k] >= 2 and k != jk)
+    return max(suits), hon, pairs
+
+# 做局后牌墙仍是每种 4 张、每种玻璃牌张数不变
+for seed in range(1, 61):
+    st = rg.init(seed, {"max_hands": 1, "rig": True, "rig_budget": 6,
+                        "rig_floor_mix": 13, "rig_floor_pair": 6}, 4)
+    wc = [0] * 34
+    for t in st.wall:
+        wc[t] += 1
+    assert all(v == eng.COPIES for v in wc), ("做局破坏了牌种张数", seed)
+    gpc = [0] * 34
+    for t, fl in zip(st.wall, st.wall_transparent):
+        if fl:
+            gpc[t] += 1
+    assert all(v == st.transparent_per_kind for v in gpc), ("做局破坏了玻璃牌分布", seed)
+
+# 同 seed 必可复现
+a = rg.init(7, {"max_hands": 1, "rig": True}, 4)
+b = rg.init(7, {"max_hands": 1, "rig": True}, 4)
+assert a.wall == b.wall and a.hand_transparent == b.hand_transparent and a.hands == b.hands
+
+# rig_prob=0 与关掉做局完全一致（不消耗主发牌随机流）
+off_r = rg.init(9, {"max_hands": 1, "rig": False}, 4)
+z_r = rg.init(9, {"max_hands": 1, "rig": True, "rig_prob": 0.0}, 4)
+assert off_r.wall == z_r.wall and off_r.hands == z_r.hands
+
+# 统计：做局把「混一色方向 / 七对方向」的起手显著抬升
+off_mix = on_mix = off_pair = on_pair = 0
+for seed in range(1, 81):
+    st_off = rg.init(seed, {"max_hands": 1, "rig": False}, 4)
+    st_on = rg.init(seed, {"max_hands": 1, "rig": True, "rig_budget": 6,
+                           "rig_floor_mix": 12, "rig_floor_pair": 6}, 4)
+    for s in range(4):
+        ms, hon, pr = _ms_hon_pairs(list(st_off.hands[s]), st_off.joker_kind)
+        off_mix += (ms + hon >= 10); off_pair += (pr >= 5)
+        ms, hon, pr = _ms_hon_pairs(list(st_on.hands[s]), st_on.joker_kind)
+        on_mix += (ms + hon >= 10); on_pair += (pr >= 5)
+assert on_mix > off_mix * 2, ("混一色潜力未明显抬升", off_mix, on_mix)
+assert on_pair > off_pair, ("七对潜力未抬升", off_pair, on_pair)
+print(f"发牌做局 ok：牌墙/玻璃分布不变、可复现、rig_prob=0 等同关闭、"
+      f"混一色潜力 {off_mix}→{on_mix}、七对潜力 {off_pair}→{on_pair}（80 副 x 4 座）")
 
 print("ALL OK")
 

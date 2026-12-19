@@ -54,6 +54,11 @@ fan_of = E.fan_of
 score_of = E.score_of
 MELD_PENG = E.MELD_PENG
 MELD_ANGANG = E.MELD_ANGANG
+DORA_POINT = E.DORA_POINT
+
+# 凑桌 bot：点炮/抢杠时按此概率放掉、不轻易胡（0=见胡必胡，1=从不点炮胡；自摸照胡）。
+# 想让内置对手更"温和"就调高，想恢复凶狠就设 0。
+HU_PASS_PROB = 0.5
 
 
 # ---------------------------------------------------------------- 观测读取
@@ -99,6 +104,33 @@ def _joker_kind(obs):
         return parse_tile(text)
     except ValueError:
         return None
+
+
+def _dora_set(obs):
+    """本局宝牌牌种集合（从 visible.dora_kinds 解析）；未开宝牌返回空集。"""
+    ks = _visible(obs).get("dora_kinds")
+    if not isinstance(ks, list):
+        return frozenset()
+    out = set()
+    for t in ks:
+        try:
+            out.add(parse_tile(t))
+        except (ValueError, TypeError):
+            pass
+    return frozenset(out)
+
+
+def _is_joker_discard(name, jk):
+    """这个动作是不是「打赖子」。"""
+    if jk is None or not isinstance(name, str) or not name.startswith("DISCARD:"):
+        return False
+    raw = name.split(":", 1)[1]
+    if raw.endswith(":OPAQUE"):
+        raw = raw[:-len(":OPAQUE")]
+    try:
+        return parse_tile(raw) == jk
+    except ValueError:
+        return False
 
 
 def _fan_cap(obs):
@@ -206,8 +238,9 @@ def _ukeire(counts, melds, jk, remain, base):
 
 # ---------------------------------------------------------------- 3) 听牌期望（算番）
 
-def _win_points(counts, melds_groups, meld_types, joker, cap, winds=(0, 0)):
-    """这一手（14 张）和牌的期望分：自摸三家付、点炮一家付，所以自摸那条按 3 倍算。"""
+def _win_points(counts, melds_groups, meld_types, joker, cap, winds=(0, 0), dora=frozenset()):
+    """这一手（14 张）和牌的期望分：自摸三家付、点炮一家付，所以自摸那条按 3 倍算。
+    宝牌每张 +DORA_POINT，引擎口径是「三家各付」，故宝牌贡献恒为 3×dora_pts。"""
     tiles = _tiles_of(counts)
     seat_wind, round_wind = winds
     ctx_r = E.WinContext(tuple(tiles), melds_groups, meld_types, joker_kind=joker,
@@ -218,11 +251,14 @@ def _win_points(counts, melds_groups, meld_types, joker, cap, winds=(0, 0)):
                          seat_wind=seat_wind, round_wind=round_wind)
     _n2, fan_z = fan_of(ctx_z, cap)
     pts_z = score_of(fan_z, cap)
+    dora_cnt = sum(1 for t in tiles if t in dora) + sum(1 for g in melds_groups for t in g if t in dora)
+    dora_gain = 3.0 * dora_cnt * DORA_POINT
     # 摸到这张牌后，约 45% 是自己摸到（三家付），55% 是别人打出（一家付）
-    return 0.45 * 3.0 * pts_z + 0.55 * pts_r, max(fan_r, fan_z)
+    return 0.45 * 3.0 * pts_z + 0.55 * pts_r + dora_gain, max(fan_r, fan_z)
 
 
-def _wait_value(counts13, melds, melds_groups, meld_types, joker, cap, remain, winds=(0, 0)):
+def _wait_value(counts13, melds, melds_groups, meld_types, joker, cap, remain, winds=(0, 0),
+                dora=frozenset()):
     """13 张听牌状态的期望：Σ 剩余张数 × 该张的和牌分，附带最大番。"""
     tiles = _tiles_of(counts13)
     exp = 0.0
@@ -235,7 +271,7 @@ def _wait_value(counts13, melds, melds_groups, meld_types, joker, cap, remain, w
             continue
         c = list(counts13)
         c[k] += 1
-        pts, fan = _win_points(c, melds_groups, meld_types, joker, cap, winds)
+        pts, fan = _win_points(c, melds_groups, meld_types, joker, cap, winds, dora)
         exp += remain[k] * pts
         kinds += remain[k]
         best_fan = max(best_fan, fan)
@@ -355,6 +391,7 @@ def _evaluate_discards(obs, *, fan_aware=True, defend=True):
     cur = shanten(counts, melds_n, jk)
     weight = _safety_weight(cur) if defend else 0
     winds = _winds(obs)
+    dora = _dora_set(obs)
 
     # 第一趟：只算向听（便宜），把候选按向听分档
     rows = []
@@ -371,7 +408,11 @@ def _evaluate_discards(obs, *, fan_aware=True, defend=True):
             glass_by_kind[k] += 1
         else:
             opaque_by_kind[k] += 1
-    for name in _discard_names(obs):
+    names = _discard_names(obs)
+    has_non_joker = True
+    if jk is not None:
+        has_non_joker = any(not _is_joker_discard(n, jk) for n in names)
+    for name in names:
         if name in seen:
             continue
         seen.add(name)
@@ -381,6 +422,8 @@ def _evaluate_discards(obs, *, fan_aware=True, defend=True):
             raw = raw[:-len(":OPAQUE")]
         text = raw
         kind = parse_tile(text)
+        if jk is not None and kind == jk and has_non_joker:
+            continue                          # 有非赖子可打就绝不打赖子
         rest = list(counts)
         rest[kind] -= 1
         rest = tuple(rest)
@@ -392,6 +435,8 @@ def _evaluate_discards(obs, *, fan_aware=True, defend=True):
             score -= 150
         elif glass_by_kind[kind] > 0 and opaque_by_kind[kind] > 0:
             score += 120
+        if dora and kind in dora:
+            score -= 8_000                        # 宝牌尽量留手里赚分，除非同向听下别无可打
         if jk is not None and kind == jk:
             score -= 200_000                     # 赖子当万能牌，几乎永远不打
         # 同分时先丢字牌、再丢边张，别把中间的搭子拆了
@@ -416,7 +461,7 @@ def _evaluate_discards(obs, *, fan_aware=True, defend=True):
             best_fan = 0
             if fan_aware:
                 exp, wait_n, best_fan = _wait_value(rest, melds_n, meld_groups, meld_types,
-                                                    jk, cap, remain, winds)
+                                                    jk, cap, remain, winds, dora)
             row[0] = score + 5_000_000 + wait_n * 100 + exp * 0.6 + best_fan * 20
         else:
             uk, _kinds = _ukeire(rest, melds_n, jk, remain, sh)
@@ -502,6 +547,9 @@ def _claim(obs, rng, *, smart=True):
     """应答态总决策：胡 > 杠 > 碰 > 过。"""
     legal = _legal(obs)
     if "HU" in legal:
+        # 凑桌 bot：不轻易胡——点炮/抢杠按概率放掉（自摸走 turn 分支，不在这里）
+        if rng.random() < HU_PASS_PROB:
+            return "PASS" if "PASS" in legal else "STAY"
         return "HU"
     if "GANG" in legal:
         if not smart:
@@ -535,8 +583,14 @@ def _claim(obs, rng, *, smart=True):
 def tier0_random(obs, rng):
     legal = _legal(obs)
     if "HU" in legal:
+        if "PASS" in legal and rng.random() < HU_PASS_PROB:
+            return {"action": "PASS"}
         return {"action": "HU"}
     pool = [a for a in legal if a != "STAY"]
+    jk = _joker_kind(obs)
+    keep = [a for a in pool if not _is_joker_discard(a, jk)]
+    if keep:
+        pool = keep
     if not pool:
         return {"action": "STAY"}
     return {"action": pool[rng.randrange(len(pool))]}
@@ -545,11 +599,10 @@ def tier0_random(obs, rng):
 def tier1_balanced(obs, rng):
     """稳：精确向听 + 进张，不算番、不防守。"""
     legal = _legal(obs)
+    if "PASS" in legal:                      # 应答态统一走 _claim（内含「不轻易胡」）
+        return {"action": _claim(obs, rng, smart=False)}
     if "HU" in legal:
         return {"action": "HU"}
-    if "PASS" in legal:
-        claim = _claim(obs, rng, smart=False)
-        return {"action": claim}
     for name in legal:
         if name.startswith("BUGANG:") or name.startswith("GANG:"):
             return {"action": name}
@@ -562,10 +615,10 @@ def tier1_balanced(obs, rng):
 def tier2_shanten(obs, rng):
     """狠：牌效 + 番数期望 + 防守 + 鸣牌核算。"""
     legal = _legal(obs)
+    if "PASS" in legal:                      # 应答态统一走 _claim（内含「不轻易胡」）
+        return {"action": _claim(obs, rng, smart=True)}
     if "HU" in legal:
         return {"action": "HU"}
-    if "PASS" in legal:
-        return {"action": _claim(obs, rng, smart=True)}
 
     gangs = [a for a in legal if a.startswith("GANG:") or a.startswith("BUGANG:")]
     if gangs:
