@@ -110,7 +110,8 @@ RIG_TYPES_DEFAULT = ("hun_yi", "qi_dui")
 RIG_FLOOR_MIX_DEFAULT = 12               # 单门+字牌 >= 12（近听混一色）
 RIG_FLOOR_PAIR_DEFAULT = 6               # 对子 >= 6（七对即听）
 RIG_BUDGET_DEFAULT = 8                   # 每座最多对换 8 张（强度刻度）
-RIG_PROB_DEFAULT = 1.0                   # 每盘都做（凑桌求热闹）
+RIG_PROB_DEFAULT = 0.6                   # 每盘触发做局概率（<1 留出纯随机的“真局”，不易被看穿）
+RIG_SEATS_DEFAULT = 1                    # 每盘做局几座（1 = 只做一座，最不容易被看穿）
 
 TRANSPARENT_PER_KIND_DEFAULT = 2          # 每种牌 2 张玻璃牌 + 2 张暗牌（半明半暗变体）
 DISCARD_LIMIT_DEFAULT = 70                # 全场出牌满 70 张立即流局
@@ -346,20 +347,24 @@ def _rig_seat_pairs(w, f, slots, floor: int, rest_start: int) -> bool:
 
 
 def rig_deal(wall, flags, dealer: int, types, floor_mix: int, floor_pair: int,
-             budget: int, rng: random.Random, seats: int = 4):
-    """发牌做局：四座各自朝目标方向补几张（最多 budget 次对换）。返回 (wall, flags)。"""
+             budget: int, rng: random.Random, seats: int = 4, rig_seats: int = 4):
+    """发牌做局：随机挑 rig_seats 座，各朝目标方向补几张（最多 budget 次对换）。
+
+    rig_seats 越小越自然（每盘只让 1 座起手偏强，其余纯随机，最不容易被看穿）。
+    返回 (wall, flags)。
+    """
     w, f = list(wall), list(flags)
     types = tuple(t for t in types if t in ("hun_yi", "qi_dui"))
     if not types or budget <= 0:
         return tuple(w), tuple(f)
     slots, rest = opening_positions(dealer, seats)
-    offset = rng.randrange(len(types))                 # 让混一色/七对在四座间错开
-    dirs = [types[(s + offset) % len(types)] for s in range(seats)]
-    order = list(range(seats))
-    rng.shuffle(order)
+    rig_seats = max(1, min(int(rig_seats), seats))
+    chosen = rng.sample(range(seats), rig_seats)        # 随机挑做局座（轮转式，长期公平）
+    offset = rng.randrange(len(types))                  # 让混一色/七对错开
+    dirs = {s: types[(i + offset) % len(types)] for i, s in enumerate(chosen)}
     for _ in range(budget):
         progressed = False
-        for s in order:
+        for s in chosen:
             if dirs[s] == "hun_yi":
                 progressed |= _rig_seat_mix(w, f, slots[s], floor_mix, rest)
             elif dirs[s] == "qi_dui":
@@ -1028,6 +1033,7 @@ class MahjongState:
     rig_floor_pair: int                         # 七对方向地板：对子数
     rig_budget: int                             # 每座最多对换几张（强度刻度，越大越强）
     rig_prob: float                             # 每盘触发做局的概率
+    rig_seats: int                              # 每盘做局几座（1..4；少则更自然不易被看穿）
     dora: bool                                  # 宝牌开关（原作增强，默认关）
     dora_indicators: tuple[int, ...]            # 已翻开的宝牌指示牌（公开信息）
     last_dora: tuple | None                     # 本盘宝牌明细 (张数, 分数)
@@ -1064,6 +1070,7 @@ class WaxiziMahjong:
             "rig_floor_pair": int(config.get("rig_floor_pair", RIG_FLOOR_PAIR_DEFAULT)),
             "rig_budget": int(config.get("rig_budget", RIG_BUDGET_DEFAULT)),
             "rig_prob": float(config.get("rig_prob", RIG_PROB_DEFAULT)),
+            "rig_seats": int(config.get("rig_seats", RIG_SEATS_DEFAULT)),
             "dora": bool(config.get("dora", False)),
         }
         if cfg["wall_reserve"] < 0:
@@ -1086,6 +1093,8 @@ class WaxiziMahjong:
             raise ValueError("rig_budget 不能为负")
         if not 0.0 <= cfg["rig_prob"] <= 1.0:
             raise ValueError("rig_prob 应在 0..1")
+        if not 1 <= cfg["rig_seats"] <= 4:
+            raise ValueError("rig_seats 应在 1..4")
         base = MahjongState(
             tick=0, hand_no=0,
             max_hands=max(1, cfg["max_hands"]), max_ticks=max(1, cfg["max_ticks"]),
@@ -1122,7 +1131,7 @@ class WaxiziMahjong:
             transparent_per_kind=cfg["transparent_per_kind"],
             rig=cfg["rig"], rig_types=cfg["rig_types"],
             rig_floor_mix=cfg["rig_floor_mix"], rig_floor_pair=cfg["rig_floor_pair"],
-            rig_budget=cfg["rig_budget"], rig_prob=cfg["rig_prob"],
+            rig_budget=cfg["rig_budget"], rig_prob=cfg["rig_prob"], rig_seats=cfg["rig_seats"],
             dora=cfg["dora"], dora_indicators=(), last_dora=None,
             dianpao_pay_all=cfg["dianpao_pay_all"],
             match_done=False, seed=int(seed),
@@ -1910,7 +1919,8 @@ class WaxiziMahjong:
             if rig_rng.random() < state.rig_prob:
                 wall, wall_flags = rig_deal(
                     wall, wall_flags, dealer, state.rig_types,
-                    state.rig_floor_mix, state.rig_floor_pair, state.rig_budget, rig_rng)
+                    state.rig_floor_mix, state.rig_floor_pair, state.rig_budget, rig_rng,
+                    seats=4, rig_seats=state.rig_seats)
         hands, hand_flags, pos = deal_opening_marked(wall, wall_flags, dealer, 4)
         winds = tuple((s - dealer) % 4 for s in range(4))   # 庄=东，下家=南，对家=西，上家=北
         round_wind = hand_no % 4                            # 东→南→西→北 按盘次转

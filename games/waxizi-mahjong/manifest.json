@@ -38,7 +38,8 @@
       "rig_floor_mix": 12,
       "rig_floor_pair": 6,
       "rig_budget": 8,
-      "rig_prob": 1.0
+      "rig_prob": 0.6,
+      "rig_seats": 1
     },
     "actions": [
       "DISCARD:<牌面>",
