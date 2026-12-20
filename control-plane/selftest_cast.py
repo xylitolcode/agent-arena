@@ -216,6 +216,26 @@ def main() -> int:
     r = client.get(f"/api/live/rooms/{gsid}/seats/{cidx}/cast", headers=H2)
     check("非主人 GET 情报 → 403", r.status_code == 403, str(r.status_code))
 
+    print("[6] 增量情报（省 token）：since 游标 / 无更新极简 / 默认不含整盘视图")
+    base = client.get(f"/api/live/rooms/{gsid}/seats/{cidx}/cast", headers=H).json()
+    v = base.get("version")
+    check("首次全量带 state_digest", isinstance(base.get("state_digest"), dict)
+          and "version" in base["state_digest"])
+    check("首次全量 changed=True", base.get("changed") is True)
+    # 无更新 → 极简
+    same = client.get(f"/api/live/rooms/{gsid}/seats/{cidx}/cast?since={v}", headers=H).json()
+    check("since=当前 version → changed=False", same.get("changed") is False)
+    check("since=当前 version → events 为空", same.get("events") == [])
+    check("无更新返回不含 spectator_view", "spectator_view" not in same)
+    # 增量从 0 → 有事件，但默认不带整盘视图；full=1 才带
+    inc = client.get(f"/api/live/rooms/{gsid}/seats/{cidx}/cast?since=0", headers=H).json()
+    check("since=0 → changed=True", inc.get("changed") is True)
+    check("since=0 → 有增量事件", len(inc.get("events") or []) >= 1, str(len(inc.get("events") or [])))
+    check("增量默认不带 spectator_view", "spectator_view" not in inc)
+    check("增量带 state_digest", isinstance(inc.get("state_digest"), dict))
+    inc_full = client.get(f"/api/live/rooms/{gsid}/seats/{cidx}/cast?since=0&full=1", headers=H).json()
+    check("full=1 → 才带 spectator_view", isinstance(inc_full.get("spectator_view"), dict))
+
     print()
     if FAIL:
         print("FAILED:", ", ".join(FAIL))

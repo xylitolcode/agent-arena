@@ -96,14 +96,17 @@ class Sub:
     """一个订阅者（网页 WS 一条连接）。"""
 
     __slots__ = ("queue", "seat", "claimed", "own_view", "patch", "last_state",
-                 "dropped", "joined_at")
+                 "dropped", "joined_at", "role", "last_cue_ms")
 
-    def __init__(self, seat: int = 0, own_view: bool = False, patch: bool = False) -> None:
+    def __init__(self, seat: int = 0, own_view: bool = False, patch: bool = False,
+                 role: str = "viewer") -> None:
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=64)
         self.seat = seat
         self.claimed = False
         self.own_view = own_view          # 是否下发送座位的私有信息（自己底牌）
         self.patch = patch                # 增量帧模式：只发变了的字段
+        self.role = role                  # "viewer" | "cast" | ...（cast 不推整盘状态）
+        self.last_cue_ms = 0.0            # cast 座轻量 cue 的最近推送时刻（节流用）
         self.last_state: dict | None = None
         self.dropped = 0                  # 因为慢被合并掉的帧数（排障用）
         self.joined_at = time.monotonic()
@@ -223,7 +226,7 @@ class LiveRoom:
         self.touched()
         if len(self.subs) >= MAX_SUBS:
             return None
-        sub = Sub(seat=seat, own_view=own_view, patch=patch)
+        sub = Sub(seat=seat, own_view=own_view, patch=patch, role=role)
         if role == "player" and self.agent_seat is None:
             humans = self.driver.human_seats()
             target = None
@@ -251,13 +254,20 @@ class LiveRoom:
                 # 晚到的观众也要拿全局终局帧；座位帧仅给认领了座位的玩家
                 self._push(sub, self.driver.end_frame(sub.seat, spectator=not sub.own_view))
         else:
-            # 观众拿全局无迷雾帧（内核有 spectate 钩子）或回落公共视野；玩家拿自己座位帧
-            if sub.own_view:
-                frame = self.driver.state_frame(sub.seat)
+            # 解说座（cast）：不推整盘无迷雾帧——那会把 agent 的上下文撑爆。只给一条
+            # 轻量 cue，让它自己按 version 走 GET /cast?since= 拉增量叙事。
+            if sub.role == "cast":
+                sub.last_cue_ms = time.monotonic() * 1000.0
+                self._push(sub, {"type": "cast_cue", "tick": self.driver.tick,
+                                 "version": self.version, "mode": "live"})
             else:
-                frame = self.driver.spectator_frame()
-            sub.last_state = frame
-            self._push(sub, frame)
+                # 观众拿全局无迷雾帧（内核有 spectate 钩子）或回落公共视野；玩家拿自己座位帧
+                if sub.own_view:
+                    frame = self.driver.state_frame(sub.seat)
+                else:
+                    frame = self.driver.spectator_frame()
+                sub.last_state = frame
+                self._push(sub, frame)
             # 晚到的玩家：对局已经停在他的座位上等他，得当场把 your_turn 补给他，
             # 否则他一直看盘面、对局卡到他超时兜底为止。
             if sub.claimed and not self.done and sub.seat in self.driver.awaiting_seats:
@@ -341,11 +351,23 @@ class LiveRoom:
 
     def _broadcast(self, frame: dict) -> None:
         for sub in list(self.subs):
+            # 解说座只收「解说帧 + 终局帧」，其余（事件/动作/状态）一律不推：
+            # 解说 agent 自己按 version 走 GET /cast?since= 拉增量，避免每帧灌上下文。
+            if sub.role == "cast" and frame.get("type") not in ("cast", "end"):
+                continue
             self._push(sub, frame)
 
     def _broadcast_states(self) -> None:
         cache: dict[tuple, dict] = {}
+        now_ms = time.monotonic() * 1000.0
         for sub in list(self.subs):
+            # 解说座不推整盘状态，只发节流的轻量 cue（有新局面时提醒去拉增量）。
+            if sub.role == "cast":
+                if now_ms - sub.last_cue_ms >= cast_mod.CAST_MIN_GAP_MS:
+                    sub.last_cue_ms = now_ms
+                    self._push(sub, {"type": "cast_cue", "tick": self.driver.tick,
+                                     "version": self.version, "mode": "live"})
+                continue
             # 观众共用一份全局帧；认领座位的玩家各自按座位缓存（带自己的 private）
             key = ("seat", sub.seat) if sub.own_view else ("spectator",)
             frame = cache.get(key)
@@ -583,30 +605,68 @@ class LiveRoom:
         hidden = {"private", "deck", "deck_pos", "holes", "all_holes"}
         return {k: v for k, v in view.items() if k not in hidden}
 
-    def cast_intel(self, seat_index: int) -> dict:
-        """给解说座的情报包：纯公开视图 + 最近动作/事件 + 折叠时间线。
+    def _cast_digest(self, view: dict | None = None) -> dict:
+        """解说用的极小状态摘要：只放标量，绝不重复整盘视图，省 agent 上下文。"""
+        d: dict = {
+            "tick": self.driver.tick,
+            "version": self.version,
+            "finished": bool(self.done),
+            "active_seat": self.driver.awaiting,
+        }
+        try:
+            v = view if view is not None else (self.driver.spectator_frame() or {})
+            if isinstance(v.get("scores"), (list, dict)):
+                d["scores"] = v["scores"]
+            if isinstance(v.get("turn"), (int, str)):
+                d["turn"] = v["turn"]
+        except Exception:  # noqa: BLE001 —— 摘要是锦上添花，出错就少给两字段
+            pass
+        return d
 
-        绝不带 private/隐藏键（spectator_frame 本身是公开视图，这里再兜底过一遍）。
+    def cast_intel(self, seat_index: int, since: int | None = None,
+                   full: bool = False) -> dict:
+        """给解说座的情报包。
+
+        口径（省 token 优先）：agent **不该每帧吞整盘**。
+        - 首次调用（since=None）返回全量：公开视图 + 摘要 + 最近动作 + 折叠时间线；
+        - 之后用 `since=<上次 version>` 走增量：只回「自 since 起的新叙事」，
+          无新内容时返回极简 `{changed:false}`，有更新时只回新 events（默认不带整盘视图，
+          只有 `full=True` 才附 spectator_view）。agent 据此把上下文压到「增量 + 摘要」。
         """
-        name = ""
-        for s in self.watcher_seats:
-            if s.get("seat_index") == seat_index:
-                name = s.get("name") or ""
-                break
+        name = next((s.get("name") or "" for s in self.watcher_seats
+                     if s.get("seat_index") == seat_index), "")
+        base = {
+            "seat_index": seat_index, "name": name, "role": "cast",
+            "mode": "replay" if self.done else "live",
+            "version": self.version, "tick": self.driver.tick,
+        }
+        # —— 增量模式 ——
+        if since is not None:
+            entries = self._history_entries(since)
+            if not entries:
+                return {**base, "changed": False, "events": []}
+            folded = self._fold_timeline(entries, since, self.driver.tick)
+            out = {
+                **base, "changed": True,
+                "events": folded.get("timeline") or [],
+                "from_tick": folded.get("from_tick"), "to_tick": folded.get("to_tick"),
+                "state_digest": self._cast_digest(),
+            }
+            if full:
+                out["spectator_view"] = self._strip_hidden(self.driver.spectator_frame() or {})
+            return out
+        # —— 首次 / 全量（向后兼容旧字段）——
         view = self._strip_hidden(self.driver.spectator_frame() or {})
-        tl = self.timeline_all(since=0, limit=40)
         recent_acts: list = []
         for h in list(self._history)[-6:]:
             recent_acts.extend(h.get("acts") or [])
         return {
-            "seat_index": seat_index,
-            "name": name,
-            "role": "cast",
-            "mode": "replay" if self.done else "live",
+            **base, "changed": True,
             "spectator_view": view,
+            "state_digest": self._cast_digest(view),
             "recent_acts": recent_acts[-12:],
-            "timeline": tl.get("timeline") or [],
-            "turn_hint": "你可以随时发言",
+            "timeline": (self.timeline_all(since=0, limit=40).get("timeline") or []),
+            "turn_hint": "增量拉取：下次带 ?since=<version>，只需增量 + 摘要，别每帧吞整盘",
         }
 
     async def wait_change(self, since: int, timeout_s: float = 8.0) -> None:

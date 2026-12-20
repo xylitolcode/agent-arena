@@ -56,7 +56,7 @@ async def ws_live(websocket: WebSocket, session_id: str) -> None:
             })
             await websocket.close(code=1008)
             return
-        role = "viewer"          # 降级为观众：公共视图，不 claim、不出招
+        role = "cast"            # 只读旁听：公共视图、不 claim/不出招；且不推整盘状态（只发 cue + 解说帧）
         explicit_seat = False
 
     # 插槽关闸：游戏声明 spectate=false 的，观众通道直接关掉；

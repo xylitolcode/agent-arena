@@ -357,8 +357,15 @@ def _cast_seat(session_id: str, seat_index: int) -> tuple[dict, dict]:
 
 @router.get("/rooms/{session_id}/seats/{seat_index}/cast")
 def get_cast_intel(session_id: str, seat_index: int,
+                   since: int | None = None, full: bool = False,
                    who: tuple[str, bool] = Depends(seat_actor)) -> dict:
-    """解说座拉公开情报：纯公开视图 + 最近动作/事件 + 折叠时间线。"""
+    """解说座拉公开情报。
+
+    - 首次（不带 since）：全量公开视图 + 摘要 + 最近动作/折叠时间线；
+    - 之后带 `?since=<上次 version>`：只回自该 version 起的**增量叙事**，无更新时极简
+      `{changed:false}`；默认不重复整盘视图（`?full=1` 才附 spectator_view）。
+    这样解说 agent 的上下文只随「新事件」增长，而不是每帧整盘重灌。
+    """
     body, seat = _cast_seat(session_id, seat_index)
     if not _cast_slot_on(body["game_slug"]):
         raise HTTPException(status_code=404, detail="这个游戏没开解说席（cast）")
@@ -367,9 +374,11 @@ def get_cast_intel(session_id: str, seat_index: int,
     room = live_room.get_room(session_id)
     if room is None:
         return {"seat_index": seat_index, "name": seat.get("bot_name") or "",
-                "role": "cast", "mode": "replay", "spectator_view": {},
-                "recent_acts": [], "timeline": [], "turn_hint": "你可以随时发言"}
-    return room.cast_intel(seat_index)
+                "role": "cast", "mode": "replay", "version": 0, "tick": 0,
+                "changed": False, "events": [], "spectator_view": {},
+                "state_digest": {}, "recent_acts": [], "timeline": [],
+                "turn_hint": "你可以随时发言"}
+    return room.cast_intel(seat_index, since=since, full=full)
 
 
 @router.post("/rooms/{session_id}/seats/{seat_index}/cast")
