@@ -134,7 +134,8 @@
       },
       "spectate": true,
       "replay": true,
-      "sandbox": true
+      "sandbox": true,
+      "cast": true
     }
   }
 }

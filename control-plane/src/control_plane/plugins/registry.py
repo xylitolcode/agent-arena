@@ -238,6 +238,7 @@ def _slots_view(m: GameManifest) -> dict:
         "spectate": _pick(s.spectate if s else None, interactive),
         "replay": _pick(s.replay if s else None, interactive),
         "sandbox": _pick(s.sandbox if s else None, _sandbox_view(m) is not None),
+        "cast": _pick(s.cast if s else None, False),
     }
 
 

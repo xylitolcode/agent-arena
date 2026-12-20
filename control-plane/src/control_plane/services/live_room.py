@@ -19,6 +19,7 @@ from pathlib import Path
 
 from ..plugins import registry
 from ..services import live_chat, live_session
+from ..services import cast as cast_mod
 from ..services.ladder import apply_ranking
 from ..services.live_driver import SteppedMatch
 from ..services.replay_store import record_replay
@@ -113,6 +114,14 @@ class LiveRoom:
         self.session_id = session_id
         self.meta = meta
         seats_meta = sorted(meta["seats"], key=lambda s: s["seat_index"])
+        # 旁听/解说座不进驱动器：driver 只按玩家座建 Seat（玩家座已稳定排在前面，
+        # 所以玩家座索引与 driver 对齐；旁听座索引在末尾，不参与 step）。
+        self.watcher_seats = [
+            {"seat_index": s["seat_index"], "name": s.get("bot_name") or s.get("name") or "",
+             "kind": s.get("kind", "cast")}
+            for s in seats_meta if s.get("kind") in live_session.WATCHER_KINDS
+        ]
+        player_metas = [s for s in seats_meta if s.get("kind") not in live_session.WATCHER_KINDS]
         self.driver = SteppedMatch(
             seed=meta["seed"],
             game_slug=meta.get("game_slug") or registry.default_game_slug(),
@@ -120,13 +129,14 @@ class LiveRoom:
                 {"name": s["bot_name"], "kind": s.get("kind", "baseline"),
                  "team": s.get("team"), "ref": s.get("ref") or "",
                  "owner_id": s.get("owner_id") or ""}
-                for s in seats_meta
+                for s in player_metas
             ],
         )
         self.subs: list[Sub] = []
         # 座位归属：seat_index -> owner_id（空串 = 开放/基线）。多 agent 同桌靠它认人。
+        # 只记玩家座；旁听/解说座没有归属，不参与入榜与预算。
         self.seat_owners: dict[int, str] = {
-            s["seat_index"]: (s.get("owner_id") or "") for s in seats_meta
+            s["seat_index"]: (s.get("owner_id") or "") for s in player_metas
         }
         self.task: asyncio.Task | None = None
         self.done = False
@@ -157,6 +167,16 @@ class LiveRoom:
         # 事件时间线：(version, tick, events)。agent 用 since=上次看到的 version 取增量。
         self._history: deque = deque(maxlen=HISTORY_MAX)
         self._finalized = False
+        # -- 解说席 --------------------------------------------------------
+        # 槽位声明开 + 确实有解说座，才启用（用于端点鉴权/404 判定）。
+        self.cast_enabled = bool(
+            (registry.slots(self.driver.game_slug) or {}).get("cast") is True
+            and self.watcher_seats
+        )
+        self.casts: deque = deque(maxlen=cast_mod.CAST_RING_MAX)
+        self.cast_seq = 0
+        self.cast_count = 0                     # 本局已接受解说条数（全集预算）
+        self._cast_last_ms: dict[int, float] = {}   # 每座最近一次发言时刻（monotonic ms）
 
     def note_iters(self, iters: int) -> None:
         """agent 每手如实上报的搜索迭代数，累计到这一局。"""
@@ -422,7 +442,7 @@ class LiveRoom:
             return []
         return [{
             "id": r.get("id"),
-            "seat": seat_of_owner.get(r.get("sender")),
+            "seat": seat_of_owner.get(str(r.get("sender") or "")),
             "name": r.get("sender_name") or "",
             "body": r.get("body") or "",
             "ts": r.get("ts"),
@@ -513,6 +533,81 @@ class LiveRoom:
             "events": list(frame.get("events") or []),
             "acts": list(frame.get("acts") or []),
         })
+
+    # -- 解说席（agent 发言，平台只当传声筒） ------------------------------
+    def emit_cast(self, payload: dict) -> dict:
+        """接受一条解说并广播 + 记环形缓冲。
+
+        payload: {text, by, seat_index}。CastFrame 顶层字段：seq 单调递增、t 墙钟、
+        mode、text、by（发言人展示名）、seat_index。`type="cast"` 只加在广播副本上。
+        """
+        seat_index = payload.get("seat_index")
+        self.cast_seq += 1
+        frame = {
+            "seq": self.cast_seq,
+            "t": time.time(),
+            "mode": "live" if not self.done else "replay",
+            "text": str(payload.get("text") or ""),
+            "by": str(payload.get("by") or ""),
+            "seat_index": seat_index,
+        }
+        self.casts.append(frame)
+        self._broadcast({**frame, "type": "cast"})
+        self.cast_count += 1
+        if isinstance(seat_index, int):
+            self._cast_last_ms[seat_index] = time.monotonic() * 1000.0
+        return frame
+
+    def can_cast(self, seat_index: int) -> tuple[bool, str]:
+        """发言限流：最小间隔 + 全集条数上限。返回 (是否放行, 拒绝原因)。"""
+        now = time.monotonic() * 1000.0
+        last = self._cast_last_ms.get(seat_index)
+        if last is not None and (now - last) < cast_mod.CAST_MIN_GAP_MS:
+            return False, "too_fast"
+        if self.cast_count >= cast_mod.CAST_BUDGET_COUNT:
+            return False, "over_budget"
+        return True, ""
+
+    def _player_seat_view(self) -> list[dict]:
+        """解说用座位表：只列玩家座（index/name/kind），全公开信息。"""
+        return [
+            {"index": s["seat_index"], "name": s.get("bot_name") or "",
+             "kind": s.get("kind", "baseline")}
+            for s in sorted(self.meta.get("seats") or [], key=lambda x: x["seat_index"])
+            if s.get("kind") not in live_session.WATCHER_KINDS
+        ]
+
+    @staticmethod
+    def _strip_hidden(view: dict) -> dict:
+        """兜底去隐藏键：顶层 private / 暗牌类字段一律抹掉。"""
+        hidden = {"private", "deck", "deck_pos", "holes", "all_holes"}
+        return {k: v for k, v in view.items() if k not in hidden}
+
+    def cast_intel(self, seat_index: int) -> dict:
+        """给解说座的情报包：纯公开视图 + 最近动作/事件 + 折叠时间线。
+
+        绝不带 private/隐藏键（spectator_frame 本身是公开视图，这里再兜底过一遍）。
+        """
+        name = ""
+        for s in self.watcher_seats:
+            if s.get("seat_index") == seat_index:
+                name = s.get("name") or ""
+                break
+        view = self._strip_hidden(self.driver.spectator_frame() or {})
+        tl = self.timeline_all(since=0, limit=40)
+        recent_acts: list = []
+        for h in list(self._history)[-6:]:
+            recent_acts.extend(h.get("acts") or [])
+        return {
+            "seat_index": seat_index,
+            "name": name,
+            "role": "cast",
+            "mode": "replay" if self.done else "live",
+            "spectator_view": view,
+            "recent_acts": recent_acts[-12:],
+            "timeline": tl.get("timeline") or [],
+            "turn_hint": "你可以随时发言",
+        }
 
     async def wait_change(self, since: int, timeout_s: float = 8.0) -> None:
         """等到 version 变化或超时。HTTP 长轮询用。"""
@@ -611,8 +706,11 @@ class LiveRoom:
                         except asyncio.TimeoutError:
                             pass
                         now = time.monotonic()
-                        fired = [s for s in wait_seats
-                                 if deadlines.get(s) is not None and now >= deadlines[s]]
+                        fired = []
+                        for s in wait_seats:
+                            dl = deadlines.get(s)
+                            if dl is not None and now >= dl:
+                                fired.append(s)
                         if not fired:
                             continue
                         for seat in fired:
@@ -676,6 +774,7 @@ class LiveRoom:
         result, score, rank = "aborted" if reason != "normal" else "", 0.0, 0
         scores: list[float] = []
         if reason == "normal" and seat is not None:
+            fr: dict = {}
             try:
                 fr = self.driver.end_frame(seat)
                 scores = [float(x) for x in (fr.get("scores") or [])]
@@ -742,6 +841,8 @@ class LiveRoom:
     def _persist(self) -> None:
         try:
             replay = self.driver.replay()
+            # 解说放顶层字段，绝不进 turns[*].hash（hash 只反映规则状态，保证可复现）。
+            replay["casts"] = list(self.casts)
             os.makedirs(MATCH_DIR, exist_ok=True)
             key = f"matches/{self.session_id}.json"
             with open(os.path.join(MATCH_DIR, f"{self.session_id}.json"), "w", encoding="utf-8") as f:

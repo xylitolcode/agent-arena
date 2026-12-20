@@ -240,6 +240,8 @@ async def post_action(session_id: str, req: ActionRequest, owner: str = Depends(
     room = _room_of(session_id, owner)
     if room.done:
         raise HTTPException(status_code=409, detail="对局已结束")
+    if room.agent_seat is not None and live_session.seat_kind(session_id, room.agent_seat) == "cast":
+        raise HTTPException(status_code=403, detail="解说席只读，不能出招")
     slug = room.meta.get("game_slug", "")
     # 先记账再落子：迭代是已经烧掉的算力，动作被不被接受都算。
     try:

@@ -264,6 +264,7 @@ class SlotsDecl(BaseModel):
     spectate: bool | None = None
     replay: bool | None = None
     sandbox: bool | None = None
+    cast: bool | None = None
 
 
 class FrontendDecl(BaseModel):

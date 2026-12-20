@@ -19,9 +19,12 @@ from .catalog import get_game
 from .timefmt import iso_local
 
 VALID_STATUS = {"pending", "running", "finished"}
-VALID_KINDS = {"baseline", "bot", "agent", "human"}
-# 需要人/agent 亲自认领并准备的座位类型
-CLAIMABLE_KINDS = {"bot", "agent", "human"}
+VALID_KINDS = {"baseline", "bot", "agent", "human", "cast"}
+# 需要人/agent 亲自认领并准备的座位类型（cast 是 agent 认领的只读解说座，也要认领）
+CLAIMABLE_KINDS = {"bot", "agent", "human", "cast"}
+# 旁听类座位：不算玩家、不参与人数/组队校验、不阻塞开局、不能出招。
+# 解说席是只读旁白，后续若加「转播员」之类仍归这一类。
+WATCHER_KINDS = frozenset({"cast"})
 
 
 def _parse_seat(item: str | dict, owner_id: str = "") -> dict:
@@ -56,6 +59,10 @@ def _parse_seat(item: str | dict, owner_id: str = "") -> dict:
 
     team = item.get("team")
     team = int(team) if team is not None else None
+    if kind in WATCHER_KINDS:
+        # 旁听座（解说席）：不组队、不认领、开局即就位。
+        return {"kind": kind, "name": name or ref or kind, "ref": "",
+                "owner_id": str(item.get("owner_id") or ""), "team": None, "ready": True}
     if kind == "human":
         # 老写法（字符串 "human"）仍然是「开房即就位」；对象写法给大厅用，
         # 默认未就位：网页玩家要自己认领 + ready，房主才知道人来齐了。
@@ -78,7 +85,7 @@ def _parse_seat(item: str | dict, owner_id: str = "") -> dict:
 
 def _check_teams(parsed: list[dict], game_slug: str) -> None:
     """组队座位校验：要么全给，要么全不给；清单声明了就卡队数/每队人数。"""
-    teams = [s["team"] for s in parsed]
+    teams = [s["team"] for s in parsed if s["kind"] not in WATCHER_KINDS]
     m = registry.get_manifest(game_slug)
     decl = m.backend.teams if m is not None else None
     if all(t is None for t in teams):
@@ -145,8 +152,13 @@ def create_session(
         raise ValueError(f"未知游戏: {game_slug}")
     m = registry.get_manifest(game_slug)
     known = {b.id for b in m.backend.builtins} if m else set()
-    if not 2 <= len(parsed) <= 9:
-        raise ValueError("席位数要在 2..9 之间")
+    # 稳定分区：玩家座在前（索引 0..k-1），旁听/解说座在末尾。
+    # 人数上下限只看玩家；max_players 也按玩家数，别让解说座撑大。
+    players = [s for s in parsed if s["kind"] not in WATCHER_KINDS]
+    watchers = [s for s in parsed if s["kind"] in WATCHER_KINDS]
+    parsed = players + watchers
+    if not 2 <= len(players) <= 9:
+        raise ValueError("玩家席位数要在 2..9 之间")
     for seat in parsed:
         if seat["kind"] == "baseline" and seat["name"] not in known:
             raise ValueError(f"未知对手档位: {seat['name']}（游戏 {game_slug}）")
@@ -162,7 +174,7 @@ def create_session(
             game_slug=game_slug,
             status="pending",
             seed=seed,
-            max_players=len(parsed),
+            max_players=len(players),
             tick_rate_ms=tick_rate_ms,
             visibility=visibility,
             created_by=owner_id or "system",
@@ -192,6 +204,21 @@ def get_session(session_id: str) -> dict | None:
         if ls is None:
             return None
         return _dump(ls, session)
+
+
+def seat_kind(session_id: str, seat_index: int) -> str | None:
+    """查某个座位的类型（baseline/bot/agent/human/cast），供端点鉴权用。
+
+    座位不存在返回 None。端点用它挡掉 cast 座的越权动作。
+    """
+    with SessionLocal() as session:
+        row = session.execute(
+            select(LiveSeat).where(
+                LiveSeat.session_id == session_id,
+                LiveSeat.seat_index == seat_index,
+            )
+        ).scalar_one_or_none()
+        return row.kind if row is not None else None
 
 
 def start_session(session_id: str) -> dict:

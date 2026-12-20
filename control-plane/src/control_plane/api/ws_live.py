@@ -44,6 +44,21 @@ async def ws_live(websocket: WebSocket, session_id: str) -> None:
     except (asyncio.TimeoutError, WebSocketDisconnect, Exception):  # noqa: BLE001
         pass
 
+    # 解说座：只读旁观，只能看公共视图，不能 claim/行动；且游戏必须开了 cast 槽。
+    seat_kind = next((s.get("kind") for s in (meta.get("seats") or [])
+                      if s.get("seat_index") == seat), None)
+    if role == "cast" or (role == "player" and seat_kind == "cast"):
+        slot = registry.slots(meta.get("game_slug") or "")
+        if not (slot is not None and slot.get("cast") is True):
+            await websocket.send_json({
+                "type": "error", "reason": "cast_disabled",
+                "detail": "这个游戏没开解说席",
+            })
+            await websocket.close(code=1008)
+            return
+        role = "viewer"          # 降级为观众：公共视图，不 claim、不出招
+        explicit_seat = False
+
     # 插槽关闸：游戏声明 spectate=false 的，观众通道直接关掉；
     # 下场打的人（role=player，坐自己的座）不受影响——关的是「旁看」，不是「对战」。
     if role != "player":
@@ -121,7 +136,7 @@ async def ws_live(websocket: WebSocket, session_id: str) -> None:
                 if len(action_times) > ACTION_BURST:
                     await websocket.close(code=1008)
                     break
-                accepted = room.submit_by_sub(sub, msg.get("action"), intent=msg.get("intent") or "")
+                accepted = room.submit_by_sub(sub, msg.get("action") or "", intent=msg.get("intent") or "")
                 await websocket.send_json({
                     "type": "action_ack", "accepted": accepted, "action": msg.get("action"),
                 })

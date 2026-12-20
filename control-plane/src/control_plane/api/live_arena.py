@@ -227,7 +227,13 @@ async def start_room(session_id: str, req: StartRoomRequest | None = None,
     if not rd["ready"]:
         raise HTTPException(status_code=409, detail={"message": "还没全员 ready", **rd})
 
-    owners = sorted({s["owner_id"] for s in body["seats"] if s["owner_id"]})
+    # 解说座（cast）旁听：不参与额度/挂名/入榜，开赛前剔掉。
+    players = [s for s in body["seats"] if s["kind"] not in live_session.WATCHER_KINDS]
+    slot = registry.slots(body["game_slug"])
+    if len(players) != len(body["seats"]) and not (slot is not None and slot.get("cast") is True):
+        raise HTTPException(status_code=400, detail="这个游戏没开解说席（cast）")
+
+    owners = sorted({s["owner_id"] for s in players if s["owner_id"]})
     budgets = {}
     for o in owners:
         try:
@@ -241,17 +247,17 @@ async def start_room(session_id: str, req: StartRoomRequest | None = None,
             })
 
     room = live_room.get_or_create(session_id, body, autostart=True)
-    room.seat_owners = {s["seat_index"]: s["owner_id"] for s in body["seats"]}
+    room.seat_owners = {s["seat_index"]: s["owner_id"] for s in players if s["owner_id"]}
     # 单 agent 通道的埋点/榜单口径仍认一座；多 agent 局按 owner 逐座入榜（见 live_room._finalize）
     if len(owners) == 1:
-        room.agent_seat = next(s["seat_index"] for s in body["seats"] if s["owner_id"] == owners[0])
+        room.agent_seat = next(s["seat_index"] for s in players if s["owner_id"] == owners[0])
         room.agent_owner = owners[0]
 
     return {
         "session_id": session_id,
         "status": "running",
         "game_slug": body["game_slug"],
-        "seat_of": {s["seat_index"]: s["owner_id"] for s in body["seats"] if s["owner_id"]},
+        "seat_of": {s["seat_index"]: s["owner_id"] for s in players if s["owner_id"]},
         "filled": filled,
         "budget": budgets,
         "watch_url": f"/ws/live/{session_id}",
@@ -279,6 +285,8 @@ async def room_turn(session_id: str, seat_index: int, timeout_ms: int = 8000,
 def room_action(session_id: str, seat_index: int, req: ArenaActionRequest,
                 owner: str = Depends(live_owner)) -> dict:
     body = _session_or_404(session_id)
+    if _seat_of(body, seat_index).get("kind") == "cast":
+        raise HTTPException(status_code=403, detail="解说席只读，不能出招")
     room = _room_expects_owner(body, seat_index, owner)
     if room.done:
         raise HTTPException(status_code=409, detail="对局已结束")

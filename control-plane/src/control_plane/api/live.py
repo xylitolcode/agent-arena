@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from ..plugins import registry
 from ..services import live_chat, live_gc, live_room, live_session, verify_budget
 from ..services import auth
+from ..services import cast as cast_mod
 from ..services.verify_budget import IterBudgetExhausted
 
 router = APIRouter(prefix="/api/live", tags=["live"])
@@ -106,6 +107,23 @@ class ChatPostRequest(BaseModel):
     scope: str = "public"      # public | team | dm
     target: str = ""           # dm 的收件人 owner id
     name: str = ""             # 网页游客昵称（HTTP header 只能 ASCII，中文名放 body）
+
+
+class CastPostRequest(BaseModel):
+    text: str = ""
+
+
+def _has_cast_seat(seats: list) -> bool:
+    """座位表里是否含解说座（cast）。str 座不可能是 cast，只看 dict 的 kind。"""
+    for s in seats:
+        if isinstance(s, dict) and s.get("kind") == "cast":
+            return True
+    return False
+
+
+def _cast_slot_on(game_slug: str) -> bool:
+    slot = registry.slots(game_slug)
+    return bool(slot is not None and slot.get("cast") is True)
 
 
 async def chat_identity(request: Request) -> tuple[str, str]:
@@ -208,10 +226,13 @@ def list_rooms(scope: str = "diag") -> dict:
 def create_room(req: CreateRoomRequest, owner: str = Depends(guest_id)) -> dict:
     """网页建房：座位表里的 human 座是留给人坐的，agent 座留给 agent token 认领。"""
     _require_slot(req.game_slug, "lobby", "这个游戏没开大厅/建房")
+    specs = _seat_specs(req.seats)
+    if _has_cast_seat(specs) and not _cast_slot_on(req.game_slug):
+        raise HTTPException(status_code=400, detail="这个游戏没开解说席（cast）")
     try:
         body = live_session.create_session(
             game_slug=req.game_slug,
-            seats=_seat_specs(req.seats),
+            seats=specs,
             seed=req.seed,
             tick_rate_ms=req.tick_rate_ms,
             visibility=req.visibility,
@@ -289,8 +310,13 @@ async def start_room(session_id: str,
     if not rd["ready"]:
         raise HTTPException(status_code=409, detail={"message": "还没全员 ready", **rd})
 
-    # 只有 agent 占的座才计验证额度；游客座位不算
-    owners = sorted({s["owner_id"] for s in body["seats"]
+    # 解说座（cast）是旁听座：不参与人数/额度/挂名，开赛前统一剔掉。
+    players = [s for s in body["seats"] if s["kind"] not in live_session.WATCHER_KINDS]
+    if len(players) != len(body["seats"]) and not _cast_slot_on(body["game_slug"]):
+        raise HTTPException(status_code=400, detail="这个游戏没开解说席（cast）")
+
+    # 只有 agent 占的座才计验证额度；游客座位不算；解说座不算
+    owners = sorted({s["owner_id"] for s in players
                      if s["owner_id"] and not s["owner_id"].startswith("guest:")})
     budgets = {}
     for o in owners:
@@ -302,19 +328,102 @@ async def start_room(session_id: str,
             })
 
     room = live_room.get_or_create(session_id, body, autostart=True)
-    room.seat_owners = {s["seat_index"]: s["owner_id"] for s in body["seats"]}
+    room.seat_owners = {s["seat_index"]: s["owner_id"] for s in players if s["owner_id"]}
     return {
         "session_id": session_id,
         "status": "running",
         "game_slug": body["game_slug"],
-        "seat_of": {s["seat_index"]: s["owner_id"] for s in body["seats"] if s["owner_id"]},
+        "seat_of": {s["seat_index"]: s["owner_id"] for s in players if s["owner_id"]},
         "budget": budgets,
         "watch_url": f"/ws/live/{session_id}",
         "watch_page": f"/live?session={session_id}",
     }
 
 
-# -- 对局内聊天：公屏 / 队内 / 私聊 -------------------------------------------
+# -- 解说席：agent 认领只读座，自己拉公开情报、自己发话 ----------------------
+
+def _cast_seat(session_id: str, seat_index: int) -> tuple[dict, dict]:
+    """取出房间 body 与指定座位；座位非 cast 抛 403。"""
+    body = live_session.get_session(session_id)
+    if body is None:
+        raise HTTPException(status_code=404, detail="房间不存在")
+    seat = next((s for s in body["seats"] if s["seat_index"] == seat_index), None)
+    if seat is None:
+        raise HTTPException(status_code=404, detail=f"座位不存在: {seat_index}")
+    if seat["kind"] != "cast":
+        raise HTTPException(status_code=403, detail="该座位不是解说席（cast）")
+    return body, seat
+
+
+@router.get("/rooms/{session_id}/seats/{seat_index}/cast")
+def get_cast_intel(session_id: str, seat_index: int,
+                   who: tuple[str, bool] = Depends(seat_actor)) -> dict:
+    """解说座拉公开情报：纯公开视图 + 最近动作/事件 + 折叠时间线。"""
+    body, seat = _cast_seat(session_id, seat_index)
+    if not _cast_slot_on(body["game_slug"]):
+        raise HTTPException(status_code=404, detail="这个游戏没开解说席（cast）")
+    if seat.get("owner_id") and seat["owner_id"] != who[0]:
+        raise HTTPException(status_code=403, detail="只有该解说座的主人能拉情报")
+    room = live_room.get_room(session_id)
+    if room is None:
+        return {"seat_index": seat_index, "name": seat.get("bot_name") or "",
+                "role": "cast", "mode": "replay", "spectator_view": {},
+                "recent_acts": [], "timeline": [], "turn_hint": "你可以随时发言"}
+    return room.cast_intel(seat_index)
+
+
+@router.post("/rooms/{session_id}/seats/{seat_index}/cast")
+def post_cast(session_id: str, seat_index: int, req: CastPostRequest,
+              who: tuple[str, bool] = Depends(seat_actor)) -> dict:
+    """解说座发一条解说。平台只当传声筒：限流 + 去空白 + 广播，不生成文本。"""
+    body, seat = _cast_seat(session_id, seat_index)
+    if not _cast_slot_on(body["game_slug"]):
+        raise HTTPException(status_code=404, detail="这个游戏没开解说席（cast）")
+    owner, _is_guest = who
+    if not seat.get("owner_id") or seat["owner_id"] != owner:
+        raise HTTPException(status_code=403, detail="只有该解说座的主人能发言")
+    text = cast_mod.sanitize_cast_text(req.text)
+    if not text:
+        raise HTTPException(status_code=400, detail="解说内容不能为空")
+    room = live_room.get_room(session_id)
+    if room is None or room.done:
+        raise HTTPException(status_code=409, detail="房间不在进行中")
+    ok, code = room.can_cast(seat_index)
+    if not ok:
+        msg = "发言太快了" if code == "too_fast" else "解说条数已达上限"
+        raise HTTPException(status_code=429, detail={"code": code, "message": msg})
+    frame = room.emit_cast({"text": text, "by": seat.get("bot_name") or owner,
+                            "seat_index": seat_index})
+    return {"ok": True, "seq": frame["seq"]}
+
+
+@router.get("/rooms/{session_id}/casts")
+def list_casts(session_id: str, since: int = 0) -> dict:
+    """拉解说流水（seq>since）。房间还活着读内存；已结束读落盘 replay。"""
+    body = live_session.get_session(session_id)
+    if body is None:
+        raise HTTPException(status_code=404, detail="房间不存在")
+    if not _cast_slot_on(body["game_slug"]):
+        raise HTTPException(status_code=404, detail="这个游戏没开解说席（cast）")
+    room = live_room.get_room(session_id)
+    if room is not None:
+        casts = [c for c in room.casts if c["seq"] > since]
+        return {"casts": casts, "seq": room.cast_seq}
+    # 已结束/已回收：从 replay 落盘读顶层 casts
+    import json
+    import os
+    path = os.path.join(live_room.MATCH_DIR, f"{session_id}.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            replay = json.load(f)
+    except Exception:  # noqa: BLE001
+        return {"casts": [], "seq": 0}
+    casts = [c for c in (replay.get("casts") or []) if int(c.get("seq", 0)) > since]
+    seq = max((int(c.get("seq", 0)) for c in (replay.get("casts") or [])), default=0)
+    return {"casts": casts, "seq": seq}
+
+
+
 
 @router.post("/rooms/{session_id}/messages", status_code=201)
 def post_message(session_id: str, req: ChatPostRequest,
