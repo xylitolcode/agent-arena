@@ -707,6 +707,20 @@ export interface LivePatchFrame {
   set: Partial<LiveStateFrame>
 }
 
+/** 解说席（cast）公开解说帧：agent 以只读旁听座发言，平台广播给所有订阅者（含普通观众）。 */
+export interface LiveCastFrame {
+  type: 'cast'
+  /** 单调递增序号，用于增量回填/去重 */
+  seq: number
+  /** unix 秒（浮点） */
+  t: number
+  mode: 'live' | 'replay'
+  text: string
+  /** 发言人展示名 */
+  by: string
+  seat_index: number | null
+}
+
 export type LiveServerFrame =
   | LiveJoinedFrame
   | LiveStateFrame
@@ -715,7 +729,14 @@ export type LiveServerFrame =
   | LiveActionAckFrame
   | LiveEndFrame
   | LivePatchFrame
+  | LiveCastFrame
   | ChatMessage
+
+/** GET /api/live/rooms/{session_id}/casts?since= 的增量回填响应 */
+export interface CastsResponse {
+  casts: LiveCastFrame[]
+  seq: number
+}
 
 export interface LiveJoinFrame {
   type: 'join'
@@ -998,6 +1019,8 @@ export interface ApiClient {
   // 对局内聊天：历史/发送（公屏/队内/私聊）
   listMessages(sessionId: string, opts?: ListMessagesOptions): Promise<ChatMessage[]>
   postMessage(sessionId: string, req: PostChatRequest): Promise<ChatMessage>
+  // 解说席（cast）：拉取公开解说增量（since=已看到的最大 seq；槽位未开返回 404）
+  getCasts(sessionId: string, since?: number): Promise<CastsResponse>
   listChallengers(): Promise<ChallengerApp[]>
   getChallenger(agent: string, model: string): Promise<ChallengerModelDetail>
   getChallengerPrompt(slug: string): Promise<ChallengerPrompt>

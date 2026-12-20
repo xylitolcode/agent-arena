@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChatPanel, type ChatSeat } from '@/components/ChatPanel'
+import { CastPanel } from '@/components/CastPanel'
 import { GameView } from '@/components/GameView'
 import { getBoard } from '@/games/boards/registry'
 import { useDefaultGameSlug, useGameViewDescriptor } from '@/games/descriptor'
@@ -16,6 +17,7 @@ import type { ViewFrame } from '@/games/types'
 import { getApi } from '@/lib/api'
 import type {
   ChatMessage,
+  LiveCastFrame,
   LiveRoom,
   LiveSeatInfo,
   LiveStateFrame,
@@ -51,6 +53,8 @@ export function LivePage() {
   const [raw, setRaw] = useState<LiveStateFrame | null>(null)
   const [players, setPlayers] = useState<LivePlayerState[]>([])
   const [roster, setRoster] = useState<LiveSeatInfo[]>([])
+  // 有 cast（解说）座才显示解说栏；没有就完全不渲染，其他游戏零影响。
+  const hasCastSeat = roster.some((s) => s.kind === 'cast')
   const [seatNames, setSeatNames] = useState<Record<number, string>>({})
   const [events, setEvents] = useState<string[]>([])
   const [status, setStatus] = useState<Status>('connecting')
@@ -80,6 +84,8 @@ export function LivePage() {
   const [chatSeats, setChatSeats] = useState<ChatSeat[]>([])
   const [chatSeat, setChatSeat] = useState<number | null>(null)
   const [chatLog, setChatLog] = useState<ChatMessage[]>([])
+  // 解说席（cast）：公开解说流水（仅当房间有 cast 座时才显示/拉取）
+  const [casts, setCasts] = useState<LiveCastFrame[]>([])
   const connRef = useRef<LiveConn | null>(null)
   const runIdRef = useRef(0)
 
@@ -113,6 +119,7 @@ export function LivePage() {
     setMySeat(null)
     setSubmitting(false)
     setError(null)
+    setCasts([])
   }, [])
 
   // 建立（或重建）到某个会话的 WS 连接；观战默认断线自动重连。
@@ -159,6 +166,14 @@ export function LivePage() {
           onChat: (f) => {
             if (runId !== runIdRef.current) return
             setChatLog((prev) => (prev.some((m) => m.id === f.id) ? prev : [...prev, f]))
+          },
+          onCast: (f) => {
+            if (runId !== runIdRef.current) return
+            // 重连会重发快照：按 seq 去重，按 seq 升序合并
+            setCasts((prev) => {
+              if (prev.some((c) => c.seq === f.seq)) return prev
+              return [...prev, f].sort((a, b) => a.seq - b.seq)
+            })
           },
           onEnd: (f) => {
             if (runId !== runIdRef.current) return
@@ -239,6 +254,29 @@ export function LivePage() {
       stopConn()
     }
   }, [sessionParam, attach, stopConn, resetBoardState, myOwner])
+
+  // 解说席回填：有 cast 座时按 since=0 拉全量历史（404/失败静默吞掉，视为无解说）。
+  useEffect(() => {
+    if (!sessionId || !hasCastSeat) return
+    let alive = true
+    getApi()
+      .getCasts(sessionId, 0)
+      .then((res) => {
+        if (!alive) return
+        setCasts((prev) => {
+          const seen = new Set(prev.map((c) => c.seq))
+          const add = res.casts.filter((c) => !seen.has(c.seq))
+          if (!add.length) return prev
+          return [...prev, ...add].sort((a, b) => a.seq - b.seq)
+        })
+      })
+      .catch(() => {
+        /* 槽位没开（404）或网络失败：静默，视为无解说 */
+      })
+    return () => {
+      alive = false
+    }
+  }, [sessionId, hasCastSeat])
 
   // 浏览态：轮询正在进行的对局（含 agent 通过 API 开的局），5 秒一刷。
   useEffect(() => {
@@ -848,6 +886,11 @@ export function LivePage() {
               )}
             </div>
           </div>
+          {hasCastSeat && (
+            <div className="h-[240px] shrink-0">
+              <CastPanel casts={casts} />
+            </div>
+          )}
           <p className="mt-auto text-xs text-muted-foreground">
             {watchMode
               ? mySeat != null

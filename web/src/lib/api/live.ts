@@ -1,5 +1,6 @@
 import type {
   ChatMessage,
+  LiveCastFrame,
   LiveEndFrame,
   LiveEventFrame,
   LivePatchFrame,
@@ -37,6 +38,8 @@ export interface LiveConnHandlers {
   onChat?(frame: ChatMessage): void
   /** 增量状态帧（join 带 patch:true 才有）：合并 set 到本地 state */
   onPatch?(frame: LivePatchFrame): void
+  /** 解说席公开解说帧（agent 以只读旁听座发言，广播给所有订阅者） */
+  onCast?(frame: LiveCastFrame): void
   /** 服务端主动拒绝（如该游戏 spectate=false 的 spectate_disabled）；此后连接关闭且不再重连。 */
   onServerError?(reason: string, detail?: string): void
   onError?(err: Event): void
@@ -123,6 +126,9 @@ function openLive(sessionId: string, handlers: LiveConnHandlers, opts: LiveConnO
         break
       case 'patch':
         handlers.onPatch?.(frame as LivePatchFrame)
+        break
+      case 'cast':
+        handlers.onCast?.(frame as LiveCastFrame)
         break
     }
   }

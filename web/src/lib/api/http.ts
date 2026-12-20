@@ -9,6 +9,7 @@ import type {
   ChallengerPrompt,
   ChallengeRequest,
   ChallengeResult,
+  CastsResponse,
   CreateLiveSessionRequest,
   CreateRoomRequest,
   EvalLeaderboardEntry,
@@ -206,6 +207,12 @@ export class HttpApi implements ApiClient {
       method: 'POST',
       body: JSON.stringify(req),
     })
+  }
+
+  getCasts(sessionId: string, since = 0): Promise<CastsResponse> {
+    return request<CastsResponse>(
+      `/api/live/rooms/${encodeURIComponent(sessionId)}/casts?since=${since}`,
+    )
   }
 
   async listChallengers(): Promise<ChallengerApp[]> {
