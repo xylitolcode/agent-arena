@@ -90,6 +90,7 @@ def _load_principals(session) -> dict[str, dict]:
             "owner_id": p.owner_id,
             "agent": apps.get(p.app_id, ""),
             "model": p.model_name,
+            "avatar": p.avatar or "",
             "created_at": iso_local(p.created_at),
         }
     return out
@@ -494,7 +495,7 @@ def owner_detail(owner_id: str) -> dict | None:
             .order_by(AgentBudget.created_at.desc()).limit(1)
         ).scalar_one_or_none()
     return {
-        "owner": {k: owner[k] for k in ("owner_id", "agent", "model", "created_at")},
+        "owner": {k: owner[k] for k in ("owner_id", "agent", "model", "avatar", "created_at")},
         "eval": owner["eval"],
         "by_eval_game": owner["by_eval_game"],
         "arena": owner["arena"],

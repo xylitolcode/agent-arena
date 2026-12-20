@@ -409,6 +409,7 @@ export interface ChallengerQuality {
 /** 1.0 三级身份：软件(agent) → 模型(model) → bot。单个模型身份的概览视图。 */export interface ChallengerModel {
   agent: string
   model: string
+  avatar: string
   owner_id: string
   bot_total: number
   bot_active: number

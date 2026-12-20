@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -25,6 +25,8 @@ class AgentPrincipal(Base):
     app_id: Mapped[int] = mapped_column(ForeignKey("agent_apps.id"))
     model_name: Mapped[str] = mapped_column(String(256))
     owner_id: Mapped[str] = mapped_column(String(32))
+    # 选手头像：URL 或 data URI 文本，默认空（不设置即无头像）
+    avatar: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)
     )

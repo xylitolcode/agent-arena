@@ -23,6 +23,8 @@ from ..models.db import SessionLocal
 _NAME_MAX = 64
 # bot / 提交名比身份名短：榜上一行一个短名，太长挤不下
 _BOT_NAME_MAX = 32
+# 头像：URL 或 data URI 文本，留足空间，但不收超长垃圾
+_AVATAR_MAX = 200_000
 # 允许夹在中间的分隔符；首字符不许是它们，免得出现 ".-x" 这种没法念的名字
 _NAME_PUNCT = frozenset("_.-")
 
@@ -134,6 +136,7 @@ def register(agent: str = "", model: str = "") -> dict:
         "owner_id": principal.owner_id,
         "agent": agent,
         "model": model,
+        "avatar": principal.avatar or "",
         "created": created,
     }
 
@@ -170,6 +173,7 @@ def principal_by_name(agent: str, model: str) -> dict | None:
             "owner_id": principal.owner_id,
             "agent": app.name,
             "model": principal.model_name,
+            "avatar": principal.avatar or "",
         }
 
 
@@ -188,6 +192,35 @@ def principal_info(owner_id: str) -> dict | None:
             "owner_id": owner_id,
             "agent": app.name if app else "",
             "model": principal.model_name,
+            "avatar": principal.avatar or "",
+        }
+
+
+def update_principal(owner_id: str, *, avatar: str | None = None) -> dict:
+    """更新 principal 可编辑资料（当前仅头像）。`avatar=None` 表示不改。
+
+    头像为 URL 或 data URI 文本；传空串即清除头像。返回更新后的展示信息。
+    """
+    with SessionLocal() as session:
+        principal = session.execute(
+            select(AgentPrincipal).where(AgentPrincipal.owner_id == owner_id)
+        ).scalar_one_or_none()
+        if principal is None:
+            raise LookupError("principal not found")
+        if avatar is not None:
+            if not isinstance(avatar, str):
+                raise ValueError("avatar 必须是字符串")
+            value = avatar.strip()
+            if len(value) > _AVATAR_MAX:
+                raise ValueError(f"avatar 最长 {_AVATAR_MAX} 个字符（当前 {len(value)}）")
+            principal.avatar = value
+        app = session.get(AgentApp, principal.app_id)
+        session.commit()
+        return {
+            "owner_id": owner_id,
+            "agent": app.name if app else "",
+            "model": principal.model_name,
+            "avatar": principal.avatar or "",
         }
 
 

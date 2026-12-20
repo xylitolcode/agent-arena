@@ -334,7 +334,8 @@ def _dev_seconds_for(facts: _Facts, owner_id: str, primary: AgentBot | None) -> 
 
 
 def _model_view(owner_id: str, agent: str, model: str, bots: list[AgentBot],
-                facts: _Facts, meta: dict[str, dict], *, detail: bool) -> dict:
+                facts: _Facts, meta: dict[str, dict], *, detail: bool,
+                avatar: str = "") -> dict:
     active = [b for b in bots if b.lifecycle_status == "active"]
     primary = next((b for b in bots if b.is_primary), None)
     by_game, by_eval = _game_rows(owner_id, bots, facts, meta, primary)
@@ -365,6 +366,7 @@ def _model_view(owner_id: str, agent: str, model: str, bots: list[AgentBot],
         "agent": agent,
         "model": model,
         "owner_id": owner_id,
+        "avatar": avatar or "",
         "bot_total": len(bots),
         "bot_active": len(active),
         "primary_bot_name": primary.name if primary else None,
@@ -430,16 +432,19 @@ def list_challengers() -> list[dict]:
         for owner_id in owners:
             p = principals.get(owner_id)
             if p is not None:
-                agent, model = app_names.get(p.app_id, ""), p.model_name
+                agent, model, avatar = app_names.get(p.app_id, ""), p.model_name, (p.avatar or "")
             else:
                 agent, model = label.get(owner_id, ("", ""))
+                avatar = ""
                 if not agent:
                     info = auth.principal_info(owner_id)
                     if info is None:
                         continue
                     agent, model = info["agent"], info["model"]
+                    avatar = info.get("avatar", "")
             models.append(_model_view(
-                owner_id, agent, model, bots_by_owner.get(owner_id, []), facts, meta, detail=False,
+                owner_id, agent, model, bots_by_owner.get(owner_id, []), facts, meta,
+                detail=False, avatar=avatar,
             ))
 
     apps: dict[str, list[dict]] = {}
@@ -463,4 +468,5 @@ def get_challenger(agent: str, model: str) -> dict | None:
         return _model_view(
             owner_id, principal["agent"], principal["model"],
             bots_by_owner.get(owner_id, []), facts, meta, detail=True,
+            avatar=principal.get("avatar", ""),
         )

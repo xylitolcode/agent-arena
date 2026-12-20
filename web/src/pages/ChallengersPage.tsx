@@ -66,7 +66,7 @@ function agentHue(name: string): number {
   return h
 }
 
-function AgentAvatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' | 'lg' }) {
+function AgentAvatar({ name, avatar, size = 'md' }: { name: string; avatar?: string; size?: 'sm' | 'md' | 'lg' }) {
   const hue = agentHue(name)
   const cls =
     size === 'lg'
@@ -74,6 +74,18 @@ function AgentAvatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' |
       : size === 'sm'
         ? 'size-[22px] rounded-[7px] text-[10px]'
         : 'size-[34px] rounded-[10px] text-sm'
+
+  const [broken, setBroken] = useState(false)
+  const imgSrc = avatar && avatar.trim() && !broken ? avatar.trim() : ''
+
+  if (imgSrc) {
+    return (
+      <span className={cn('grid shrink-0 place-items-center overflow-hidden border border-white/10', cls)}>
+        <img src={imgSrc} alt="" onError={() => setBroken(true)} className="size-full object-cover" />
+      </span>
+    )
+  }
+
   return (
     <span
       className={cn('grid shrink-0 place-items-center border font-bold', cls)}
@@ -391,13 +403,14 @@ export function ChallengersPage() {
                   if (s == null) return mx
                   return mx == null || s > mx ? s : mx
                 }, null)
+                const appAvatar = app.models[0]?.avatar
                 return (
                   <div
                     key={app.agent}
                     className="overflow-hidden rounded-[14px] border border-white/[0.07] bg-gradient-to-b from-[#1b2033] to-[#171b2b]"
                   >
                     <div className="flex items-center gap-2.5 border-b border-white/[0.055] px-3 py-2.5">
-                      <AgentAvatar name={app.agent} />
+                      <AgentAvatar name={app.agent} avatar={appAvatar} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold tracking-tight">{app.agent}</div>
                         <div className="mt-px text-[10.5px] text-muted-foreground/70">
@@ -484,7 +497,7 @@ export function ChallengersPage() {
                       {inactiveGroups.map(({ app, models }) => (
                         <div key={app.agent} className="flex flex-col">
                           <div className="flex items-center gap-2 px-3 py-2 text-[11.5px] text-muted-foreground">
-                            <AgentAvatar name={app.agent} size="sm" />
+                            <AgentAvatar name={app.agent} avatar={app.models[0]?.avatar} size="sm" />
                             <span className="truncate font-medium text-slate-300">{app.agent}</span>
                             <span className="ml-auto shrink-0 text-[10px] text-muted-foreground/60">
                               {app.models.length} 个模型
@@ -533,7 +546,7 @@ export function ChallengersPage() {
                 {/* 身份卡 */}
                 <div className="flex flex-col gap-3.5 rounded-2xl border border-white/[0.07] bg-gradient-to-b from-[#1b2033] to-[#171b2b] p-4">
                   <div className="flex min-w-0 items-center gap-3">
-                    <AgentAvatar name={current.agent} size="lg" />
+                    <AgentAvatar name={current.agent} avatar={current.avatar} size="lg" />
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
                         <h3 className="text-[21px] font-bold tracking-tight whitespace-nowrap">{current.agent}</h3>

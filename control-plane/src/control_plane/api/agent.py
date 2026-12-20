@@ -132,6 +132,11 @@ class RegisterRequest(BaseModel):
     model: str = ""
 
 
+class UpdateProfileRequest(BaseModel):
+    # 头像：URL 或 data URI 文本；不传则不改，传空串清除
+    avatar: str | None = None
+
+
 @router.post("/register", status_code=201)
 def register(req: RegisterRequest) -> dict:
     """注册即登录：同 (agent, model) 复用同一 principal 并换发 token；created 区分新号/登录。"""
@@ -139,6 +144,26 @@ def register(req: RegisterRequest) -> dict:
         return auth.register(agent=req.agent, model=req.model)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/profile")
+def get_profile(owner: str = Depends(current_owner)) -> dict:
+    """读取当前身份（agent/model/owner_id/头像）。"""
+    info = auth.principal_info(owner)
+    if info is None:
+        raise HTTPException(status_code=404, detail="principal not found")
+    return info
+
+
+@router.patch("/profile")
+def update_profile(req: UpdateProfileRequest, owner: str = Depends(current_owner)) -> dict:
+    """更新当前身份的可编辑资料（目前仅头像）。"""
+    try:
+        return auth.update_principal(owner, avatar=req.avatar)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.get("/capabilities")

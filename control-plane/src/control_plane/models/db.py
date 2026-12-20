@@ -51,6 +51,10 @@ def _ensure_columns() -> None:
             ("agent_name", "TEXT DEFAULT ''"),
             ("model_name", "TEXT DEFAULT ''"),
         ],
+        # 选手头像：URL 或 data URI 文本，默认空（老身份不设置即无头像）
+        "agent_principals": [
+            ("avatar", "TEXT DEFAULT ''"),
+        ],
         # 1.0 token 冗余展示：颁发时的软件名 / 模型名
         "agent_tokens": [
             ("agent_name", "TEXT DEFAULT ''"),
