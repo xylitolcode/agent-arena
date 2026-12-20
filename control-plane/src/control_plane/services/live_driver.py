@@ -352,6 +352,28 @@ class SteppedMatch:
         records = []
         obs_frames = []
 
+        # 盘间准备门：READY 是可以逐家落账的，不能等四家都交完才一次性推进，
+        # 否则观战页永远显示 0/4，直到下一盘突然开始。这里先算「有没有新进度」：
+        # - 外部座刚交了 READY/STAY（_pending）
+        # - 或还有没准备的 baseline 座位能自动 READY
+        # 有进度就让没交的外部座先按 STAY 入账并 step()，把已准备家数刷出来；
+        # 没进度就走原来的逻辑，安静地等。
+        vis0 = self.game.observe(self._state, 0).get("visible") or {}
+        gate = vis0.get("phase") == "over" and bool(vis0.get("next_hand_ready"))
+        gate_pending = gate and any(
+            s is None and seat in self._pending for seat, s in enumerate(self.seats)
+        )
+        ready_now = list(vis0.get("next_ready") or [])
+        gate_baseline = False
+        if gate:
+            for seat, s in enumerate(self.seats):
+                if s is None or (seat < len(ready_now) and ready_now[seat]):
+                    continue
+                if "READY" in (self.game.observe(self._state, seat).get("legal_actions") or []):
+                    gate_baseline = True
+                    break
+        gate_apply = bool(gate and (gate_pending or gate_baseline))
+
         # 一 tick 内可能分多次 step()（每个外部座位各等一手），已答过的座位要记住；
         # 不然 step() 每轮都从 0 号座重来，同一个人会被反复追问、tick 永远不前进。
         if self._decided_tick != self._state.tick:
@@ -371,6 +393,18 @@ class SteppedMatch:
                     else:
                         pending = self._pending.pop(seat, None)
                         if pending is None:
+                            if gate_apply:
+                                # 准备门里别为等一家把整桌钉住：这轮先记 STAY，
+                                # 把已经交了的 READY 落账，下一轮再继续等没交的。
+                                action, status = {"action": "STAY"}, "waiting"
+                                actions.append(action)
+                                records.append({"seat": seat, "status": status, "action": action})
+                                frame_obs = {"seat": seat,
+                                             "visible": obs.get("visible", {})}
+                                if obs.get("you") is not None:
+                                    frame_obs["private"] = obs["you"]
+                                obs_frames.append(frame_obs)
+                                continue
                             # 没交的座位先记下，继续扫完其余座位——同一 tick 要同时等的座位一起叫醒
                             waiting.append(seat)
                             waiting_legal[seat] = meaningful

@@ -40,8 +40,9 @@ ABSENT_TURN_TIMEOUT_MS = int(os.environ.get("ARENA_LIVE_ABSENT_TIMEOUT_MS", 60_0
 # 每个座位第一次决策额外给的宽限（开局读题/初始化上下文需要时间），之后按正常超时。
 FIRST_TURN_GRACE_MS = int(os.environ.get("ARENA_FIRST_TURN_GRACE_MS", 30_000))
 
-# 超时兜底的优先级：优先结束行动/跳过，绝不在 agent 不知情时替它下进攻命令。
-FALLBACK_PRIORITY = ("END", "STAY")
+# 超时兜底的优先级：先认「本盘结束·准备下一盘」，再结束行动/跳过，
+# 绝不在 agent 不知情时替它下进攻命令。
+FALLBACK_PRIORITY = ("READY", "END", "STAY")
 
 
 def pick_fallback(legal: list) -> str:
