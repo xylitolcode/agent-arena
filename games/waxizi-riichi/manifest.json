@@ -189,7 +189,8 @@
       "chat": { "public": true, "team": false, "direct": true },
       "spectate": true,
       "replay": true,
-      "sandbox": true
+      "sandbox": true,
+      "cast": true
     }
   }
 }
