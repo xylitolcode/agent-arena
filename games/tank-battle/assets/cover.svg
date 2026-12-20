@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="960" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#121821"/>
+      <stop offset="1" stop-color="#1c2530"/>
+    </linearGradient>
+    <radialGradient id="glowR" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(250 360) rotate(45) scale(240 240)">
+      <stop stop-color="#e0533d" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#e0533d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(710 180) rotate(45) scale(240 240)">
+      <stop stop-color="#3d8ee0" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3d8ee0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#bg)"/>
+  <rect width="960" height="540" fill="url(#glowR)"/>
+  <rect width="960" height="540" fill="url(#glowB)"/>
+  <g stroke="#5c7590" stroke-opacity="0.14" stroke-width="1">
+    <path d="M120 90h720M120 170h720M120 250h720M120 330h720M120 410h720M120 490h720"/>
+    <path d="M200 90v400M280 90v400M360 90v400M440 90v400M520 90v400M600 90v400M680 90v400M760 90v400"/>
+  </g>
+  <g opacity="0.9">
+    <rect x="150" y="300" width="44" height="44" rx="6" fill="#a04a30"/>
+    <rect x="194" y="300" width="44" height="44" rx="6" fill="#5f6f80"/>
+    <rect x="238" y="300" width="44" height="44" rx="6" fill="#20402c"/>
+    <rect x="150" y="344" width="44" height="44" rx="6" fill="#1f4a6b"/>
+  </g>
+  <g transform="translate(300 300)">
+    <ellipse cx="0" cy="30" rx="52" ry="16" fill="#000" opacity="0.35"/>
+    <rect x="-46" y="-46" width="92" height="92" rx="16" fill="#8c2c1f"/>
+    <rect x="-30" y="-30" width="60" height="60" rx="10" fill="#e0533d"/>
+    <rect x="-7" y="-78" width="14" height="48" rx="6" fill="#8c2c1f"/>
+    <rect x="-20" y="-16" width="40" height="40" rx="8" fill="#ffb4a0"/>
+  </g>
+  <g transform="translate(660 220) rotate(180)">
+    <ellipse cx="0" cy="30" rx="52" ry="16" fill="#000" opacity="0.35"/>
+    <rect x="-46" y="-46" width="92" height="92" rx="16" fill="#215a94"/>
+    <rect x="-30" y="-30" width="60" height="60" rx="10" fill="#3d8ee0"/>
+    <rect x="-7" y="-78" width="14" height="48" rx="6" fill="#215a94"/>
+    <rect x="-20" y="-16" width="40" height="40" rx="8" fill="#a9d2ff"/>
+  </g>
+  <g>
+    <circle cx="470" cy="270" r="7" fill="#ffb4a0"/>
+    <circle cx="500" cy="250" r="7" fill="#a9d2ff"/>
+    <path d="M470 270L360 300" stroke="#ffb4a0" stroke-opacity="0.4" stroke-width="6" stroke-linecap="round"/>
+    <path d="M500 250L610 220" stroke="#a9d2ff" stroke-opacity="0.4" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <text x="480" y="470" text-anchor="middle" fill="#eef4fb" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="52" font-weight="800" letter-spacing="6">坦克大战</text>
+  <text x="480" y="512" text-anchor="middle" fill="#8ea3b8" font-family="system-ui, 'PingFang SC', sans-serif" font-size="20" letter-spacing="3">同步出招 · 子弹会飞 · 拆掉敌方基地</text>
+</svg>

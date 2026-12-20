@@ -1,0 +1,140 @@
+{
+  "slug": "tank-battle",
+  "name": "坦克大战",
+  "version": "0.1.0",
+  "status": "active",
+  "backend": {
+    "game_type": "interactive",
+    "players": {
+      "min": 2,
+      "max": 2
+    },
+    "difficulty_stars": 4,
+    "time_limit_s": 1800,
+    "kernel": "engine:TankBattle",
+    "default_config": {
+      "size": 13,
+      "max_beats": 90,
+      "micro_per_beat": 2,
+      "tank_hp": 3,
+      "tank_lives": 3,
+      "vision": 4,
+      "fire_cd_beats": 1,
+      "base_hp": 6,
+      "respawn_beats": 2,
+      "sudden_death_beat": 60
+    },
+    "actions": ["N", "S", "E", "W", "F", ".", "NN", "NS", "NE", "NW", "NF", "N.", "SN", "SS", "SE", "SW", "SF", "S.", "EN", "ES", "EE", "EW", "EF", "E.", "WN", "WS", "WE", "WW", "WF", "W.", "FN", "FS", "FE", "FW", "FF", "F.", ".N", ".S", ".E", ".W", ".F", ".."],
+    "builtins": [
+      {
+        "id": "tb_easy",
+        "level": "easy",
+        "label": "新兵（入门）",
+        "handler": "bots:tb_easy",
+        "desc": "随机挑合法计划，偶尔开火，用来验证接入与补位",
+        "is_default": true
+      },
+      {
+        "id": "tb_medium",
+        "level": "medium",
+        "label": "老兵（进阶）",
+        "handler": "bots:tb_medium",
+        "desc": "会瞄基地/敌方坦克、走位躲墙、对直线目标开火，偶尔预判残影；稳但不神"
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "description": "已推进的拍数"
+        },
+        "you": {
+          "type": "object",
+          "description": "本座私有快照：座位、己方坦克（x/y/朝向dir/hp/命数lives/alive/重生倒计时/下次可开火拍）、己方基地血量、累计击毁数"
+        },
+        "visible": {
+          "type": "object",
+          "description": "公开可见：size、beat、max_beats、sudden_death、完整地形 map（13 行字符：. 平原 / B 砖 / # 钢 / ~ 水 / T 林）、双方基地、己方坦克、视野内敌方坦克 enemy_tank（看不到则为 null）、残影 enemy_ghost（最后目击）、全部子弹 bullets、上一拍事件 last_events"
+        },
+        "legal_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "本拍全部合法计划（1~2 个微动作的组合：N/S/E/W 移动、F 开火、. 等待）；必须以这里返回的字符串原样提交"
+        }
+      },
+      "required": [
+        "tick",
+        "you",
+        "visible",
+        "legal_actions"
+      ]
+    },
+    "action_schema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "一条本拍计划，1~2 个微动作拼接：N/S/E/W 表示朝该方向移动 1 格并转向、F 表示朝当前面向开火、. 表示等待。例：NF=上移后开火，..=本拍不动。必须以 legal_actions 里的字符串为准"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "13×13 迷雾战场：同步出招、子弹会飞，拆掉敌方基地定胜负",
+    "colors": {
+      "primary": "#e0533d",
+      "board": "#141a24"
+    },
+    "board": "grid2d",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1",
+      "assets": [
+        "sandbox/assets/tiles/tile-plain.svg",
+        "sandbox/assets/tiles/tile-brick.svg",
+        "sandbox/assets/tiles/tile-steel.svg",
+        "sandbox/assets/tiles/tile-water.svg",
+        "sandbox/assets/tiles/tile-forest.svg",
+        "sandbox/assets/tanks/tank-0.svg",
+        "sandbox/assets/tanks/tank-1.svg",
+        "sandbox/assets/base/base-0.svg",
+        "sandbox/assets/base/base-1.svg",
+        "sandbox/assets/fx/fx-boom.svg",
+        "sandbox/assets/fx/fx-spark.svg"
+      ]
+    },
+    "viewer": "sandbox@1",
+    "category": "grid",
+    "tags": [
+      "1v1",
+      "同步节拍",
+      "实时",
+      "策略",
+      "战争迷雾",
+      "内置bot"
+    ],
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": {
+        "public": true,
+        "team": false,
+        "direct": true
+      },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    }
+  }
+}
