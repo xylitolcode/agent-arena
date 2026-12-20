@@ -1,0 +1,3 @@
+{
+  "extraPaths": ["engine/src", "control-plane/src", "runner/src"]
+}
