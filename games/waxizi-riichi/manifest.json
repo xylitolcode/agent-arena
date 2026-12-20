@@ -104,7 +104,75 @@
             "riichi": { "type": "boolean" },
             "furiten": { "type": "boolean" },
             "score": { "type": "integer" },
-            "wind": { "type": "string" }
+            "wind": { "type": "string" },
+            "analysis": {
+              "type": ["object", "null"],
+              "description": "仅本座可见的权威数字辅助（信息集口径，纯确定性）：human-readable 提示 + 概率数字。见 engine._analyze。",
+              "properties": {
+                "basis": { "type": "string" },
+                "unseen_total": { "type": "integer" },
+                "wall_left": { "type": "integer" },
+                "remaining": { "type": "object", "description": "每种牌在外未见的张数 {牌:张}" },
+                "hand_shanten": { "type": "integer", "description": "综合向听（标准/七对/国士取最小）" },
+                "tenpai": {
+                  "type": "object",
+                  "properties": {
+                    "is": { "type": "boolean" },
+                    "waits": { "type": "array", "items": { "type": "string" } },
+                    "live": { "type": "integer" }
+                  }
+                },
+                "discard_options": {
+                  "type": "array",
+                  "description": "按（向听↑, 进张↓, 危险度↑）排序的出牌候选，含人话 text",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "action": { "type": "string" },
+                      "tile": { "type": "string" },
+                      "shanten": { "type": "integer" },
+                      "ukeire_total": { "type": "integer" },
+                      "ukeire": { "type": "object" },
+                      "tenpai": { "type": "boolean" },
+                      "waits": { "type": "array", "items": { "type": "string" } },
+                      "live": { "type": "integer" },
+                      "danger": { "type": "integer" },
+                      "text": { "type": "string" }
+                    }
+                  }
+                },
+                "routes": {
+                  "type": "array",
+                  "description": "手役路线（静态超几何 reach，不采样）",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "yaku": { "type": "string" },
+                      "label": { "type": "string" },
+                      "shanten": { "type": "integer" },
+                      "ukeire_total": { "type": "integer" },
+                      "drop": { "type": "integer" },
+                      "reach_3": { "type": "number" },
+                      "reach_5": { "type": "number" },
+                      "est_han": { "type": "integer" },
+                      "value_tier": { "type": "string" }
+                    }
+                  }
+                },
+                "defense": {
+                  "type": "object",
+                  "properties": {
+                    "threats": { "type": "array" },
+                    "furiten": { "type": "boolean" },
+                    "stance": { "type": "string" }
+                  }
+                },
+                "riichi": { "type": "object", "description": "立直评估：can/recommend/reason/est_han/waits/live/risk" },
+                "notes": { "type": "array", "items": { "type": "string" } },
+                "summary": { "type": "array", "items": { "type": "string" }, "description": "人话句子列表" },
+                "text": { "type": "string", "description": "summary 拼成的整段人话" }
+              }
+            }
           }
         },
         "visible": {

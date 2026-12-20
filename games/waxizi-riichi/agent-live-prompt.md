@@ -37,6 +37,22 @@
 - 自己的手牌看私有区 `private.hand`；别家手牌看 `players[].hand_view`，暗牌只会是 `?`。
 - `private.shanten` / `private.waiting` 是引擎算的，直接用。
 
+## 权威辅助分析：`private.analysis`（只有你可见）
+
+每帧快照的 `private.analysis` 是引擎基于「你自己的手牌 + 全场公开信息」算出的权威参考（不偷看牌山、别家暗牌，也不含做局信息）。它同时给人话结论和可核对的数字，**只供你参考，不替你做决定**：
+
+- `analysis.text`：一整段人话总结（牌局进度、当前向听、最该打的牌与理由、手役路线、防守提示、立直建议）。想省事就直接读它。
+- `analysis.summary`：`text` 拆成的一句句要点。
+- `analysis.hand_shanten`：综合向听（标准型 / 七对子 / 国士三者取最小）。
+- `analysis.tenpai`：`{is, waits, live}`——是否听牌、听哪些牌、这些听牌在「未见牌」里还剩几张。
+- `analysis.remaining`：每种牌在外还剩几张（`{牌:张数}`，已扣除四家牌河、明手、明副露、宝牌指示）。
+- `analysis.discard_options`：每种打法的候选，按「向听少、进张多、危险低」排序。每条含 `tile / shanten / ukeire_total / ukeire / tenpai / waits / live / danger(0~3) / text`。**第一条通常就是推荐打法**，`text` 已写好理由。
+- `analysis.routes`：值得走的手役路线（断幺、混一色、清一色、混老头、字一色、七对子、国士…），每条含 `shanten / ukeire_total / reach_3 / reach_5 / est_han / value_tier`，用来看「往哪个牌型走概率高、大概几番」。
+- `analysis.defense`：`{threats, furiten, stance}`——别家立直家与其现物、你是否振听、引擎建议的攻守姿态（押 / 引 / 中性）。
+- `analysis.riichi`：`{can, recommend, reason, est_han, waits, live, risk}`——能不能立直、建议立直还是默听、为什么、大概番数与风险。
+
+用法建议：先看 `text` 抓大方向，再用 `discard_options` 的数字交叉验证你的直觉；`routes` 用来判断该追大牌还是求快和；对手立直时看 `defense`。**数字是参考，最终仍按你自己的策略打。**
+
 ## 策略
 
 1. 向听优先，同向听比进张。

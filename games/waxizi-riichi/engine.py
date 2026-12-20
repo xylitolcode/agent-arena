@@ -1982,7 +1982,7 @@ class WaxiziRiichi:
         river = set(state.discards[seat])
         return any(k in river for k in waits)
 
-    def observe(self, state: RiichiState, seat: int) -> dict:
+    def observe(self, state: RiichiState, seat: int, with_analysis: bool = True) -> dict:
         if not 0 <= seat < 4:
             seat = 0
         legal = self._legal(state, seat)
@@ -2119,18 +2119,478 @@ class WaxiziRiichi:
                 "next_ready": bool(state.next_ready[seat]),
                 "waiting": [tile_str(k) for k in
                             waiting_riichi(tuple(hand), len(state.melds[seat]), jk)],
-                "shanten": shanten_counts(_counts(hand), len(state.melds[seat]), jk),
+                "shanten": self._best_shanten(_counts(hand), len(state.melds[seat]), jk),
                 "riichi": bool(state.riichi[seat]),
                 "furiten": bool(self._is_furiten(state, seat)),
                 "score": state.scores[seat],
                 "wind": WIND_NAMES[(seat - state.dealer) % 4],
+                "analysis": self._analyze(state, seat, legal) if with_analysis else None,
             },
             "visible": visible,
             "legal_actions": legal,
         }
 
+    # --- 视角内辅助分析（信息集口径 / 纯确定性 / 仅供本座） ------------------
+    #
+    # 只由本座自己的手牌 + 公共可见信息推导，绝不读牌山顺序、别家暗牌或做局信息；
+    # 全程零 RNG，同局面必得同 analysis，不进入 state、不影响对局 hash。
+
+    def _seen_all(self, state: "RiichiState", seat: int) -> list[int]:
+        """本座「已见」每种牌的张数：手牌 + 己方副露 + 各家牌河 + 他家明手/明副露 + 宝牌指示。"""
+        seen = [0] * KIND_COUNT
+        for k in state.hands[seat]:
+            seen[k] += 1
+        for group in state.melds[seat]:
+            for k in group:
+                seen[k] += 1
+        for i in range(4):
+            if i != seat:
+                for k, t in zip(state.hands[i], state.hand_transparent[i]):
+                    if t:
+                        seen[k] += 1
+                for group, mtype in zip(state.melds[i], state.meld_types[i]):
+                    if mtype == MELD_ANGANG:
+                        continue
+                    for k in group:
+                        seen[k] += 1
+            for k in state.discards[i]:          # 牌河永远亮面，自己牌河也算已见
+                seen[k] += 1
+        for k in self._dora_indicators(state):   # 宝牌指示牌可见
+            seen[k] += 1
+        return seen
+
+    @staticmethod
+    def _reach_prob(unseen: int, ukeire: int, draws: int) -> float:
+        """闭式：接下来 draws 次自摸里至少摸到一张进张的概率（超几何，无放回）。"""
+        if ukeire <= 0 or unseen <= 0:
+            return 0.0
+        if ukeire >= unseen:
+            return 1.0
+        miss = 1.0
+        for i in range(draws):
+            denom = unseen - i
+            if denom <= 0:
+                break
+            miss *= (unseen - ukeire - i) / denom
+        return round(1.0 - miss, 3)
+
+    @staticmethod
+    def _value_tier(han: int) -> str:
+        if han >= 13:
+            return "役满"
+        if han >= 11:
+            return "三倍满"
+        if han >= 8:
+            return "倍满"
+        if han >= 6:
+            return "跳满"
+        if han >= 5:
+            return "满贯"
+        if han >= 3:
+            return "中牌(3-4番)"
+        return "小牌(1-2番)"
+
+    @staticmethod
+    def _rel_name(seat: int, other: int) -> str:
+        return {1: "下家", 2: "对家", 3: "上家", 0: "自己"}[(other - seat) % 4]
+
+    @staticmethod
+    def _chiitoi_shanten(counts, jk: int | None) -> int:
+        """七对子向听（赖子可补单张、也可互相成对）。"""
+        c = list(counts)
+        j = 0
+        if jk is not None:
+            j = c[jk]
+            c[jk] = 0
+        pairs = sum(x // 2 for x in c)
+        singles = sum(1 for x in c if x % 2)
+        use = min(j, singles)
+        pairs += use
+        j -= use
+        pairs += j // 2
+        return max(-1, 6 - pairs)
+
+    @staticmethod
+    def _kokushi_shanten(counts, jk: int | None) -> int:
+        """国士无双向听（赖子先补缺的幺九字，再补对子）。"""
+        c = list(counts)
+        j = 0
+        if jk is not None:
+            j = c[jk]
+            c[jk] = 0
+        present = sum(1 for k in KOKUSHI_SET if c[k] > 0)
+        missing = len(KOKUSHI_SET) - present
+        has_pair = any(c[k] >= 2 for k in KOKUSHI_SET)
+        fill = min(j, missing)
+        missing -= fill
+        j -= fill
+        need_pair = 0 if has_pair else 1
+        if need_pair and j > 0:
+            need_pair = 0
+            j -= 1
+        if missing == 0 and need_pair == 0:
+            return -1
+        return max(-1, missing + need_pair)
+
+    def _best_shanten(self, counts, n_meld: int, jk: int | None) -> int:
+        """综合向听：标准型 / 七对子 / 国士三者取最小（副露后只看标准型）。"""
+        s = shanten_counts(counts, n_meld, jk)
+        if n_meld == 0:
+            s = min(s, self._chiitoi_shanten(counts, jk),
+                    self._kokushi_shanten(counts, jk))
+        return s
+
+    def _danger_kind(self, kind: int, state: "RiichiState", seat: int,
+                     riichi_seats: list[int]) -> int:
+        """这张牌打出去的危险度 0（放铳风险低）~3（很危险），只看立直家。"""
+        score = 0
+        rank = kind % 9 if kind < HONOR_START else -1
+        base = kind - rank if kind < HONOR_START else -1
+        for i in riichi_seats:
+            river = set(state.discards[i])
+            if kind in river:                     # 现物：他打过
+                s = 0
+            else:
+                s = 2
+                if kind < HONOR_START:            # 筋：他河里有 r±3
+                    if rank - 3 >= 0 and (base + rank - 3) in river:
+                        s = 1
+                    elif rank + 3 <= 8 and (base + rank + 3) in river:
+                        s = 1
+                    if s == 2 and 2 <= rank <= 6:  # 中张更危险
+                        s = 3
+                if state.ippatsu[i]:
+                    s = min(3, s + 1)
+            if s > score:
+                score = s
+        return score
+
+    def _route_analysis(self, state: "RiichiState", seat: int, hand: list[int],
+                        n_meld: int, jk: int | None, rem: list[int],
+                        unseen_total: int, dora_set: set[int]) -> list[dict]:
+        """手役路线（静态可达性）：用「限定牌池后重算向听 + 池内进张 + 超几何 reach」。"""
+        counts = _counts(hand)
+        meld_tiles = [k for g in state.melds[seat] for k in g]
+        jokers = counts[jk] if jk is not None else 0
+
+        specs = [("断幺九", "断幺九", lambda k: _is_simple(k))]
+        for s in range(3):
+            specs.append((f"混一色·{SUIT_NAMES[s]}", "混一色",
+                          lambda k, s=s: _suit_of(k) == s or _is_honor(k)))
+        for s in range(3):
+            specs.append((f"清一色·{SUIT_NAMES[s]}", "清一色",
+                          lambda k, s=s: _suit_of(k) == s))
+        specs.append(("混老头", "混老头", lambda k: _is_terminal_honor(k)))
+        specs.append(("字一色", "字一色", lambda k: _is_honor(k)))
+
+        routes: list[dict] = []
+        for label, yaku, allowed in specs:
+            if any((not allowed(k)) and k != jk for k in meld_tiles):
+                continue                          # 已有副露与该路线冲突
+            filtered = [0] * KIND_COUNT
+            for k in range(KIND_COUNT):
+                if jk is not None and k == jk:
+                    filtered[k] = counts[k]       # 赖子永远可当万能
+                elif allowed(k):
+                    filtered[k] = counts[k]
+            if sum(filtered) - jokers < 3:        # 该门几乎没货，跳过
+                continue
+            rsh = shanten_counts(tuple(filtered), n_meld, jk)
+            if rsh > 3:
+                continue
+            uke_total = 0
+            uke_detail: dict[int, int] = {}
+            for u in range(KIND_COUNT):
+                if u == jk or rem[u] <= 0 or not allowed(u):
+                    continue
+                c2 = list(filtered)
+                c2[u] += 1
+                if shanten_counts(tuple(c2), n_meld, jk) < rsh:
+                    uke_total += rem[u]
+                    uke_detail[u] = rem[u]
+            drop = sum(counts[k] for k in range(KIND_COUNT)
+                       if k != jk and not allowed(k))
+            est_han = YAKU_TABLE.get(yaku, (0, 0, "normal"))[0] + sum(
+                counts[k] for k in dora_set)
+            routes.append({
+                "yaku": yaku, "label": label, "shanten": rsh,
+                "ukeire_total": uke_total, "drop": drop,
+                "reach_3": self._reach_prob(unseen_total, uke_total, 3),
+                "reach_5": self._reach_prob(unseen_total, uke_total, 5),
+                "est_han": est_han, "value_tier": self._value_tier(est_han),
+            })
+
+        if n_meld == 0:                           # 七对 / 国士：仅门清
+            csh = self._chiitoi_shanten(counts, jk)
+            if csh <= 3:
+                uke_total = 0
+                for u in range(KIND_COUNT):
+                    if u == jk or rem[u] <= 0:
+                        continue
+                    c2 = list(counts)
+                    c2[u] += 1
+                    if self._chiitoi_shanten(c2, jk) < csh:
+                        uke_total += rem[u]
+                est_han = YAKU_TABLE["七对子"][0] + sum(counts[k] for k in dora_set)
+                routes.append({
+                    "yaku": "七对子", "label": "七对子", "shanten": csh,
+                    "ukeire_total": uke_total, "drop": 0,
+                    "reach_3": self._reach_prob(unseen_total, uke_total, 3),
+                    "reach_5": self._reach_prob(unseen_total, uke_total, 5),
+                    "est_han": est_han, "value_tier": self._value_tier(est_han),
+                })
+            ksh = self._kokushi_shanten(counts, jk)
+            if ksh <= 3:
+                present = {k for k in range(KIND_COUNT)
+                           if counts[k] and _is_terminal_honor(k)}
+                missing = KOKUSHI_SET - present
+                uke_total = sum(rem[u] for u in sorted(missing))
+                routes.append({
+                    "yaku": "国士无双", "label": "国士无双", "shanten": ksh,
+                    "ukeire_total": uke_total, "drop": 0,
+                    "reach_3": self._reach_prob(unseen_total, uke_total, 3),
+                    "reach_5": self._reach_prob(unseen_total, uke_total, 5),
+                    "est_han": 13, "value_tier": "役满",
+                })
+
+        routes.sort(key=lambda r: (r["shanten"], -r["ukeire_total"]))
+        return routes[:4]
+
+    def _analyze(self, state: "RiichiState", seat: int, legal: list[str]) -> dict:
+        jk = state.joker_kind
+        hand = list(state.hands[seat])
+        n_meld = len(state.melds[seat])
+        seen = self._seen_all(state, seat)
+        rem = [max(0, COPIES - seen[k]) for k in range(KIND_COUNT)]
+        unseen_total = sum(rem)
+        wall_left = self.wall_left(state)
+        dora_set = set(dora_kinds(self._dora_indicators(state)))
+        dora_in_hand = sum(1 for k in hand if k in dora_set)
+        riichi_seats = [i for i in range(4) if i != seat and state.riichi[i]]
+        must_act = legal != [STAY] and state.phase in (PHASE_TURN, PHASE_CLAIM)
+
+        remaining = {tile_str(k): rem[k] for k in range(KIND_COUNT)}
+
+        # ---- 出牌候选 ----
+        discard_options: list[dict] = []
+        best = None
+        if any(a.startswith("DISCARD:") for a in legal):
+            for name in legal:
+                if not name.startswith("DISCARD:") or name.endswith(OPAQUE_SUFFIX):
+                    continue
+                k = parse_tile(name.split(":", 1)[1])
+                if k == jk or k not in hand:
+                    continue
+                rest = list(hand)
+                rest.remove(k)
+                rcounts = _counts(rest)
+                sh2 = self._best_shanten(rcounts, n_meld, jk)
+                uke: dict[int, int] = {}
+                total = 0
+                for u in range(KIND_COUNT):
+                    if u == jk or rem[u] <= 0:
+                        continue
+                    c2 = list(rcounts)
+                    c2[u] += 1
+                    if self._best_shanten(c2, n_meld, jk) < sh2:
+                        uke[u] = rem[u]
+                        total += rem[u]
+                waits2 = waiting_riichi(tuple(rest), n_meld, jk)
+                is_tenpai = bool(waits2)
+                live = sum(rem[w] for w in waits2)
+                danger = self._danger_kind(k, state, seat, riichi_seats)
+                opt = {
+                    "action": name, "tile": tile_str(k),
+                    "shanten": sh2, "ukeire_total": total,
+                    "ukeire": {tile_str(u): c for u, c in sorted(uke.items())},
+                    "tenpai": is_tenpai,
+                    "waits": [tile_str(w) for w in waits2], "live": live,
+                    "danger": danger,
+                }
+                if is_tenpai:
+                    opt["text"] = (f"打 {tile_str(k)}：听 {'、'.join(opt['waits'])}"
+                                   f"（剩{live}张）")
+                else:
+                    top = sorted(uke.items(), key=lambda x: -x[1])[:4]
+                    tail = ("（" + "、".join(f"{tile_str(u)}×{c}" for u, c in top) + "）"
+                            if top else "（暂无有效进张）")
+                    opt["text"] = f"打 {tile_str(k)}：{sh2}向听，进张{total}张{tail}"
+                if danger >= 3:
+                    opt["text"] += "，危险！"
+                elif danger == 2:
+                    opt["text"] += "，偏险"
+                discard_options.append(opt)
+            discard_options.sort(
+                key=lambda o: (o["shanten"], -o["ukeire_total"], o["danger"]))
+            best = discard_options[0] if discard_options else None
+
+        # ---- 向听 / 听牌 ----
+        if best is not None:
+            hand_shanten = best["shanten"]
+            tenpai = {"is": best["tenpai"], "waits": best["waits"], "live": best["live"]}
+        else:
+            hand_shanten = self._best_shanten(_counts(hand), n_meld, jk)
+            if len(hand) % 3 == 1:
+                w = waiting_riichi(tuple(hand), n_meld, jk)
+                tenpai = {"is": hand_shanten == 0 and bool(w),
+                          "waits": [tile_str(x) for x in w],
+                          "live": sum(rem[x] for x in w)}
+            else:
+                tenpai = {"is": False, "waits": [], "live": 0}
+
+        # ---- 手役路线 ----
+        routes = (self._route_analysis(state, seat, hand, n_meld, jk, rem,
+                                       unseen_total, dora_set) if must_act else [])
+
+        # ---- 防守 ----
+        threats = []
+        for i in riichi_seats:
+            safe = [tile_str(k) for k in range(KIND_COUNT) if k in set(state.discards[i])]
+            threats.append({
+                "seat": i, "rel": self._rel_name(seat, i),
+                "wind": WIND_NAMES[(i - state.dealer) % 4],
+                "riichi": True, "ippatsu": bool(state.ippatsu[i]),
+                "safe": safe[:12],
+                "text": (f"{self._rel_name(seat, i)}({WIND_NAMES[(i - state.dealer) % 4]}家)"
+                         "已立直" + ("、一发" if state.ippatsu[i] else "")
+                         + (f"，现物：{'、'.join(safe[:8])}" if safe else "，暂无现物")),
+            })
+        furiten = self._is_furiten(state, seat)
+        stance = "neutral"
+        if riichi_seats:
+            if best is not None and best["tenpai"] and best["live"] >= 4:
+                stance = "押"
+            elif hand_shanten >= 2:
+                stance = "引"
+
+        # ---- 立直 ----
+        riichi: dict = {"can": False}
+        riichi_advice = None
+        riichi_opts = [a for a in legal if a.startswith("RIICHI:")]
+        if state.riichi[seat]:
+            riichi = {"can": False, "already": True,
+                      "waits": [tile_str(w) for w in
+                                waiting_riichi(tuple(hand), n_meld, jk)]}
+        elif riichi_opts:
+            best_r = None
+            for name in riichi_opts:
+                k = parse_tile(name.split(":", 1)[1])
+                if k not in hand:
+                    continue
+                rest = list(hand)
+                rest.remove(k)
+                w = waiting_riichi(tuple(rest), n_meld, jk)
+                live = sum(rem[x] for x in w)
+                key = (-len(w), -live)
+                if best_r is None or key < best_r[0]:
+                    best_r = (key, name, k, w, live)
+            if best_r:
+                _key, name, k, w, live = best_r
+                rest13 = list(hand)
+                rest13.remove(k)
+                _h = list(state.hands)
+                _h[seat] = tuple(rest13)
+                rest_state = replace(state, hands=tuple(_h))
+                melds = state.melds[seat]
+                est = 0
+                for wt in w:
+                    ev = self._evaluate_win(rest_state, seat, wt, False, -1)
+                    if ev:
+                        est = max(est, ev["han"] + 1)      # +1 立直
+                    elif decompose_all(tuple(rest13 + [wt]), n_meld, jk):
+                        # 无其它役：立直本身就是役，至少 1 番 + 公开宝牌/赤
+                        dora = self._count_dora(state, seat, rest13 + [wt], melds)
+                        aka = sum(1 for r in state.hand_red[seat] if r)
+                        v = 1 + dora + aka
+                        if jk is not None and any(x == jk for x in rest13 + [wt]):
+                            v = min(v, int(state.joker_han_cap))
+                        est = max(est, v)
+                riichi = {
+                    "can": True, "action": name, "discard": tile_str(k),
+                    "waits": [tile_str(x) for x in w], "live": live,
+                    "est_han": est, "value_tier": self._value_tier(est),
+                    "risk": "低" if live >= 5 else ("中" if live >= 3 else "高"),
+                }
+                wait_txt = "、".join(tile_str(x) for x in w)
+                if live == 0:
+                    riichi["recommend"] = "默听"
+                    riichi_advice = "可立直，但听的张已全被打空（0 张），建议默听或等改听。"
+                elif est >= 5 or live >= 5:
+                    riichi["recommend"] = "立直"
+                    riichi_advice = (f"建议立直：听 {wait_txt} 共{live}张，"
+                                    f"估{est}番（{self._value_tier(est)}）。")
+                else:
+                    riichi["recommend"] = "默听"
+                    riichi_advice = (f"可考虑默听：听 {wait_txt} 仅{live}张，"
+                                    "立直收益有限，留手改张更灵活。")
+
+        # ---- 人话摘要 ----
+        summary: list[str] = [
+            f"第 {state.hand_no} 盘，牌山还剩 {wall_left} 张（未见 {unseen_total} 张）。"
+        ]
+        if best is not None:
+            if best["tenpai"]:
+                summary.append(
+                    f"你已听牌：打 {best['tile']} 后听 "
+                    f"{'、'.join(best['waits'])}（共剩 {best['live']} 张见张）。")
+            else:
+                summary.append(
+                    f"你当前 {best['shanten']} 向听，打 {best['tile']} 进张最广"
+                    f"（共 {best['ukeire_total']} 张）。")
+            if len(discard_options) > 1:
+                alt = discard_options[1]
+                summary.append(f"次选：{alt['text']}。")
+        elif tenpai["is"]:
+            summary.append(
+                f"你在听牌：{'、'.join(tenpai['waits'])}，共剩 {tenpai['live']} 张见张。")
+        else:
+            summary.append(f"你当前 {hand_shanten} 向听。")
+
+        if routes:
+            r = routes[0]
+            summary.append(
+                f"最顺的路线是 {r['label']}：约 {r['shanten']} 向听，"
+                f"3 巡内摸到进张的概率约 {int(r['reach_3'] * 100)}%，"
+                f"成型约 {r['value_tier']}。")
+            if len(routes) > 1:
+                r2 = routes[1]
+                summary.append(
+                    f"其次 {r2['label']}：约 {r2['shanten']} 向听，"
+                    f"3 巡内约 {int(r2['reach_3'] * 100)}%。")
+        if threats:
+            summary.append("防守：" + "；".join(t["text"] for t in threats)
+                           + f"。当前姿态建议「{stance}」。")
+        if riichi_advice:
+            summary.append("立直：" + riichi_advice)
+
+        notes: list[str] = []
+        if furiten:
+            notes.append("你处于振听：只能自摸，不能荣和他家打出的牌。")
+        if dora_in_hand:
+            notes.append(f"你手里有 {dora_in_hand} 张宝牌，打宝牌前务必想清楚。")
+        if jk is not None and _counts(hand)[jk]:
+            notes.append(f"你有 {_counts(hand)[jk]} 张赖子(红中)，可当任意牌用。")
+        if best is not None and not best["tenpai"] and best["ukeire_total"] == 0:
+            notes.append("当前没有能降低向听的牌，注意是否已死听、需要转张。")
+
+        return {
+            "basis": "info_set",
+            "unseen_total": unseen_total,
+            "wall_left": wall_left,
+            "remaining": remaining,
+            "hand_shanten": hand_shanten,
+            "tenpai": tenpai,
+            "discard_options": discard_options,
+            "routes": routes,
+            "defense": {"threats": threats, "furiten": furiten, "stance": stance},
+            "riichi": riichi,
+            "notes": notes,
+            "summary": summary,
+            "text": "\n".join(summary),
+        }
+
     def spectate(self, state: RiichiState) -> dict:
-        obs = self.observe(state, 0)
+        obs = self.observe(state, 0, with_analysis=False)
         visible = dict(obs["visible"])
         visible["spectator"] = True
         players = []
@@ -2146,7 +2606,7 @@ class WaxiziRiichi:
                            if state.last_draw is not None and state.last_draw[0] == i else "")
             row["waiting"] = [tile_str(k) for k in
                               waiting_riichi(hand, len(state.melds[i]), state.joker_kind)]
-            row["shanten"] = shanten_counts(_counts(hand), len(state.melds[i]), state.joker_kind)
+            row["shanten"] = self._best_shanten(_counts(hand), len(state.melds[i]), state.joker_kind)
             players.append(row)
         visible["players"] = players
         if state.phase == PHASE_OVER:

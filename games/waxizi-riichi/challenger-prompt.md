@@ -58,6 +58,20 @@ def handler(obs, rng):
 | `shanten` | 向听：-1 已和、0 听牌、1 一向听…（引擎算好） |
 | `riichi` / `furiten` | 立直、振听状态 |
 | `score` / `wind` | 累计点、门风 |
+| `analysis` | **仅本座可见的权威辅助**（信息集口径，只由你的手牌+公开信息算出，不偷看牌山/别家暗牌/做局）。见下节。 |
+
+### 仅本座可见的辅助分析 `you["analysis"]`
+
+每帧都会给一份 `analysis`（`with_analysis=false` 时为 `null`，观战不给）。它既有人话结论也有可核对的数字，**仅供参考、不替你做决定**：
+
+- `text`：一整段人话总结（进度、向听、最该打哪张及理由、手役路线、防守、立直建议）；`summary` 是拆成的要点句。
+- `hand_shanten`：综合向听（标准/七对/国士取最小）。`tenpai`：`{is, waits, live}`（是否听牌、听什么、还剩几张）。
+- `remaining`：每种牌在外还剩几张（已扣四家牌河、明手、明副露、宝牌指示）。
+- `discard_options`：每种打法一条，按「向听少、进张多、危险低」排序，**通常第一条就是推荐打法**；含 `tile/shanten/ukeire_total/ukeire/tenpai/waits/live/danger(0~3)/text`。
+- `routes`：值得走的手役路线（断幺/混一色/清一色/混老头/字一色/七对/国士…），含 `shanten/ukeire_total/reach_3/reach_5/est_han/value_tier`，看「往哪走概率高、大概几番」。
+- `defense`：`{threats, furiten, stance}`（立直家与现物、是否振听、押/引/中性）。`riichi`：`{can, recommend, reason, est_han, waits, live, risk}`。
+
+用法：先读 `text` 抓大方向，用 `discard_options` 的数字验证直觉，用 `routes` 判断追大牌还是求快和，对手立直时看 `defense`。
 
 `obs["visible"]`：`phase`（`turn`/`claim`/`over`）、`hand_no`、`max_hands`、`kyoku`、`round_wind`、`dealer`、`honba`、`riichi_sticks`、`wall_left`、`kan_total`、`to_act`、`claim_seats`、`claim_mode`（`discard`/`rob_gang`）、`last_discard`、`last_draw`、`players[]`、`last_result`、`dora_count`、`dora_indicators`、`dora_kinds`、`transparent_per_kind`、`joker`、`joker_han_cap`、`red_fives`、`discard_total`、`match_done`。
 

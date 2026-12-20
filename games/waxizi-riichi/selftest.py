@@ -422,6 +422,53 @@ def test_selfplay():
     print("PASS 自对弈：5 seeds 跑满东风战、零和")
 
 
+# ------------------------------------------------------- 11) 仅本座可见的辅助分析
+def test_analysis():
+    import json
+
+    def dump(a):
+        return json.dumps(a, sort_keys=True, ensure_ascii=False)
+
+    eng = E.WaxiziRiichi({"rig": True})
+    s = eng.init(41, {}, 4)
+    rng = [random.Random(41 * 7 + i) for i in range(4)]
+    for _ in range(12):
+        acts = [B.tier1_balanced(eng.observe(s, seat, with_analysis=False), rng[seat])
+                for seat in range(4)]
+        s = eng.step(s, acts)
+        if eng.is_terminal(s):
+            break
+    seat = s.to_act
+    an1 = eng.observe(s, seat)["you"]["analysis"]
+    ok(an1 is not None, "轮到本座时 analysis 不应为 None")
+    an2 = eng.observe(s, seat)["you"]["analysis"]
+    ok(dump(an1) == dump(an2), "同 seed 同局面 analysis 必须逐字一致")
+    ok(isinstance(an1.get("text"), str) and an1["text"], "analysis 应含人话 text")
+    ok("?" not in dump(an1), "analysis 不应出现 ? 占位或泄露暗牌")
+
+    # 信息集等价：只打乱「别家暗牌」的排列，本座 analysis 不应有任何变化
+    hands = [list(h) for h in s.hands]
+    slots = [(i, idx) for i in range(4) if i != seat
+             for idx, t in enumerate(s.hand_transparent[i]) if not t]
+    kinds = [hands[i][idx] for i, idx in slots]
+    rotated = kinds[1:] + kinds[:1]
+    for (i, idx), k in zip(slots, rotated):
+        hands[i][idx] = k
+    s2 = E.replace(s, hands=tuple(tuple(h) for h in hands))
+    an3 = eng.observe(s2, seat)["you"]["analysis"]
+    ok(dump(an1) == dump(an3), "analysis 不得依赖别家暗牌（信息集口径）")
+
+    # 观察不应改变对局指纹（analysis 不入 hash）
+    h_before = eng.hash(s)
+    eng.observe(s, seat)
+    ok(eng.hash(s) == h_before, "observe 不应改变对局 hash")
+
+    # 观战不带 analysis，且不含私有信息
+    spec = eng.spectate(s)
+    ok("analysis" not in json.dumps(spec, ensure_ascii=False), "观战不应含 analysis")
+    print("PASS 辅助分析：同 seed 确定 / 不依赖别家暗牌 / 不改 hash / 含人话")
+
+
 def main():
     test_deal()
     test_reproducible()
@@ -435,6 +482,7 @@ def main():
     test_privacy()
     test_joker()
     test_ready_gate()
+    test_analysis()
     test_selfplay()
     print(f"\nALL PASS ({PASSED} assertions)")
 
