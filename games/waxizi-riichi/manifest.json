@@ -1,0 +1,195 @@
+{
+  "slug": "waxizi-riichi",
+  "name": "真瓦西子日麻（透明立直）",
+  "version": "1.0.0",
+  "status": "active",
+  "backend": {
+    "game_type": "interactive",
+    "players": { "min": 4, "max": 4 },
+    "difficulty_stars": 5,
+    "time_limit_s": 3600,
+    "kernel": "engine:WaxiziRiichi",
+    "budget": { "runs": 30, "iterations": 200000, "per_action": 1000 },
+    "default_config": {
+      "max_hands": 4,
+      "max_ticks": 6000,
+      "start_score": 25000,
+      "transparent_per_kind": 3,
+      "joker": true,
+      "joker_han_cap": 8,
+      "red_fives": 3,
+      "kuitan": true,
+      "noten_penalty": true,
+      "double_yakuman": true,
+      "kyuushuu": false,
+      "multi_ron": true,
+      "dice_dealer": true,
+      "next_hand_ready": true,
+      "deal_stages": ["rig"],
+      "rig": true,
+      "rig_prob": 0.45,
+      "rig_seats": 1,
+      "rig_no_repeat": true,
+      "rig_types": ["honitsu", "chiitoi"],
+      "rig_floor_mix": 10,
+      "rig_floor_pair": 5,
+      "rig_budget": 40
+    },
+    "actions": [
+      "READY",
+      "DISCARD:<牌面>",
+      "DISCARD:<牌面>:OPAQUE",
+      "RIICHI:<牌面>",
+      "CHI:<牌面><牌面>",
+      "PENG",
+      "PENG:OPAQUE",
+      "GANG",
+      "GANG:OPAQUE",
+      "GANG:<牌面>",
+      "BUGANG:<牌面>",
+      "HU",
+      "PASS",
+      "STAY",
+      "KYUUSHU"
+    ],
+    "builtins": [
+      {
+        "id": "waxizi_riichi_random",
+        "level": "easy",
+        "label": "随机（入门）",
+        "handler": "bots:tier0_random",
+        "desc": "合法动作随机挑，能胡就胡；只用于接入与冒烟",
+        "is_default": true
+      },
+      {
+        "id": "waxizi_riichi_balanced",
+        "level": "medium",
+        "label": "平稳（初级）",
+        "handler": "bots:tier1_balanced",
+        "desc": "精确向听 + 进张打分，碰杠按是否进向听取舍，不防守",
+        "is_default": false
+      },
+      {
+        "id": "waxizi_riichi_shanten",
+        "level": "hard",
+        "label": "牌效（进阶）",
+        "handler": "bots:tier2_shanten",
+        "desc": "精确向听 + 进张 + 听牌看番 + 立直家现物防守",
+        "is_default": false
+      }
+    ],
+    "observation_schema": {
+      "type": "object",
+      "required": ["tick", "you", "visible", "legal_actions"],
+      "properties": {
+        "tick": { "type": "integer" },
+        "you": {
+          "type": "object",
+          "required": ["seat", "hand", "hand_transparent", "hand_red", "melds",
+                       "your_turn", "can_win", "waiting", "shanten", "riichi",
+                       "furiten", "score", "wind"],
+          "properties": {
+            "seat": { "type": "integer" },
+            "hand": { "type": "array", "items": { "type": "string" } },
+            "hand_transparent": { "type": "array", "items": { "type": "boolean" } },
+            "hand_red": { "type": "array", "items": { "type": "boolean" } },
+            "melds": { "type": "array" },
+            "draw": { "type": ["string", "null"] },
+            "your_turn": { "type": "boolean" },
+            "can_win": { "type": "boolean" },
+            "can_ready": { "type": "boolean" },
+            "next_ready": { "type": "boolean" },
+            "waiting": { "type": "array", "items": { "type": "string" } },
+            "shanten": { "type": "integer" },
+            "riichi": { "type": "boolean" },
+            "furiten": { "type": "boolean" },
+            "score": { "type": "integer" },
+            "wind": { "type": "string" }
+          }
+        },
+        "visible": {
+          "type": "object",
+          "required": ["phase", "hand_no", "dealer", "round_wind", "honba",
+                       "riichi_sticks", "wall_left", "players", "dora_indicators",
+                       "dora_kinds", "transparent_per_kind", "match_done"],
+          "properties": {
+            "phase": { "type": "string" },
+            "hand_no": { "type": "integer" },
+            "max_hands": { "type": "integer" },
+            "kyoku": { "type": "integer" },
+            "round_wind": { "type": "string" },
+            "dealer": { "type": "integer" },
+            "honba": { "type": "integer" },
+            "riichi_sticks": { "type": "integer" },
+            "wall_left": { "type": "integer" },
+            "kan_total": { "type": "integer" },
+            "to_act": { "type": "integer" },
+            "claim_seats": { "type": "array", "items": { "type": "integer" } },
+            "claim_mode": { "type": "string" },
+            "last_discard": {},
+            "last_draw": {},
+            "players": { "type": "array" },
+            "last_result": {},
+            "next_hand_ready": { "type": "boolean" },
+            "next_ready": { "type": "array", "items": { "type": "boolean" } },
+            "ready_count": { "type": "integer" },
+            "ready_seats": { "type": "array", "items": { "type": "integer" } },
+            "dora_count": { "type": "integer" },
+            "dora_indicators": { "type": "array", "items": { "type": "string" } },
+            "dora_kinds": { "type": "array", "items": { "type": "string" } },
+            "transparent_per_kind": { "type": "integer" },
+            "joker": { "type": ["string", "null"] },
+            "joker_han_cap": { "type": "integer" },
+            "red_fives": { "type": "integer" },
+            "discard_total": { "type": "integer" },
+            "match_done": { "type": "boolean" },
+            "size": { "type": "integer" }
+          }
+        },
+        "legal_actions": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "action_schema": {
+      "type": "string",
+      "description": "动作词表：DISCARD:5w / DISCARD:5w:OPAQUE / RIICHI:5w / CHI:3w4w / PENG / PENG:OPAQUE / GANG / GANG:OPAQUE（明杠）/ GANG:5w（暗杠）/ BUGANG:5w / HU / PASS / STAY / KYUUSHU / READY（本盘结束、准备下一盘）；牌面写法 5w 5t 5s E S W N C F P"
+    },
+    "challenger_prompt": "challenger-prompt.md",
+    "agent_live": true,
+    "agent_live_prompt": "agent-live-prompt.md"
+  },
+  "frontend": {
+    "cover": "assets/cover.svg",
+    "tagline": "四人日麻 · 每种 3 透明 + 1 暗 · 立直/役种/符点/赤 5 · 宝牌 5 指示 · 红中赖子默认开、封 8 番",
+    "colors": { "primary": "#c94f6d", "board": "#241a1f" },
+    "board": "",
+    "sandbox": {
+      "entry": "sandbox/index.js",
+      "contract": "arena.sandbox@1",
+      "assets": [
+        "sandbox/tiles/1m.svg", "sandbox/tiles/2m.svg", "sandbox/tiles/3m.svg",
+        "sandbox/tiles/4m.svg", "sandbox/tiles/5m.svg", "sandbox/tiles/6m.svg",
+        "sandbox/tiles/7m.svg", "sandbox/tiles/8m.svg", "sandbox/tiles/9m.svg",
+        "sandbox/tiles/1p.svg", "sandbox/tiles/2p.svg", "sandbox/tiles/3p.svg",
+        "sandbox/tiles/4p.svg", "sandbox/tiles/5p.svg", "sandbox/tiles/6p.svg",
+        "sandbox/tiles/7p.svg", "sandbox/tiles/8p.svg", "sandbox/tiles/9p.svg",
+        "sandbox/tiles/1s.svg", "sandbox/tiles/2s.svg", "sandbox/tiles/3s.svg",
+        "sandbox/tiles/4s.svg", "sandbox/tiles/5s.svg", "sandbox/tiles/6s.svg",
+        "sandbox/tiles/7s.svg", "sandbox/tiles/8s.svg", "sandbox/tiles/9s.svg",
+        "sandbox/tiles/1z.svg", "sandbox/tiles/2z.svg", "sandbox/tiles/3z.svg",
+        "sandbox/tiles/4z.svg", "sandbox/tiles/6z.svg", "sandbox/tiles/7z.svg"
+      ]
+    },
+    "viewer": "mahjong@1",
+    "category": "board",
+    "tags": ["四人", "日麻", "立直", "透明牌"],
+    "slots": {
+      "lobby": true,
+      "live": true,
+      "seats": "ffa",
+      "chat": { "public": true, "team": false, "direct": true },
+      "spectate": true,
+      "replay": true,
+      "sandbox": true
+    }
+  }
+}

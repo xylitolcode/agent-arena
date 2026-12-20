@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="真瓦西子日麻 透明立直">
+  <defs>
+    <linearGradient id="room" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1714"/>
+      <stop offset="1" stop-color="#050a08"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8a5a32"/>
+      <stop offset=".3" stop-color="#3b2416"/>
+      <stop offset=".65" stop-color="#6c4327"/>
+      <stop offset="1" stop-color="#24150c"/>
+    </linearGradient>
+    <radialGradient id="felt" cx=".58" cy=".4" r=".85">
+      <stop offset="0" stop-color="#205a47"/>
+      <stop offset=".55" stop-color="#143b2d"/>
+      <stop offset="1" stop-color="#081b14"/>
+    </radialGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2=".25" y2="1">
+      <stop offset="0" stop-color="#fffdf4"/>
+      <stop offset=".6" stop-color="#f2e8d0"/>
+      <stop offset="1" stop-color="#d8c8a4"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".98"/>
+      <stop offset=".42" stop-color="#dff4f8" stop-opacity=".94"/>
+      <stop offset="1" stop-color="#9bc9d8" stop-opacity=".9"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0d58a"/>
+      <stop offset=".5" stop-color="#c9a44e"/>
+      <stop offset="1" stop-color="#8d6a28"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".55"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#room)"/>
+  <rect x="22" y="16" width="596" height="328" rx="28" fill="url(#wood)"/>
+  <rect x="22" y="16" width="596" height="328" rx="28" fill="none" stroke="#f0d58a" stroke-opacity=".22"/>
+  <rect x="38" y="31" width="564" height="298" rx="20" fill="url(#felt)"/>
+  <rect x="38" y="31" width="564" height="298" rx="20" fill="none" stroke="#c9a44e" stroke-opacity=".4"/>
+
+  <circle cx="440" cy="180" r="108" fill="none" stroke="#c9a44e" stroke-opacity=".1"/>
+  <circle cx="440" cy="180" r="82" fill="none" stroke="#c9a44e" stroke-opacity=".08" stroke-dasharray="3 7"/>
+  <text x="440" y="190" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
+        font-size="54" letter-spacing="10" fill="#c9a44e" fill-opacity=".06">RIICHI</text>
+
+  <g font-family="'Noto Serif SC','Source Han Serif SC','Songti SC','STSong',serif">
+    <text x="66" y="104" font-size="38" font-weight="900" letter-spacing="2" fill="#f4ead2">真瓦西子日麻</text>
+    <text x="68" y="138" font-size="15" letter-spacing="2.5" fill="#c9a44e">透明立直 · 红中赖子封八番</text>
+    <text x="68" y="164" font-size="11" letter-spacing="1.5" fill="#8fa89b">四人 · 每种 3 玻璃 + 1 暗 · 赤 5 · 宝牌 5 指示</text>
+  </g>
+
+  <g transform="translate(70 216)" filter="url(#shadow)">
+    <g transform="rotate(-10) translate(0 0)">
+      <rect width="52" height="74" rx="7" fill="url(#glass)" stroke="#7ecde1" stroke-opacity=".9" stroke-width="1.4"/>
+      <text x="26" y="33" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="23" font-weight="900" fill="#a52a20">五</text>
+      <text x="26" y="58" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="18" font-weight="800" fill="#a52a20">萬</text>
+      <circle cx="40" cy="12" r="3.2" fill="#d9442c"/>
+    </g>
+    <g transform="translate(58 4)">
+      <rect width="52" height="74" rx="7" fill="url(#glass)" stroke="#7ecde1" stroke-opacity=".9" stroke-width="1.4"/>
+      <text x="26" y="33" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="23" font-weight="900" fill="#1c5a80">三</text>
+      <text x="26" y="58" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="18" font-weight="800" fill="#1c5a80">筒</text>
+    </g>
+    <g transform="translate(116 0)">
+      <rect width="52" height="74" rx="7" fill="url(#glass)" stroke="#7ecde1" stroke-opacity=".9" stroke-width="1.4"/>
+      <text x="26" y="33" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="23" font-weight="900" fill="#1a6b47">七</text>
+      <text x="26" y="58" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="18" font-weight="800" fill="#1a6b47">條</text>
+    </g>
+    <g transform="translate(176 64) rotate(90)">
+      <rect width="52" height="74" rx="7" fill="url(#ivory)" stroke="#b9a276" stroke-width="1.2"/>
+      <rect x="4" y="4" width="44" height="66" rx="5" fill="none" stroke="#b9a276" stroke-opacity=".35"/>
+      <text x="26" y="30" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="20" font-weight="900" fill="#a52a20">九</text>
+      <text x="26" y="55" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="17" font-weight="800" fill="#a52a20">萬</text>
+    </g>
+  </g>
+
+  <g transform="translate(430 235)" filter="url(#shadow)">
+    <g transform="rotate(-4)">
+      <rect width="62" height="88" rx="8" fill="url(#ivory)" stroke="#b9a276" stroke-width="1.2"/>
+      <rect x="5" y="5" width="52" height="78" rx="6" fill="none" stroke="#b9a276" stroke-opacity=".35"/>
+      <text x="31" y="59" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="38" font-weight="900" fill="#c0392b">中</text>
+    </g>
+    <g transform="translate(78 16)">
+      <rect width="34" height="50" rx="5" fill="url(#ivory)" stroke="#b9a276" stroke-width="1"/>
+      <text x="17" y="24" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="15" font-weight="900" fill="#1a6b47">八</text>
+      <text x="17" y="41" text-anchor="middle" font-family="'Noto Serif SC',serif" font-size="12" font-weight="800" fill="#1a6b47">條</text>
+    </g>
+  </g>
+  <g font-family="'Noto Sans SC',system-ui,sans-serif">
+    <text x="330" y="336" font-size="10" letter-spacing="1.6" fill="#8fa89b">宝牌指示 · 赤 5 · 里宝</text>
+    <text x="574" y="336" text-anchor="end" font-size="10" letter-spacing="1.4" fill="#c9a44e" fill-opacity=".75">WAXIZI RICHI</text>
+  </g>
+
+  <path d="M46 50 H594" stroke="url(#brass)" stroke-opacity=".28"/>
+  <path d="M46 312 H594" stroke="url(#brass)" stroke-opacity=".18"/>
+</svg>
