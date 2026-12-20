@@ -75,7 +75,7 @@ class Rules:
     forge_cost: int = 4
     forge_max: int = 2
     fortify_cost: int = 4
-    fortify_max: int = 3
+    fortify_max: int = 1     # v1.4: 城防仅可加固一次（10→13 血），把「数值墙」降下来让攻城可成
     fortify_hp: int = 3
     unit_hp: int = 6
     unit_atk: int = 2
@@ -203,13 +203,12 @@ class MiniCiv(GameKernel):
         if seats != 2:
             raise ValueError(f"mini-civ 固定 2 座，收到 seats={seats}")
         rules = _rules_from_config(config)
-        size = rules.size
         rng = random.Random(seed)
 
         grid, nodes = _generate_map(rng, rules)
         event_order = list(EVENT_DECK)
         rng.shuffle(event_order)
-        events = tuple(event_order[:3])
+        events = (event_order[0], event_order[1], event_order[2])
         obj_order = list(OBJECTIVE_DECK)
         rng.shuffle(obj_order)
         objectives = (obj_order[0], obj_order[1])
@@ -647,7 +646,6 @@ class MiniCiv(GameKernel):
 
     def _apply_action(self, state: CivState, seat: int, act: str, fallback_note: str = "") -> CivState:
         rules = state.rules
-        caps = self._capitals(state)
         last_events: list[str] = []
         if fallback_note:
             last_events.append(fallback_note)

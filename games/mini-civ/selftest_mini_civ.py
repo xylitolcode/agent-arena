@@ -175,10 +175,12 @@ def main() -> int:
 
     print("[6] 修固城防上限")
     st = flat_state(k)
-    st = replace(st, ore=(20, 2))
-    for _ in range(3):
+    st = replace(st, ore=(20, 2), ap=st.rules.fortify_max + 1)
+    for _ in range(st.rules.fortify_max):
         st = act(k, st, 0, "FORTIFY")
-    check("城防 3 次后上限提升", st.cap_max_hp[0] == st.rules.capital_hp + st.rules.fortify_hp * 3
+    fmax = st.rules.fortify_max
+    check(f"城防 {fmax} 次后上限提升",
+          st.cap_max_hp[0] == st.rules.capital_hp + st.rules.fortify_hp * fmax
           and st.cap_hp[0] == st.cap_max_hp[0], f"{st.cap_hp[0]}/{st.cap_max_hp[0]}")
     st_check = replace(st, active=0, ap=3)
     check("城防次数达上限后不可再修", "FORTIFY" not in k._legal_for(st_check, 0))

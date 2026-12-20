@@ -1,7 +1,7 @@
 {
   "slug": "mini-civ",
   "name": "方寸文明",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "status": "active",
   "backend": {
     "game_type": "interactive",
@@ -33,7 +33,7 @@
       "forge_cost": 4,
       "forge_max": 2,
       "fortify_cost": 4,
-      "fortify_max": 3,
+      "fortify_max": 1,
       "fortify_hp": 3,
       "unit_hp": 6,
       "unit_atk": 2,

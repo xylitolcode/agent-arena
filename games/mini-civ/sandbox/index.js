@@ -116,7 +116,7 @@ function normalizeCapital(c) {
     hp: num(c && c.hp, 0),
     max_hp: num(c && (c.max_hp != null ? c.max_hp : c.maxHp), 10),
     fortify_count: num(c && c.fortify_count, 0),
-    fortify_max: num(c && (c.fortify_max != null ? c.fortify_max : 3), 3),
+    fortify_max: num(c && (c.fortify_max != null ? c.fortify_max : 1), 1),
   }
 }
 function normalizeObjective(obj) {
@@ -947,7 +947,7 @@ function playerPanelHtml(civ, seat, ctx, delta) {
   const hp = cap ? cap.hp : 0
   const maxHp = cap ? cap.max_hp : 10
   const fort = cap ? cap.fortify_count : 0
-  const fortMax = cap ? cap.fortify_max : 3
+  const fortMax = cap ? cap.fortify_max : 1
   const obj = p.objective
   const hiddenObj = !obj || p.known === false
   const objTitle = obj ? OBJECTIVE_SHORT[obj.id] || '密令' : '密令'
